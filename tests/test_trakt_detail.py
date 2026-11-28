@@ -14,12 +14,18 @@ def test_people_of_keeps_names_roles_headshots_and_crew():
             {"person": {"ids": {"trakt": 3}}},
         ],
         "crew": {
-            "directing": [{"jobs": ["Director"], "person": {"name": "D"}}, {"jobs": ["Assistant Director"], "person": {"name": "X"}}],
+            "directing": [
+                {"jobs": ["Director"], "person": {"name": "D"}},
+                {"jobs": ["Assistant Director"], "person": {"name": "X"}},
+            ],
             "writing": [{"job": "Screenplay", "person": {"name": "W"}}, {"jobs": ["Writer"], "person": {"name": "W"}}],
         },
     }
     result = trakt_detail.people_of(raw)
-    assert [(p["name"], p["character"], p["headshot"]) for p in result["cast"]] == [("A", "Mia", "h.webp"), ("B", "B role", None)]
+    assert [(p["name"], p["character"], p["headshot"]) for p in result["cast"]] == [
+        ("A", "Mia", "h.webp"),
+        ("B", "B role", None),
+    ]
     assert result["directors"] == ["D"]
     assert result["writers"] == ["W"]
     assert trakt_detail.people_of(None) == {"cast": [], "directors": [], "writers": []}
@@ -27,7 +33,14 @@ def test_people_of_keeps_names_roles_headshots_and_crew():
 
 def test_comments_of_drops_spoilers_and_profile_data():
     raw = [
-        {"id": 1, "comment": "hay", "spoiler": False, "likes": 3, "user_rating": 8, "user": {"username": "u", "location": "secret", "age": 30}},
+        {
+            "id": 1,
+            "comment": "hay",
+            "spoiler": False,
+            "likes": 3,
+            "user_rating": 8,
+            "user": {"username": "u", "location": "secret", "age": 30},
+        },
         {"id": 2, "comment": "spoil", "spoiler": True, "user": {"username": "v"}},
     ]
     result = trakt_detail.comments_of(raw)
@@ -61,3 +74,32 @@ async def test_detail_missing_movie_is_not_found(monkeypatch):
     monkeypatch.setattr(trakt, "movie", movie)
     with pytest.raises(NotFoundError):
         await trakt_detail.detail("missing")
+
+
+def test_releases_translation_aliases_and_sentiments_are_trimmed():
+    releases = trakt_detail.releases_of(
+        [
+            {"country": "vn", "release_date": "2026-11-27", "release_type": "theatrical", "note": ""},
+            {"country": "us", "release_date": "2026-09-06", "release_type": "premiere", "note": "Telluride"},
+            {"country": "gb"},
+        ]
+    )
+    assert [(r["country"], r["date"], r["note"]) for r in releases] == [
+        ("US", "2026-09-06", "Telluride"),
+        ("VN", "2026-11-27", None),
+    ]
+    assert trakt_detail.vietnamese_of([{"title": None, "overview": "Tóm tắt"}, {"title": "Điểm Mù"}]) == {
+        "title": "Điểm Mù",
+        "overview": "Tóm tắt",
+    }
+    assert trakt_detail.vietnamese_of([{"title": " ", "overview": None}]) is None
+    aliases = trakt_detail.aliases_of(
+        [{"title": "Film", "country": "us"}, {"title": "Autre", "country": "fr"}, {"title": "autre", "country": "ca"}],
+        "film",
+    )
+    assert aliases == [{"title": "Autre", "country": "FR"}]
+    sentiments = trakt_detail.sentiments_of(
+        {"good": [{"sentiment": "Music", "comment_ids": [1]}, {"sentiment": ""}], "comment_count": 100000}
+    )
+    assert sentiments == {"good": ["Music"], "bad": []}
+    assert trakt_detail.sentiments_of(None) == {"good": [], "bad": []}

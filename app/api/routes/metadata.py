@@ -6,14 +6,16 @@
 - OMDb: điểm IMDb / Rotten Tomatoes / Metacritic theo IMDb ID (key ở cinemark-config-db, giữ trong Redis 24 giờ).
 """
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Query
+from pydantic import BaseModel, Field
 
 from app.clients import omdb, tmdb, trakt, trakt_detail, wikidata
 from app.core.errors import NotFoundError
+from app.services import release_date_check
 
 VN_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
 
@@ -113,6 +115,33 @@ async def tmdb_discover(
     return _tmdb(data)
 
 
+@router.get("/tmdb/calendar")
+async def tmdb_calendar(
+    start: date | None = None,
+    days: int = Query(default=31, ge=1, le=62),
+    region: str = Query(default="VN", pattern=r"^[A-Z]{2}$"),
+) -> dict[str, Any]:
+    """Phim ra rạp tại `region` trong `days` ngày từ `start` (mặc định hôm nay)."""
+    first = start or datetime.now(VN_TZ).date()
+    return _tmdb(await tmdb.release_calendar(first, first + timedelta(days=days - 1), region=region))
+
+
+class ReleaseCheckMovie(BaseModel):
+    id: str = Field(min_length=1, max_length=80)
+    title: str = Field(min_length=1, max_length=200)
+    released_at: date
+
+
+class ReleaseCheckRequest(BaseModel):
+    movies: list[ReleaseCheckMovie] = Field(max_length=40)
+
+
+@router.post("/tmdb/release-check")
+async def tmdb_release_check(body: ReleaseCheckRequest) -> dict[str, Any]:
+    """Đối chiếu ngày chiếu của các phim đang theo dõi với ngày chiếu tại VN trên TMDB."""
+    return _tmdb(await release_date_check.check([movie.model_dump() for movie in body.movies]))
+
+
 @router.get("/tmdb/trending")
 async def tmdb_trending(
     window: str = Query(default="week", pattern=r"^(day|week)$"), page: int = Query(default=1, ge=1, le=500)
@@ -181,6 +210,13 @@ async def trakt_trending(
     page: int = Query(default=1, ge=1, le=100), limit: int = Query(default=24, ge=1, le=50)
 ) -> dict[str, Any]:
     return _trakt(await trakt.trending(page, limit))
+
+
+@router.get("/trakt/anticipated")
+async def trakt_anticipated(
+    page: int = Query(default=1, ge=1, le=100), limit: int = Query(default=24, ge=1, le=50)
+) -> dict[str, Any]:
+    return _trakt(await trakt.anticipated(page, limit))
 
 
 @router.get("/trakt/boxoffice")

@@ -43,6 +43,11 @@ async def trending(page: int = 1, limit: int = 24) -> list[dict[str, Any]]:
     return await _get("/movies/trending", {"page": page, "limit": limit, "extended": EXTENDED}) or []
 
 
+async def anticipated(page: int = 1, limit: int = 24) -> list[dict[str, Any]]:
+    """[{list_count, movie}] - phim sắp ra được mong chờ nhất (số danh sách người dùng Trakt đã thêm phim)."""
+    return await _get("/movies/anticipated", {"page": page, "limit": limit, "extended": EXTENDED}) or []
+
+
 async def box_office() -> list[dict[str, Any]]:
     """[{revenue, movie}] - top 10 phòng vé Mỹ cuối tuần gần nhất."""
     return await _get("/movies/boxoffice", {"extended": EXTENDED}) or []

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import re
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from app.clients import external_keys
@@ -55,6 +55,48 @@ async def movie_list(kind: str, *, region: str = "VN", language: str = "vi-VN", 
     if kind not in LISTS:
         raise NotFoundError(f"TMDB list must be one of {', '.join(LISTS)}")
     return _page(await _get(f"/movie/{kind}", {"region": region, "language": language, "page": page}))
+
+
+# Lịch chiếu một tháng tại một nước thường vài chục phim; chặn số trang để một khoảng ngày rộng không gọi vô hạn.
+_CALENDAR_MAX_PAGES = 5
+
+
+async def release_calendar(
+    start: date, end: date, *, region: str = "VN", language: str = "vi-VN"
+) -> list[dict[str, Any]]:
+    """Phim ra rạp (loại 2 giới hạn, 3 đại trà) tại `region` trong [start, end]. Khi lọc theo vùng, `release_date` TMDB trả
+    về là ngày chiếu ở vùng đó."""
+    params = {
+        "region": region,
+        "release_date.gte": start.isoformat(),
+        "release_date.lte": end.isoformat(),
+        "with_release_type": "2|3",
+        "sort_by": "popularity.desc",
+        "language": language,
+        "include_adult": "false",
+    }
+    first = _page(await _get("/discover/movie", {**params, "page": 1}))
+    rest = await asyncio.gather(
+        *(
+            _get("/discover/movie", {**params, "page": page})
+            for page in range(2, min(first["total_pages"], _CALENDAR_MAX_PAGES) + 1)
+        )
+    )
+    movies = first["results"] + [movie for data in rest for movie in _page(data)["results"]]
+    return list({movie["id"]: movie for movie in movies}.values())
+
+
+async def release_dates(movie_id: int, region: str = "VN") -> list[dict[str, Any]]:
+    """[{date: YYYY-MM-DD, type}] của một phim tại `region`. Loại: 1 công chiếu / suất sớm, 2 giới hạn, 3 ra rạp,
+    4 trực tuyến, 5 đĩa, 6 truyền hình."""
+    data = await _get(f"/movie/{movie_id}/release_dates") or {}
+    return [
+        {"date": str(item.get("release_date") or "")[:10], "type": item.get("type")}
+        for entry in data.get("results") or []
+        if entry.get("iso_3166_1") == region
+        for item in entry.get("release_dates") or []
+        if item.get("release_date")
+    ]
 
 
 async def trending(window: str = "week", *, language: str = "vi-VN", page: int = 1) -> dict[str, Any]:
