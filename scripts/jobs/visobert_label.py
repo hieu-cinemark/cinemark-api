@@ -15,6 +15,7 @@ Cách dùng:
     python -m scripts.jobs.visobert_label --dry-run --limit 50        # in thử nhãn, không ghi
     python -m scripts.jobs.visobert_label                              # mọi comment chưa có nhãn, mới nhất trước
     python -m scripts.jobs.visobert_label --table posts --days 30      # nội dung bài liên quan tới phim
+    python -m scripts.jobs.visobert_label --table posts --relabel      # model mới gán đè nhãn ViSoBERT cũ
 """
 
 from __future__ import annotations
@@ -27,7 +28,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, func, literal_column, or_, select
 
 from app.ai.tasks.sentiment_rules import rule_sentiment, slang_positive, strip_placeholders
 from app.clients.d1 import d1_query
@@ -105,11 +106,16 @@ async def _ensure_columns(table: str) -> None:
             logger.info("visobert_column_added", table=table, column=column)
 
 
-def _select_stmt(table: str, *, labeled: bool):
-    """Câu chọn dòng để gán nhãn (SQLAlchemy Core)."""
+def _select_stmt(table: str, *, labeled: bool, relabel: bool = False):
+    """Câu chọn dòng để gán nhãn (SQLAlchemy Core). `relabel`: dòng ViSoBERT đã gán (để model mới gán đè), bỏ qua nhãn
+    AI / luật."""
     if table == "posts":
         p = posts_table.alias("p")
-        cond = p.c.sentiment.is_not(None) if labeled else p.c.sentiment.is_(None)
+        if relabel:
+            # posts.sentiment_source thêm bằng ALTER TABLE (_ensure_columns), không có trong bảng SQLAlchemy.
+            cond = literal_column("p.sentiment_source") == SOURCE
+        else:
+            cond = p.c.sentiment.is_not(None) if labeled else p.c.sentiment.is_(None)
         stmt = select(
             p.c.id,
             p.c.scraped_at,
@@ -118,6 +124,8 @@ def _select_stmt(table: str, *, labeled: bool):
         ).where(cond, relevant_post(p), func.length(func.trim(p.c.content)) >= MIN_CONTENT_LENGTH)
         return stmt, p
     c = comments_table.alias("c")
+    if relabel:
+        return select(c.c.id, c.c.scraped_at, c.c.message, c.c.sentiment).where(c.c.sentiment_source == SOURCE), c
     cond = c.c.sentiment.is_not(None) if labeled else c.c.sentiment.is_(None)
     if labeled:
         stmt = select(c.c.id, c.c.scraped_at, c.c.message, c.c.sentiment).where(
@@ -131,11 +139,17 @@ def _select_stmt(table: str, *, labeled: bool):
 
 
 async def _select(
-    table: str, limit: int, cursor: tuple[str, str] | None, since: str | None, platform: str | None
+    table: str,
+    limit: int,
+    cursor: tuple[str, str] | None,
+    since: str | None,
+    platform: str | None,
+    relabel: bool = False,
 ) -> list[dict[str, Any]]:
-    """Một trang dòng chưa có nhãn, mới nhất trước, sau con trỏ (scraped_at, id) của trang trước - câu model không chắc
-    vẫn NULL nên không thể chỉ chọn lại "sentiment IS NULL" từ đầu (mỗi trang sẽ đọc lại mọi câu đã bỏ qua)."""
-    stmt, alias = _select_stmt(table, labeled=False)
+    """Một trang dòng chưa có nhãn (hoặc nhãn ViSoBERT khi `relabel`), mới nhất trước, sau con trỏ (scraped_at, id) của
+    trang trước - câu model không chắc vẫn NULL nên không thể chỉ chọn lại "sentiment IS NULL" từ đầu (mỗi trang sẽ
+    đọc lại mọi câu đã bỏ qua)."""
+    stmt, alias = _select_stmt(table, labeled=False, relabel=relabel)
     if cursor:
         stmt = stmt.where(
             or_(
@@ -154,10 +168,14 @@ async def _select(
     return rows
 
 
-async def _save(table: str, labels: dict[str, tuple[str, float]], source: str = SOURCE) -> int:
-    """Một câu UPDATE cho cả khối qua json_each - chỉ dòng vẫn còn sentiment IS NULL (AI ghi trước thì giữ)."""
+async def _save(
+    table: str, labels: dict[str, tuple[str, float]], source: str = SOURCE, *, relabel: bool = False
+) -> int:
+    """Một câu UPDATE cho cả khối qua json_each - chỉ dòng vẫn còn sentiment IS NULL (AI ghi trước thì giữ); với
+    `relabel` chỉ dòng vẫn mang nhãn ViSoBERT (AI / luật ghi đè trong lúc chạy thì giữ)."""
     if not labels:
         return 0
+    guard = f"+{table}.sentiment_source = '{SOURCE}'" if relabel else f"+{table}.sentiment IS NULL"
     payload = json.dumps([{"id": cid, "s": s, "c": c} for cid, (s, c) in labels.items()])
     # UPDATE ... FROM json_each: tra từng dòng theo khoá chính. Bản cũ (subquery tương quan + "sentiment IS NULL") để
     # planner chọn index sentiment - quét mọi dòng chưa có nhãn (~470k) mỗi câu, 4-5 giây, làm D1 nghẽn (19/10/2026).
@@ -166,7 +184,7 @@ async def _save(table: str, labels: dict[str, tuple[str, float]], source: str = 
         f"UPDATE {table} SET sentiment = j.s, sentiment_confidence = j.c, "
         f"sentiment_source = '{source}', sentiment_classified_at = CURRENT_TIMESTAMP "
         f"FROM (SELECT value ->> 'id' AS id, value ->> 's' AS s, value ->> 'c' AS c FROM json_each(?1)) AS j "
-        f"WHERE {table}.id = j.id AND +{table}.sentiment IS NULL",
+        f"WHERE {table}.id = j.id AND {guard}",
         [payload],
         timeout=60.0,
     )
@@ -227,11 +245,11 @@ async def run(args: argparse.Namespace) -> None:
 
     async def save_chunk(chunk: dict[str, tuple[str, float]], source: str = SOURCE) -> int:
         async with sem:
-            return await _save(args.table, chunk, source)
+            return await _save(args.table, chunk, source, relabel=args.relabel)
 
     while args.limit is None or totals["selected"] < args.limit:
         page = PAGE_SIZE if args.limit is None else min(PAGE_SIZE, args.limit - totals["selected"])
-        rows = await _select(args.table, page, cursor, since, args.platform)
+        rows = await _select(args.table, page, cursor, since, args.platform, relabel=args.relabel)
         if not rows:
             break
         cursor = (str(rows[-1]["scraped_at"] or ""), str(rows[-1]["id"]))
@@ -306,6 +324,11 @@ if __name__ == "__main__":
     parser.add_argument("--platform", help="chỉ một nền tảng (facebook/threads/tiktok)")
     parser.add_argument("--limit", type=int, help="tối đa ngần này dòng lượt này")
     parser.add_argument("--dry-run", action="store_true", help="gán nhãn một trang và in ra, không ghi")
+    # 29/11/2026: thay model (v3 học thêm 5.600 bài đăng) - gán lại tại chỗ, không xoá nhãn trước nên dashboard không
+    # có lúc trống. Câu model mới không đủ chắc thì giữ nhãn cũ.
+    parser.add_argument(
+        "--relabel", action="store_true", help="gán đè dòng sentiment_source='visobert' bằng model hiện tại"
+    )
     args = parser.parse_args()
     if args.min_confidence is None:
         args.min_confidence = settings.visobert_min_confidence if settings.comment_ai_enabled else 0.0
