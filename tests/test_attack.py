@@ -320,3 +320,22 @@ def test_backtest_file_is_one_compact_line_per_point(tmp_path):
     append_backtest(result, tmp_path)
     lines = (tmp_path / "m1.jsonl").read_text(encoding="utf-8").splitlines()
     assert len(lines) == 2 and '"spike"' in lines[0] and "evidence" not in lines[0]
+
+
+def test_negative_comments_query_starts_from_the_movie_posts(monkeypatch):
+    """Câu lấy bình luận chê phải lọc giờ theo COALESCE(posted_at, scraped_at) (index idx_comments_post_time_all) và chặn index
+    sentiment bằng "+c.sentiment" - đi từ index sentiment là quét mọi bình luận chê của mọi phim (23 giây, đo 30/11/2026)."""
+    from sqlalchemy.dialects import sqlite
+
+    captured = {}
+
+    async def fake_exec(stmt, **_kwargs):
+        captured["sql"] = str(stmt.compile(dialect=sqlite.dialect(), compile_kwargs={"literal_binds": True}))
+        return []
+
+    monkeypatch.setattr(data, "d1_exec", fake_exec)
+    asyncio.run(data.load_negative_comments("movie_x", datetime(2026, 11, 30, 2, tzinfo=UTC)))
+    sql = captured["sql"]
+    assert "coalesce(c.posted_at, c.scraped_at) >= '2026-11-28T02:00:00+00:00'" in sql
+    assert "+c.sentiment = 'negative'" in sql
+    assert "c.posted_at >= " not in sql

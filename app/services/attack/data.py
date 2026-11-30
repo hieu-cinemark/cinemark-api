@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from sqlalchemy import func, select
+from sqlalchemy import func, literal_column, select
 
 from app.repositories.d1.comment_hourly import movie_comment_hourly, vn_hour
 from app.repositories.d1.post_filters import relevant_post
@@ -66,10 +66,16 @@ async def load_events(movie_id: str) -> list[str]:
 
 
 async def load_negative_comments(movie_id: str, now: datetime, hours: int = 48) -> list[dict[str, Any]]:
-    """Bình luận chê có nội dung (bỏ nhãn 'rule') của bài liên quan tới phim, đăng trong `hours` giờ trước `now`."""
+    """Bình luận chê có nội dung (bỏ nhãn 'rule') của bài liên quan tới phim, đăng trong `hours` giờ trước `now`.
+
+    30/11/2026: lọc giờ theo COALESCE(posted_at, scraped_at) để khớp index idx_comments_post_time_all (post_id, biểu thức đó),
+    và "+c.sentiment" chặn index sentiment. Bản cũ đi từ index sentiment - quét mọi bình luận chê của mọi phim rồi mới lọc
+    phim: 23 giây / 304 nghìn dòng đọc (Trại Buôn Người, ~105 lần/ngày, D1 chạy từng câu một nên cả dashboard chờ theo);
+    bản mới đi từ bài của phim: 0,3 giây / 71 nghìn dòng."""
     c, p = comments_table.alias("c"), posts_table.alias("p")
     since = (now - timedelta(hours=hours)).astimezone(UTC).isoformat(timespec="seconds")
     until = now.astimezone(UTC).isoformat(timespec="seconds")
+    at = func.coalesce(c.c.posted_at, c.c.scraped_at)
     rows = await d1_exec(
         select(
             c.c.id,
@@ -83,16 +89,16 @@ async def load_negative_comments(movie_id: str, now: datetime, hours: int = 48) 
             p.c.url.label("post_url"),
             p.c.author.label("post_author"),  # dấu hiệu D: kênh của bài
         )
-        .select_from(c.join(p, p.c.id == c.c.post_id))
+        .select_from(p.join(c, p.c.id == c.c.post_id))
         .where(
-            c.c.posted_at >= since,
-            c.c.posted_at < until,
+            at >= since,
+            at < until,
             p.c.movie_id == movie_id,
             relevant_post(p),
-            c.c.sentiment == "negative",
+            literal_column("+c.sentiment") == "negative",
             func.coalesce(c.c.sentiment_source, "") != "rule",
         )
-        .order_by(c.c.posted_at.desc())
+        .order_by(at.desc())
         .limit(NEGATIVE_LIMIT),
         timeout=60.0,
     )

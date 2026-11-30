@@ -145,6 +145,7 @@ async def _select(
     since: str | None,
     platform: str | None,
     relabel: bool = False,
+    classified_before: str | None = None,
 ) -> list[dict[str, Any]]:
     """Một trang dòng chưa có nhãn (hoặc nhãn ViSoBERT khi `relabel`), mới nhất trước, sau con trỏ (scraped_at, id) của
     trang trước - câu model không chắc vẫn NULL nên không thể chỉ chọn lại "sentiment IS NULL" từ đầu (mỗi trang sẽ
@@ -161,6 +162,9 @@ async def _select(
         stmt = stmt.where(alias.c.scraped_at >= since)
     if platform:
         stmt = stmt.where(alias.c.platform == platform)
+    if classified_before:
+        # Chạy tiếp một lượt --relabel đã dừng: bỏ dòng lượt đó đã gán (sentiment_classified_at = CURRENT_TIMESTAMP).
+        stmt = stmt.where(alias.c.sentiment_classified_at < classified_before)
     stmt = stmt.order_by(alias.c.scraped_at.desc(), alias.c.id.desc()).limit(limit)
     rows = await d1_exec(stmt, timeout=90.0)
     if rows is None:
@@ -239,7 +243,7 @@ async def run(args: argparse.Namespace) -> None:
     since = (datetime.now(tz=UTC) - timedelta(days=args.days)).isoformat() if args.days else None
     totals: Counter[str] = Counter()
     cursor: tuple[str, str] | None = None
-    sem = asyncio.Semaphore(SAVE_CONCURRENCY)
+    sem = asyncio.Semaphore(max(1, args.save_concurrency))
     pending: list[asyncio.Task[int]] = []
     started = time.monotonic()
 
@@ -249,7 +253,15 @@ async def run(args: argparse.Namespace) -> None:
 
     while args.limit is None or totals["selected"] < args.limit:
         page = PAGE_SIZE if args.limit is None else min(PAGE_SIZE, args.limit - totals["selected"])
-        rows = await _select(args.table, page, cursor, since, args.platform, relabel=args.relabel)
+        rows = await _select(
+            args.table,
+            page,
+            cursor,
+            since,
+            args.platform,
+            relabel=args.relabel,
+            classified_before=args.classified_before,
+        )
         if not rows:
             break
         cursor = (str(rows[-1]["scraped_at"] or ""), str(rows[-1]["id"]))
@@ -329,6 +341,13 @@ if __name__ == "__main__":
     parser.add_argument(
         "--relabel", action="store_true", help="gán đè dòng sentiment_source='visobert' bằng model hiện tại"
     )
+    parser.add_argument(
+        "--classified-before",
+        metavar="'YYYY-MM-DD HH:MM:SS'",
+        help="chỉ dòng gán trước mốc này (UTC) - chạy tiếp một lượt --relabel đã dừng",
+    )
+    # 4 câu UPDATE song song làm D1 quá tải kéo dài khi gán lại ~20k comment/phút (29/11/2026); 1 = nhẹ cho ingest.
+    parser.add_argument("--save-concurrency", type=int, default=SAVE_CONCURRENCY)
     args = parser.parse_args()
     if args.min_confidence is None:
         args.min_confidence = settings.visobert_min_confidence if settings.comment_ai_enabled else 0.0
