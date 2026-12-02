@@ -99,6 +99,22 @@ def pending_sql(alias: str, reprocess_empty: bool | str) -> str:
     return f"(+{alias}.aspects IS NULL OR +{alias}.aspects_source IS NULL)"
 
 
+# 02/12/2026: index một phần chỉ chứa dòng chưa qua model (D1 insights: câu chọn trang đọc tới 1,46 triệu dòng đã gán / 3-11 giây,
+# 659 triệu dòng đọc một ngày khi chạy bù - bình luận chưa gán đầu tiên nằm sau cả tháng 11 đã gán). Index tự co lại khi dòng được
+# gán. Câu chọn phải viết điều kiện KHÔNG có dấu "+" thì SQLite mới dùng được index một phần; câu UPDATE (_save) vẫn giữ "+".
+PENDING_INDEX_SQL = (
+    "CREATE INDEX IF NOT EXISTS idx_comments_aspect_pending ON comments (scraped_at DESC, id DESC) "
+    "WHERE aspects IS NULL OR aspects_source IS NULL"
+)
+
+
+def pending_select_sql(alias: str, reprocess_empty: bool | str) -> str:
+    """Điều kiện chọn trang bình luận chờ gán: --reprocess-ai (timer) khớp đúng idx_comments_aspect_pending; chế độ khác như cũ."""
+    if reprocess_empty is True:
+        return f"({alias}.aspects IS NULL OR {alias}.aspects_source IS NULL)"
+    return pending_sql(alias, reprocess_empty)
+
+
 async def _select(
     table: str,
     limit: int,
@@ -128,7 +144,7 @@ async def _select(
             .select_from(
                 c.outerjoin(par, and_(par.c.platform == c.c.platform, par.c.external_id == c.c.parent_external_id))
             )
-            .where(text(pending_sql("c", reprocess_empty)))
+            .where(text(pending_select_sql("c", reprocess_empty)))
         )
         alias = c
     if cursor:
@@ -218,6 +234,8 @@ async def run(args: argparse.Namespace) -> None:
     logger.info("aspect_model", model=str(args.model), device=model.device, labels=len(model.labels))
     if not args.dry_run:
         await _ensure_columns(args.table)
+        if args.table == "comments" and args.reprocess_empty is True and not args.dry_run:
+            await d1_query(PENDING_INDEX_SQL, timeout=120.0, quiet=True)
     since = (datetime.now(tz=UTC) - timedelta(days=args.days)).isoformat() if args.days else None
     totals: Counter[str] = Counter()
     cursor: tuple[str, str] | None = None
