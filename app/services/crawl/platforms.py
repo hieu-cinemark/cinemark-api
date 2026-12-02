@@ -126,8 +126,10 @@ def _map_tiktok_post(payload: dict[str, Any]) -> PostDraft:
 def _map_youtube_post(payload: dict[str, Any]) -> PostDraft:
     """Video YouTube từ spider-hub (consumer/jobs/youtube.py, 13/11/2026) -> PostDraft. Nội dung = tiêu đề + mô tả (bộ lọc
     liên quan đọc cả hai). create_time là ngày đăng chính xác từ API player; video chỉ có ngày tương đối thì là ước lượng.
-    YouTube không có số share công khai; số bình luận cập nhật khi cào bình luận."""
+    YouTube không có số share công khai. comment_count do spider-hub gửi kèm (có thể vắng khi không lấy được): có số (kể cả 0)
+    thì reply_count = số đó, vắng/None thì reply_count = None để persist_post giữ số cũ (insert mới = 0)."""
     timestamp = payload.get("create_time")
+    comment_count = payload.get("comment_count")
     title = (payload.get("title") or "").strip()
     description = (payload.get("description") or "").strip()
     return {
@@ -142,7 +144,9 @@ def _map_youtube_post(payload: dict[str, Any]) -> PostDraft:
             "duration_seconds": payload.get("duration_seconds"),
         },
         "like_count": payload.get("like_count") or 0,
-        "reply_count": payload.get("comment_count") or 0,
+        "reply_count": int(comment_count)
+        if isinstance(comment_count, (int, float)) and not isinstance(comment_count, bool)
+        else None,
         "repost_count": 0,
         "quote_count": 0,
         "reshare_count": 0,
