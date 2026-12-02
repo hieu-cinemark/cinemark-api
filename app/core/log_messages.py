@@ -67,6 +67,7 @@ MESSAGES: dict[str, str] = {
     "attack_detect_finished": "Attack Detection: xong lượt",
     "attack_detect_tick_failed": "Attack Detection: nhịp thất bại",
     "comment_hourly_rebuild_failed": "Dựng lại số bình luận theo giờ thất bại",
+    "comment_rollup_column_failed": "Thêm cột còn thiếu vào bảng bình luận thất bại",
     "comment_rollup_day_failed": "Dựng lại bảng tổng hợp bình luận một ngày thất bại",
     "comment_rollup_rebuilt": "Đã dựng lại bảng tổng hợp bình luận",
     "comment_rollup_schema_failed": "Không tạo được bảng tổng hợp bình luận",

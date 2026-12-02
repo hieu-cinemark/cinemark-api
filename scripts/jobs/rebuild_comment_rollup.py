@@ -1,0 +1,31 @@
+"""Tính lại tay bảng tổng hợp bình luận (movie_comment_daily + movie_comment_daily_v2 + aspect + group) cho N ngày VN gần nhất,
+xem app/repositories/d1/comment_rollup.py. Dùng sau khi đổi công thức (vd. dựng v2 lần đầu) - bộ lập lịch chỉ tính lại 60 ngày/đêm.
+
+python -m scripts.jobs.rebuild_comment_rollup --days 90 --dry-run
+python -m scripts.jobs.rebuild_comment_rollup --days 90
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+
+from app.services.stats.comment_rollup import rebuild_days, vn_days
+
+
+async def main(args: argparse.Namespace) -> None:
+    days = vn_days(args.days)
+    if args.dry_run:
+        print(f"dry-run: sẽ tính lại {len(days)} ngày, từ {days[-1]} đến {days[0]}")
+        return
+    print(await rebuild_days(days), flush=True)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--days", type=int, required=True, help="số ngày VN gần nhất (mới nhất trước)")
+    parser.add_argument("--dry-run", action="store_true", help="chỉ in khoảng ngày, không ghi")
+    parsed = parser.parse_args()
+    if parsed.days < 1:
+        parser.error("--days phải >= 1")
+    asyncio.run(main(parsed))
