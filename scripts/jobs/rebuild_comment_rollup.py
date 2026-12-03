@@ -10,7 +10,8 @@ from __future__ import annotations
 import argparse
 import asyncio
 
-from app.services.stats.comment_rollup import rebuild_days, vn_days
+from app.services.stats.rollup.comment_rollup import rebuild_days
+from app.services.stats.rollup.helper import vn_days
 
 
 async def main(args: argparse.Namespace) -> None:
