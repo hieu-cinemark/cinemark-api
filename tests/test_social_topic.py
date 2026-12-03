@@ -268,7 +268,7 @@ async def test_report_sample_is_random_audience_first_and_caps_each_post() -> No
 
     async def fake_query(sql: str, params: list, **_kwargs) -> list[dict]:
         if "FROM movies" in sql:
-            return [{"title": "Phim Test"}]
+            return [{"title": "Phim Test", "released_at": "2026-01-01"}]  # đã chiếu: da_xem không bị kẹp
         if "FROM author_reputation" in sql:
             return [{"platform": "tiktok", "author": "media"}]
         if "GROUP BY c.post_id, c.sentiment" in sql:  # get_movie_sentiment_counts: đếm theo (bài, nhãn)
@@ -339,7 +339,7 @@ async def test_aspect_stats_counts_all_tagged_comments_with_min_n_and_trend() ->
 
     async def fake_query(sql: str, params: list | None = None, **_kwargs) -> list[dict]:
         if "FROM movies" in sql:
-            return [{"title": "Phim Test"}]
+            return [{"title": "Phim Test", "released_at": "2026-01-01"}]  # đã chiếu: da_xem không bị kẹp
         if "FROM author_reputation" in sql:
             return []
         if "FROM comments" in sql:

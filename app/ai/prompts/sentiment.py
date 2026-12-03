@@ -94,7 +94,8 @@ COMMENTS (a "[F1]" tag names the film the comment was left under):
 {comments}
 
 FILMS (use this to recognize the cast, characters and story the comments refer to, and the release date: today
-is {today}, so nobody can have watched a film released after today - such comments are "hong", not "da_xem"):
+is {today}, so nobody can have watched a film released after today - such comments are "hong", not "da_xem"; when an early
+screening (premiere) date is given, nobody can have watched the film before it either):
 {films}
 
 ASPECT KEYS (tag as "key:+" for praise or "key:-" for criticism; only these keys):

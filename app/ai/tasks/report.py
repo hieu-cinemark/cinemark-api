@@ -358,8 +358,13 @@ def _aspect_prompt_lines(stats: dict[str, Any]) -> tuple[str, str]:
     ]
     stage = stats.get("stage") or {}
     watched, waiting = stage.get("da_xem", 0), stage.get("hong", 0)
+    # Phim chưa tới mốc có thể đã xem: da_xem đã bị kẹp về 0 - không nói "Has watched: 0" (LLM dễ hiểu là phim ế khán giả).
     stage_lines = (
-        [f"- Has watched: {watched} comments; not yet watched: {waiting} comments"] if watched + waiting else []
+        [f"- Has watched: {watched} comments; not yet watched: {waiting} comments"]
+        if watched
+        else [f"- Not yet watched: {waiting} comments (nobody has seen the film yet)"]
+        if waiting
+        else []
     )
     expectation = stats.get("expectation")
     if expectation:

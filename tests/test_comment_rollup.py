@@ -176,3 +176,39 @@ def test_v2_and_total_exclude_trend_posts(db):
     old = db.execute("SELECT SUM(n) FROM movie_comment_daily WHERE platform='tiktok'").fetchone()[0]
     assert old == 4  # c1, c2, c4 + t1
     assert sum(r[6] for r in _v2(db, "platform='tiktok'")) == 3
+
+
+def test_rollup_clamps_da_xem_before_watched_threshold(db):
+    # m1: chiếu sớm 29/10 -> mốc 2026-10-28T17:00 UTC. m3: không có premiere, khởi chiếu 01/11 -> mốc 29/10 (released - 3 ngày).
+    # m4: không có ngày nào -> không cho da_xem. posted_at đúng mốc không bị kẹp.
+    db.executescript(
+        """
+        INSERT INTO movies VALUES ('m3', '2026-11-01'), ('m4', NULL);
+        INSERT INTO posts (id, movie_id, platform, relevance_label, keyword_match, trend_post) VALUES
+          ('p4','m3','tiktok','related',1,0), ('p5','m4','tiktok','related',1,0);
+        INSERT INTO comments (id, post_id, posted_at, audience_stage, sentiment, sentiment_source) VALUES
+          ('x1','p1','2026-10-28T10:00:00+00:00','da_xem','positive','jev'),
+          ('x2','p4','2026-10-28T10:00:00+00:00','da_xem','positive','jev'),
+          ('x3','p4','2026-10-28T17:00:00+00:00','da_xem','positive','jev'),
+          ('x4','p5','2026-10-28T20:00:00+00:00','da_xem','positive','jev'),
+          ('x5','p1','2026-10-28T10:00:00+00:00','hong','positive','jev');
+        """
+    )
+    assert asyncio.run(cr.rebuild_day("2026-10-28")) and asyncio.run(cr.rebuild_day("2026-10-29"))
+    # m1 trước mốc: x1 da_xem -> khac (c1 đúng mốc giữ da_xem); m3 mốc = 28/10 17:00: x2 -> khac, x3 đúng mốc giữ; m4: khac.
+    v1 = db.execute(
+        "SELECT movie_id, stage, SUM(n) FROM movie_comment_daily WHERE movie_id IN ('m1','m3','m4') AND stage IN ('da_xem','khac','hong') "
+        "GROUP BY 1, 2 ORDER BY 1, 2"
+    ).fetchall()
+    assert v1 == [
+        ("m1", "da_xem", 1),
+        ("m1", "hong", 1),
+        ("m1", "khac", 1),
+        ("m3", "da_xem", 1),
+        ("m3", "khac", 1),
+        ("m4", "khac", 1),
+    ]
+    v2 = db.execute(
+        "SELECT movie_id, stage, staged, SUM(n) FROM movie_comment_daily_v2 WHERE stage IN ('da_xem','khac') GROUP BY 1, 2, 3 ORDER BY 1, 2"
+    ).fetchall()
+    assert ("m1", "khac", 1, 1) in v2 and ("m3", "da_xem", 1, 1) in v2 and ("m4", "khac", 1, 1) in v2

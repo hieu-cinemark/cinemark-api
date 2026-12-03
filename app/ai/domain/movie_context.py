@@ -39,6 +39,8 @@ def movie_context_block(movie: dict[str, Any], *, logline_chars: int = 400, max_
     lines = [f"TARGET FILM: {movie.get('title') or ''}"]
     if movie.get("released_at"):
         lines.append(f"Release date: {str(movie['released_at'])[:10]}")
+    if movie.get("premiere_date"):
+        lines.append(f"Early screening (premiere) date: {str(movie['premiere_date'])[:10]}")
     if movie.get("director"):
         lines.append(f"Director: {str(movie['director'])[:200]}")
     cast = cast_list(movie.get("cast"))

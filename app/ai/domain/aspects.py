@@ -6,6 +6,7 @@ phép so % khen/chê giữa các phim và theo thời gian; chỉ thêm key mớ
 
 from __future__ import annotations
 
+from datetime import UTC, date, datetime, timedelta, timezone
 from typing import Any
 
 # key -> (nhãn hiển thị, mô tả cho prompt)
@@ -77,3 +78,46 @@ def aspect_prompt_lines() -> str:
 
 def stage_prompt_lines() -> str:
     return "\n".join(f'- "{key}": {desc}' for key, (_label, desc) in STAGES.items())
+
+
+# Phim có suất chiếu sớm: người xem sớm nhất xuất hiện từ ngày khởi chiếu - 3 ngày khi chưa khai báo ngày chiếu sớm
+# (movie_measure_settings.premiere_date). PHẢI khớp WATCHED_EARLY_DAYS của cinemark (apps/api/src/services/rollup/commentDaily.ts).
+WATCHED_EARLY_DAYS = 3
+_VN = timezone(timedelta(hours=7))
+
+
+def _day(value: Any) -> date | None:
+    try:
+        return date.fromisoformat(str(value or "").strip()[:10])
+    except ValueError:
+        return None
+
+
+def watched_from(premiere_date: Any, released_at: Any) -> datetime | None:
+    """Mốc "có thể đã xem phim" (UTC) = 00:00 giờ VN của ngày chiếu sớm (premiere_date, bỏ qua khi rỗng/hỏng); không có
+    thì ngày khởi chiếu - WATCHED_EARLY_DAYS. Phim không có ngày nào -> None (không thể đã xem)."""
+    day = _day(premiere_date)
+    if day is None:
+        released = _day(released_at)
+        day = released - timedelta(days=WATCHED_EARLY_DAYS) if released else None
+    if day is None:
+        return None
+    return datetime(day.year, day.month, day.day, tzinfo=_VN).astimezone(UTC)
+
+
+def clamp_stage(stage: str, posted_at: Any, start: datetime | None) -> str:
+    """'da_xem' -> 'khac' khi bình luận/bài đăng trước mốc `start` (watched_from) hoặc phim không có mốc (người đó chưa
+    thể xem phim này - "Ấm lòng", "phim hay quá" dưới bài về phim chưa chiếu là nói về trailer/phần trước). Nhãn khác và
+    posted_at trống/không đọc được giữ nguyên."""
+    if stage != "da_xem" or not posted_at:
+        return stage
+    if isinstance(posted_at, datetime):
+        moment = posted_at
+    else:
+        try:
+            moment = datetime.fromisoformat(str(posted_at))
+        except ValueError:
+            return stage
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=UTC)
+    return "khac" if start is None or moment < start else stage

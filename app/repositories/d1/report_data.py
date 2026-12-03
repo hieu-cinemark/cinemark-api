@@ -19,7 +19,7 @@ from typing import Any
 from sqlalchemy import Select, func, insert, literal_column, select, text, update
 from sqlalchemy.sql import ClauseElement
 
-from app.ai.domain.aspects import ASPECTS, DISCUSSION_ONLY_ASPECTS, STAGES
+from app.ai.domain.aspects import ASPECTS, DISCUSSION_ONLY_ASPECTS, STAGES, clamp_stage, watched_from
 from app.ai.tasks.sentiment_rules import rule_sentiment
 from app.clients.d1 import _configured
 from app.core.logging import get_logger
@@ -31,7 +31,7 @@ from app.repositories.d1.post_filters import MIN_CONTENT_LENGTH, relevant_post
 from app.repositories.d1.post_matching import movie_hashtag_present
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import comments as comments_table
-from app.repositories.d1.tables import keywords, movies, social_topic_reports
+from app.repositories.d1.tables import keywords, movie_measure_settings, movies, social_topic_reports
 from app.repositories.d1.tables import posts as posts_table
 
 logger = get_logger(__name__)
@@ -201,6 +201,24 @@ async def _comments_of_posts(
     return [row for rows in await asyncio.gather(*(one(b) for b in batches)) for row in rows]
 
 
+async def _clamp_comment_stages(movie_id: str, rows: list[dict[str, Any]]) -> None:
+    """Kẹp audience_stage 'da_xem' -> 'khac' tại chỗ cho bình luận đăng trước mốc có thể đã xem của phim (chiếu sớm, không
+    có thì khởi chiếu - 3 ngày; phim không có ngày nào thì không bình luận nào là đã xem) - nhãn LLM cũ gán da_xem cho
+    "phim hay quá" dưới bài về phim chưa chiếu. Cần row["posted_at"]; posted_at trống giữ nguyên."""
+    if not any(r.get("audience_stage") == "da_xem" for r in rows):
+        return
+    m, s = movies.alias("m"), movie_measure_settings.alias("s")
+    found = await d1_exec(
+        select(func.nullif(s.c.premiere_date, "").label("premiere_date"), m.c.released_at)
+        .select_from(m.outerjoin(s, s.c.movie_id == m.c.id))
+        .where(m.c.id == movie_id)
+    )
+    row = (found or [{}])[0]
+    start = watched_from(row.get("premiere_date"), row.get("released_at"))
+    for r in rows:
+        r["audience_stage"] = clamp_stage(r.get("audience_stage") or "", r.get("posted_at"), start) or None
+
+
 async def _report_posts(movie_id: str) -> dict[str, dict[str, Any]]:
     """Mọi bài của phim qua cổng relevance_label + movie_hashtag_present (xem docstring của
     get_report_sample_for_movie), theo id, mỗi bài có thêm "is_channel": True khi tác giả là một kênh
@@ -298,6 +316,7 @@ async def get_report_sample_for_movie(
             c.c.sentiment,
             c.c.aspects,
             c.c.audience_stage,
+            c.c.posted_at,
         ).where(
             _COMMENT_ABOUT_MOVIE_SQL,
             c.c.sentiment.is_not(None),
@@ -307,6 +326,7 @@ async def get_report_sample_for_movie(
             literal_column("abs(c.rowid * 2654435761) % 1000") < per_mille,
         ),
     )
+    await _clamp_comment_stages(movie_id, rows)
     rows.sort(key=lambda r: r.get("reactions_count") or 0, reverse=True)  # trùng text: giữ bản nhiều like nhất
     seen_texts: set[str] = set()
     candidates: list[dict[str, Any]] = []
@@ -438,6 +458,7 @@ async def get_movie_aspect_stats(movie_id: str) -> dict[str, Any]:
             c.c.message.is_not(None),
         ),
     )
+    await _clamp_comment_stages(movie_id, rows)
     rows.sort(key=lambda r: r.get("reactions_count") or 0, reverse=True)  # trích dẫn: nhiều like trước
     tagged: list[dict[str, Any]] = []
     for row in rows:

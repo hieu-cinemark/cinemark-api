@@ -10,7 +10,8 @@ chạy các câu của một database gần như lần lượt, nên request c�
 - day: ngày giờ Việt Nam của c.posted_at (chỉ ~20/2 triệu bình luận thiếu posted_at - bỏ qua);
 - chỉ bình luận thuộc bài liên quan (RELEVANT_POST_SQL, cùng điều kiện RELEVANT_POST_FILTER của cinemark);
 - stage = audience_stage ('' khi chưa gán), sentiment ('' khi chưa chấm), meaningful = sentiment_source khác 'rule'
-  (MEANINGFUL_COMMENT_FILTER của cinemark); bảng khía cạnh chỉ đếm bình luận meaningful.
+  (MEANINGFUL_COMMENT_FILTER của cinemark); bảng khía cạnh chỉ đếm bình luận meaningful;
+- stage 'da_xem' của bình luận đăng trước mốc có thể đã xem của phim (app/repositories/d1/watched_stage.py) ghi thành 'khac'.
 
 movie_comment_daily_v2 (02/12/2026) là bảng cho tab Phim Việt Ranking, bảng cũ vẫn ghi song song trong giai đoạn chuyển tiếp:
 - loại bình luận của bài hưởng ứng trend (posts.trend_post = 1);
@@ -39,6 +40,7 @@ from datetime import date, timedelta
 from app.clients.d1 import d1_query
 from app.core.logging import get_logger
 from app.repositories.d1.post_filters import RELEVANT_POST_SQL
+from app.repositories.d1.watched_stage import clamped_stage_sql
 
 logger = get_logger(__name__)
 
@@ -52,6 +54,13 @@ STAGED_SQL = """(c.audience_stage IS NOT NULL
 # Bucket seen_lag từ biểu thức số ngày `lag` (đã kẹp >= 0): làm tròn lên tới phần tử SEEN_AGES gần nhất, > 365 -> 365.
 SEEN_LAG_BUCKET_SQL = (
     "CASE " + " ".join(f"WHEN lag <= {age} THEN {age}" for age in SEEN_AGES[:-1]) + f" ELSE {SEEN_AGES[-1]} END"
+)
+
+# Giai đoạn đã kẹp: 'da_xem' đăng trước mốc có thể đã xem của phim (chiếu sớm, không có thì khởi chiếu - 3 ngày) -> 'khac'.
+# Lưới an toàn cho nhãn LLM cũ ("phim hay quá" dưới bài về phim chưa chiếu); cần LEFT JOIN movies m + movie_measure_settings s.
+STAGE_SQL = f"COALESCE({clamped_stage_sql('c.audience_stage', 'c.posted_at')}, '')"
+WATCHED_JOINS_SQL = (
+    "LEFT JOIN movies m ON m.id = p.movie_id LEFT JOIN movie_measure_settings s ON s.movie_id = p.movie_id"
 )
 
 _ready = False
@@ -151,9 +160,9 @@ async def rebuild_day(day: str) -> bool:
     steps = (
         (
             f"""INSERT INTO movie_comment_daily (movie_id, day, platform, stage, sentiment, meaningful, n, run)
-                SELECT p.movie_id, ?3, p.platform, COALESCE(c.audience_stage, ''), COALESCE(c.sentiment, ''),
+                SELECT p.movie_id, ?3, p.platform, {STAGE_SQL}, COALESCE(c.sentiment, ''),
                        COALESCE(c.sentiment_source, '') != 'rule', COUNT(*), ?4
-                FROM comments c JOIN posts p ON p.id = c.post_id
+                FROM comments c JOIN posts p ON p.id = c.post_id {WATCHED_JOINS_SQL}
                 WHERE c.posted_at >= ?1 AND c.posted_at < ?2 AND p.movie_id IS NOT NULL AND {RELEVANT_POST_SQL}
                 GROUP BY 1, 3, 4, 5, 6
                 ON CONFLICT (movie_id, day, platform, stage, sentiment, meaningful) DO UPDATE SET
@@ -164,10 +173,10 @@ async def rebuild_day(day: str) -> bool:
         (
             f"""INSERT INTO movie_comment_daily_v2 (movie_id, day, platform, stage, staged, sentiment, meaningful, seen_lag, n, run)
                 WITH base AS (
-                    SELECT p.movie_id, p.platform, COALESCE(c.audience_stage, '') AS stage, {STAGED_SQL} AS staged,
+                    SELECT p.movie_id, p.platform, {STAGE_SQL} AS stage, {STAGED_SQL} AS staged,
                            COALESCE(c.sentiment, '') AS sentiment, COALESCE(c.sentiment_source, '') != 'rule' AS meaningful,
                            MAX(0, COALESCE(CAST(julianday(date(c.first_seen_at, '+7 hours')) - julianday(?3) + 0.5 AS INTEGER), 0)) AS lag
-                    FROM comments c JOIN posts p ON p.id = c.post_id
+                    FROM comments c JOIN posts p ON p.id = c.post_id {WATCHED_JOINS_SQL}
                     WHERE c.posted_at >= ?1 AND c.posted_at < ?2 AND p.movie_id IS NOT NULL AND {RELEVANT_POST_SQL}
                       AND COALESCE(p.trend_post, 0) = 0
                 )

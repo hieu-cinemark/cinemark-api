@@ -3,7 +3,8 @@ models/visobert-stage (scripts/ml/stage_finetune.py), 2026-11-09. Thay nhãn c�
 đã xem" của Social Topic đọc cột này qua movie_comment_daily.
 
 - Bình luận chỉ có tag / icon (rule_sentiment) bỏ qua: backfill_tag_icon_stage đã gán hong.
-- Bình luận đăng trước ngày chiếu sớm (không có thì ngày khởi chiếu) không thể là đã xem phim này: da_xem -> khac.
+- Bình luận đăng trước mốc có thể đã xem (00:00 VN ngày chiếu sớm; không có thì ngày khởi chiếu - 3 ngày; phim không có
+  ngày nào thì không có mốc) không thể là đã xem phim này: da_xem -> khac (app.ai.domain.aspects.watched_from / clamp_stage).
 - Đọc theo từng nhóm bài (index post_id). Ghi đè nhãn cũ của AI.
 - --days (16/11/2026, chạy cùng timer cinemark-aspects trên VPS): bình luận thu trong N ngày gần nhất chưa qua model
   (stage_source IS NULL) của bài liên quan. Trước đó job chỉ chạy tay theo phim nên từ 09/11 bình luận mới đều mang "khac"
@@ -27,6 +28,7 @@ from pathlib import Path
 
 from sqlalchemy import and_, func, or_, select, text
 
+from app.ai.domain.aspects import clamp_stage, watched_from
 from app.ai.tasks.sentiment_rules import rule_sentiment, strip_placeholders, with_parent_context
 from app.clients.d1 import d1_query
 from app.core.logging import get_logger
@@ -71,19 +73,17 @@ class StageModel:
         return out
 
 
-async def premiere_start(movie_id: str) -> str | None:
+async def premiere_start(movie_id: str) -> datetime | None:
+    """Mốc có thể đã xem (UTC) của một phim; None khi phim không có ngày nào."""
     m, s = movies.alias("m"), movie_measure_settings.alias("s")
     rows = await d1_exec(
-        select(func.coalesce(s.c.premiere_date, m.c.released_at).label("d"))
+        select(func.nullif(s.c.premiere_date, "").label("premiere_date"), m.c.released_at)
         .select_from(m.outerjoin(s, s.c.movie_id == m.c.id))
         .where(m.c.id == movie_id),
         quiet=True,
     )
-    day = (rows or [{}])[0].get("d")
-    if not day:
-        return None
-    # 00:00 giờ VN của ngày chiếu sớm, cùng định dạng posted_at.
-    return datetime.fromisoformat(f"{str(day)[:10]}T00:00:00+07:00").astimezone(UTC).isoformat()
+    row = (rows or [{}])[0]
+    return watched_from(row.get("premiere_date"), row.get("released_at"))
 
 
 async def _ensure_stage_source() -> None:
@@ -93,20 +93,16 @@ async def _ensure_stage_source() -> None:
         logger.info("stage_column_added", column="stage_source")
 
 
-async def _premiere_starts() -> dict[str, str]:
-    """movie_id -> 00:00 giờ VN (UTC ISO) của ngày chiếu sớm, không có thì ngày khởi chiếu."""
+async def _premiere_starts() -> dict[str, datetime | None]:
+    """movie_id -> mốc có thể đã xem (UTC) của mọi phim; None khi phim không có ngày nào (da_xem -> khac)."""
     m, s = movies.alias("m"), movie_measure_settings.alias("s")
     rows = await d1_exec(
-        select(m.c.id, func.coalesce(s.c.premiere_date, m.c.released_at).label("d")).select_from(
+        select(m.c.id, func.nullif(s.c.premiere_date, "").label("premiere_date"), m.c.released_at).select_from(
             m.outerjoin(s, s.c.movie_id == m.c.id)
         ),
         quiet=True,
     )
-    return {
-        row["id"]: datetime.fromisoformat(f"{str(row['d'])[:10]}T00:00:00+07:00").astimezone(UTC).isoformat()
-        for row in rows or []
-        if row.get("d")
-    }
+    return {row["id"]: watched_from(row.get("premiere_date"), row.get("released_at")) for row in rows or []}
 
 
 async def _save(updates: list[dict[str, str | None]]) -> None:
@@ -165,9 +161,9 @@ async def run_recent(args: argparse.Namespace) -> None:
         updates: list[dict[str, str | None]] = [{"id": r["id"], "s": None, "src": "rule"} for r in ruled]
         totals["rule"] += len(ruled)
         for row, stage in zip(todo, preds, strict=True):
-            start = starts.get(str(row.get("movie_id") or ""))
-            if stage == "da_xem" and start and row.get("posted_at") and str(row["posted_at"]) < start:
-                stage = "khac"
+            movie = str(row.get("movie_id") or "")
+            if movie in starts and (clamped := clamp_stage(stage, row.get("posted_at"), starts[movie])) != stage:
+                stage = clamped
                 totals["truoc_chieu_som"] += 1
             totals[stage] += 1
             updates.append({"id": row["id"], "s": stage, "src": "model"})
@@ -221,8 +217,8 @@ async def run(args: argparse.Namespace) -> None:
         )
         updates = []
         for row, stage in zip(rows, preds, strict=True):
-            if stage == "da_xem" and start and row.get("posted_at") and str(row["posted_at"]) < start:
-                stage = "khac"
+            if (clamped := clamp_stage(stage, row.get("posted_at"), start)) != stage:
+                stage = clamped
                 totals["truoc_chieu_som"] += 1
             totals[stage] += 1
             updates.append({"id": row["id"], "s": stage})

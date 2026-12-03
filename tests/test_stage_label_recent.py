@@ -1,6 +1,7 @@
 import argparse
 import asyncio
 import json
+from datetime import UTC, datetime
 from typing import Any
 
 from scripts.jobs import stage_label as sl
@@ -65,7 +66,7 @@ def test_recent_mode_labels_new_comments_once(monkeypatch):
         return []
 
     async def starts():
-        return {"m1": "2026-11-05T17:00:00+00:00"}
+        return {"m1": datetime(2026, 11, 5, 17, tzinfo=UTC)}
 
     monkeypatch.setattr(sl, "StageModel", _FakeModel)
     monkeypatch.setattr(sl, "d1_exec", fake_exec)

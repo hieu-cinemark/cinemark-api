@@ -27,6 +27,7 @@ from typing import Any
 
 from sqlalchemy import func, select, update
 
+from app.ai.domain.aspects import clamp_stage, watched_from
 from app.ai.tasks.sentiment import BATCH_SIZE, CommentLabel, classify_comments
 from app.clients.d1 import d1_query
 from app.clients.redis import REDIS_KEY_PREFIX, get_redis_client
@@ -35,7 +36,7 @@ from app.repositories.d1.comments import ensure_comment_insight_columns
 from app.repositories.d1.post_filters import MIN_CONTENT_LENGTH, relevant_post
 from app.repositories.d1.post_schema import ensure_post_voice_columns
 from app.repositories.d1.sql import d1_exec
-from app.repositories.d1.tables import comments, movies, posts
+from app.repositories.d1.tables import comments, movie_measure_settings, movies, posts
 
 logger = get_logger(__name__)
 
@@ -48,8 +49,30 @@ SWEEP_WINDOW = timedelta(hours=48)
 # backfill thay vì chiếm chỗ ở mọi lượt quét.
 MAX_ATTEMPTS = 3
 _LOCK_KEY = f"{REDIS_KEY_PREFIX}comment_sentiment_sweep_lock"
-_FILM_FIELDS = ("title", "director", "cast", "distributor", "released_at", "description")
+_FILM_FIELDS = ("title", "director", "cast", "distributor", "released_at", "premiere_date", "description")
 _LOCK_TTL_SECONDS = 600
+
+
+def _film_columns(m: Any, s: Any) -> list[Any]:
+    """Cột thông tin phim cho prompt: movies + ngày chiếu sớm (movie_measure_settings, NULL khi rỗng)."""
+    return [
+        *(m.c[name] for name in _FILM_FIELDS if name != "premiere_date"),
+        func.nullif(s.c.premiere_date, "").label("premiere_date"),
+    ]
+
+
+def _clamp_stages(rows: list[dict[str, Any]], labels: list[CommentLabel | None]) -> list[CommentLabel | None]:
+    """Kẹp stage 'da_xem' -> 'khac' khi bình luận/bài đăng trước mốc có thể đã xem của phim (chiếu sớm, không có thì
+    khởi chiếu - 3 ngày), cho cả nhãn LLM lẫn nhãn từ cache Redis. Dòng không thuộc phim nào (không có title) giữ nguyên."""
+    result: list[CommentLabel | None] = []
+    for row, label in zip(rows, labels, strict=True):
+        if label is not None and row.get("title"):
+            stage = clamp_stage(
+                label["stage"], row.get("posted_at"), watched_from(row.get("premiere_date"), row.get("released_at"))
+            )
+            label = {**label, "stage": stage}
+        result.append(label)
+    return result
 
 
 async def _save(labels: dict[str, CommentLabel], *, insights_only: bool = False, table: str = "comments") -> int:
@@ -121,7 +144,7 @@ async def classify_pending(
     (insights_classified_at NULL - mọi comment trước 2026-10-07) và chỉ ghi khía cạnh/giai đoạn - xem
     scripts/backfill_comment_insights.py. movie_id giới hạn vào comment dưới bài của một phim."""
     await ensure_comment_insight_columns()
-    c, p, m = comments.alias("c"), posts.alias("p"), movies.alias("m")
+    c, p, m, s = comments.alias("c"), posts.alias("p"), movies.alias("m"), movie_measure_settings.alias("s")
     pending = (
         (c.c.sentiment.is_not(None), c.c.insights_classified_at.is_(None))
         if insights_only
@@ -129,8 +152,12 @@ async def classify_pending(
     )
     # Kèm thông tin phim của bài cha để AI nhận ra diễn viên/nhân vật và biết phim đã ra rạp chưa.
     query = (
-        select(c.c.id, c.c.message, *(m.c[name] for name in _FILM_FIELDS))
-        .select_from(c.outerjoin(p, p.c.id == c.c.post_id).outerjoin(m, m.c.id == p.c.movie_id))
+        select(c.c.id, c.c.message, c.c.posted_at, *_film_columns(m, s))
+        .select_from(
+            c.outerjoin(p, p.c.id == c.c.post_id)
+            .outerjoin(m, m.c.id == p.c.movie_id)
+            .outerjoin(s, s.c.movie_id == p.c.movie_id)
+        )
         .where(*pending, func.length(func.trim(c.c.message)) >= MIN_CONTENT_LENGTH)
         .order_by(c.c.scraped_at.desc())
         .limit(limit + len(exclude))
@@ -155,7 +182,9 @@ async def classify_pending(
     for start in range(0, len(rows), BATCH_SIZE):
         batch = rows[start : start + BATCH_SIZE]
         films = [{k: row.get(k) for k in _FILM_FIELDS} if row.get("title") else None for row in batch]
-        labels = await classify_comments([row["message"] for row in batch], films, home_model=not insights_only)
+        labels = _clamp_stages(
+            batch, await classify_comments([row["message"] for row in batch], films, home_model=not insights_only)
+        )
         done = {row["id"]: label for row, label in zip(batch, labels, strict=True) if label is not None}
         failed_ids.extend(row["id"] for row, label in zip(batch, labels, strict=True) if label is None)
         stats.update(label["sentiment"] for label in done.values())
@@ -185,12 +214,15 @@ async def classify_pending_posts(
     """Như classify_pending nhưng cho NỘI DUNG BÀI liên quan tới phim (RELEVANT_POST_SQL) chưa có nhãn - cùng bộ
     phân loại, cùng nhãn (sentiment/khía cạnh/giai đoạn), ghi vào các cột tương ứng của bảng posts."""
     await ensure_post_voice_columns()
-    p, m = posts.alias("p"), movies.alias("m")
+    p, m, s = posts.alias("p"), movies.alias("m"), movie_measure_settings.alias("s")
     query = (
         select(
-            p.c.id, func.substr(p.c.content, 1, POST_TEXT_LIMIT).label("message"), *(m.c[name] for name in _FILM_FIELDS)
+            p.c.id,
+            func.substr(p.c.content, 1, POST_TEXT_LIMIT).label("message"),
+            p.c.posted_at,
+            *_film_columns(m, s),
         )
-        .select_from(p.outerjoin(m, m.c.id == p.c.movie_id))
+        .select_from(p.outerjoin(m, m.c.id == p.c.movie_id).outerjoin(s, s.c.movie_id == p.c.movie_id))
         .where(p.c.sentiment.is_(None), relevant_post(p), func.length(func.trim(p.c.content)) >= MIN_CONTENT_LENGTH)
         .order_by(p.c.scraped_at.desc())
         .limit(limit + len(exclude))
@@ -208,7 +240,7 @@ async def classify_pending_posts(
     for start in range(0, len(rows), BATCH_SIZE):
         batch = rows[start : start + BATCH_SIZE]
         films = [{k: row.get(k) for k in _FILM_FIELDS} if row.get("title") else None for row in batch]
-        labels = await classify_comments([row["message"] for row in batch], films, kind="post")
+        labels = _clamp_stages(batch, await classify_comments([row["message"] for row in batch], films, kind="post"))
         done = {row["id"]: label for row, label in zip(batch, labels, strict=True) if label is not None}
         failed_ids.extend(row["id"] for row, label in zip(batch, labels, strict=True) if label is None)
         stats.update(label["sentiment"] for label in done.values())
