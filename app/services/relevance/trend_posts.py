@@ -2,11 +2,14 @@
 #bosuabay" kèm ảnh cưới bố mẹ. Bình luận dưới các bài này nói về chuyện khác ("mẹ tui siêu đẹp"), nên không tính vào các chủ đề
 của phim mà gom vào nhóm riêng: vẫn là tín hiệu lan toả.
 
-Một bài là trend khi nó không nhắc phim hay diễn viên theo một trong hai cách:
-- caption (bỏ hashtag) không có tên phim hay từ về phim, và cả bài không có tên diễn viên, kể cả ở hashtag;
-- hoặc cùng một câu caption xuất hiện ở từ MIN_REPEAT_AUTHORS tác giả mà không có tên phim: bài cùng trào lưu vẫn hay kèm hashtag
-  ca sĩ/diễn viên hát nhạc nền (#nguyenhung).
-Tài khoản có tên phim trong tên (page phim) không bao giờ là trend. Đây là luật, có thể sai ở review chỉ gắn hashtag.
+Luật (sửa 03/12/2026: luật caption cũ "caption không nhắc phim và không có tên diễn viên -> trend" gắn nhầm khoảng 50% bài
+TikTok, vì caption TikTok ngắn và review/bài của đoàn phim thường chỉ có hashtag nên đã bỏ hẳn):
+- Một bài chỉ là trend khi cùng một câu caption (đã chuẩn hoá, bỏ hashtag) xuất hiện ở từ MIN_REPEAT_AUTHORS tác giả mà không có
+  tên phim: bài cùng trào lưu vẫn hay kèm hashtag ca sĩ/diễn viên hát nhạc nền (#nguyenhung).
+- Câu lặp là "của phim" (thoại, câu quảng bá), không tính trend, khi ít nhất một bài mang câu đó do tài khoản tier owned / pro /
+  media (author_classifications) hoặc tài khoản có tên phim trong tên đăng.
+- Bài của tác giả tier owned / pro / media (chính chủ, diễn viên/KOC, trang tin) và tài khoản có tên phim trong tên (page phim)
+  không bao giờ là trend.
 """
 
 from __future__ import annotations
@@ -23,9 +26,11 @@ from sqlalchemy import func, select, update
 
 from app.clients.d1 import d1_query
 from app.repositories.d1.post_filters import relevant_post
+from app.repositories.d1.post_rollup import _load_tiers
 from app.repositories.d1.sql import d1_exec, json_values
 from app.repositories.d1.tables import movie_measure_settings, movies
 from app.repositories.d1.tables import posts as posts_table
+from app.services.stats.rollup.post_rollup_core import rollup_handle
 
 TIMEZONE = ZoneInfo("Asia/Ho_Chi_Minh")
 SHOWING_DAYS_AFTER_RELEASE = 30
@@ -33,10 +38,7 @@ MIN_REPEAT_AUTHORS = 3
 MIN_TITLE_KEY = 5
 UPDATE_CHUNK = 90  # D1 tối đa 100 tham số mỗi câu
 _HASHTAG = re.compile(r"#\S+")
-_FILM_WORDS = re.compile(
-    r"\b(phim|rap|ra rap|trailer|teaser|review|ve|suat|chieu|khoi chieu|dien vien|nhan vat|premiere|dao dien|ost|canh)\b"
-)
-_REVIEW_TAG = re.compile(r"#\w*review", re.IGNORECASE)
+PROTECTED_TIERS = frozenset({"owned", "pro", "media"})  # chính chủ, diễn viên/KOC trả phí, trang tin
 _column_ready = False
 
 
@@ -73,30 +75,36 @@ def parse_cast(cast_json: str | None) -> list[str]:
     return [name for name in names if isinstance(name, str) and name.strip()] if isinstance(names, list) else []
 
 
-def repeated_captions(posts: list[dict[str, Any]]) -> set[str]:
+def _protected(post: dict[str, Any], keys: list[str]) -> bool:
+    """Bài của tác giả tier owned / pro / media, hoặc tài khoản có tên phim trong tên đăng."""
+    if post.get("tier") in PROTECTED_TIERS:
+        return True
+    author = _compact(plain(post.get("author")))
+    return any(key in author for key in keys)
+
+
+def repeated_captions(posts: list[dict[str, Any]], title: str = "") -> set[str]:
+    """Các câu caption từ >= MIN_REPEAT_AUTHORS tác giả, trừ câu có bài của tài khoản chính chủ / pro / media / page phim."""
+    keys = title_keys(title) if title else []
     authors: dict[str, set[str]] = defaultdict(set)
+    owned: set[str] = set()
     for post in posts:
         key = caption_key(post.get("content"))
         if key:
             authors[key].add(str(post.get("author") or ""))
-    return {key for key, names in authors.items() if len(names) >= MIN_REPEAT_AUTHORS}
+            if _protected(post, keys):
+                owned.add(key)
+    return {key for key, names in authors.items() if len(names) >= MIN_REPEAT_AUTHORS and key not in owned}
 
 
 def is_trend_post(post: dict[str, Any], title: str, cast: list[str], repeated: set[str]) -> bool:
-    keys = title_keys(title)
-    author = _compact(plain(post.get("author")))
-    if any(key in author for key in keys):
+    """`cast` giữ lại cho tương thích chỗ gọi, luật mới không dùng tên diễn viên."""
+    if _protected(post, title_keys(title)):
         return False
     key = caption_key(post.get("content"))
-    caption = _compact(key)
-    if any(title_key in caption for title_key in keys):
+    if any(title_key in _compact(key) for title_key in title_keys(title)):
         return False
-    if key in repeated:
-        return True
-    if _FILM_WORDS.search(key) or _REVIEW_TAG.search(plain(post.get("content"))):
-        return False
-    whole = _compact(plain(post.get("content")))
-    return not any(len(name) >= 4 and name in whole for name in (_compact(plain(member)) for member in cast))
+    return key in repeated
 
 
 async def ensure_column() -> None:
@@ -134,7 +142,7 @@ async def mark_movie(movie: dict[str, Any], *, dry_run: bool = False) -> dict[st
     cols = await d1_query("PRAGMA table_info(posts)", quiet=True)
     has_column = "trend_post" in {row.get("name") for row in cols or []}
     p = posts_table.alias("p")
-    columns = [p.c.id, p.c.author, func.substr(p.c.content, 1, 400).label("content")]
+    columns = [p.c.id, p.c.platform, p.c.url, p.c.author, func.substr(p.c.content, 1, 400).label("content")]
     if has_column:
         columns.append(p.c.trend_post)
     posts = await d1_exec(
@@ -142,8 +150,14 @@ async def mark_movie(movie: dict[str, Any], *, dry_run: bool = False) -> dict[st
     )
     if posts is None:
         raise RuntimeError("trend_posts_read_failed")
+    handles = {post["id"]: rollup_handle(post["platform"], post.get("author"), post.get("url")) for post in posts}
+    tiers = await _load_tiers(sorted({h for h in handles.values() if h}))  # theo lô 90 handle
+    if tiers is None:
+        raise RuntimeError("trend_posts_tier_read_failed")
+    for post in posts:
+        post["tier"] = tiers.get(handles[post["id"]])
     cast = parse_cast(movie.get("cast_json"))
-    repeated = repeated_captions(posts)
+    repeated = repeated_captions(posts, movie["title"])
     flagged = [(post, is_trend_post(post, movie["title"], cast, repeated)) for post in posts]
     changes = {1: [], 0: []}
     for post, trend in flagged:
