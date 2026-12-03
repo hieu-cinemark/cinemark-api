@@ -464,6 +464,9 @@ class ProxySettings(BaseModel):
     author_model_threshold: float = Field(default=0.9, ge=0.5, le=1.0)
     # Bình luận công khai Facebook (spider-hub spiders/facebook/auth/public_comments.py): proxy `public` ghim theo id.
     public_comments_proxy_id: int = Field(default=29, ge=1)
+    # Chạy song song nhiều proxy (02/12/2026): danh sách id proxy cách nhau dấu phẩy, vd "42,43" - mỗi proxy một worker bên spider-hub
+    # (consumer/queues.run_public_comments_worker). Rỗng = chỉ dùng public_comments_proxy_id như trước.
+    public_comments_proxy_ids: str = Field(default="", max_length=100, pattern=r"^[0-9,\s]*$")
     public_comments_daily_cap: int = Field(default=400, ge=1, le=100000)
     public_comments_interval_seconds: float = Field(default=5.0, ge=1, le=600)
     public_comments_max_requests: int = Field(default=400, ge=1, le=100000)

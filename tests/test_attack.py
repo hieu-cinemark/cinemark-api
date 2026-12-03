@@ -323,19 +323,21 @@ def test_backtest_file_is_one_compact_line_per_point(tmp_path):
 
 
 def test_negative_comments_query_starts_from_the_movie_posts(monkeypatch):
-    """Câu lấy bình luận chê phải lọc giờ theo COALESCE(posted_at, scraped_at) (index idx_comments_post_time_all) và chặn index
-    sentiment bằng "+c.sentiment" - đi từ index sentiment là quét mọi bình luận chê của mọi phim (23 giây, đo 30/11/2026)."""
+    """Câu nhanh đi qua idx_comments_negative_time (INDEXED BY); khi database chưa có index (d1_exec trả None) thì câu dự phòng phải
+    lọc giờ theo COALESCE(posted_at, scraped_at) (index idx_comments_post_time_all) và chặn index sentiment bằng "+c.sentiment" -
+    đi từ index sentiment là quét mọi bình luận chê của mọi phim (23 giây, đo 30/11/2026)."""
     from sqlalchemy.dialects import sqlite
 
-    captured = {}
+    captured = []
 
     async def fake_exec(stmt, **_kwargs):
-        captured["sql"] = str(stmt.compile(dialect=sqlite.dialect(), compile_kwargs={"literal_binds": True}))
-        return []
+        captured.append(str(stmt.compile(dialect=sqlite.dialect(), compile_kwargs={"literal_binds": True})))
+        return None if len(captured) == 1 else []
 
     monkeypatch.setattr(data, "d1_exec", fake_exec)
     asyncio.run(data.load_negative_comments("movie_x", datetime(2026, 11, 30, 2, tzinfo=UTC)))
-    sql = captured["sql"]
+    fast, sql = captured
+    assert "INDEXED BY idx_comments_negative_time" in fast and "c.sentiment = 'negative'" in fast
     assert "coalesce(c.posted_at, c.scraped_at) >= '2026-11-28T02:00:00+00:00'" in sql
     assert "+c.sentiment = 'negative'" in sql
     assert "c.posted_at >= " not in sql

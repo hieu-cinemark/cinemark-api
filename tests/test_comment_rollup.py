@@ -41,6 +41,8 @@ def db(monkeypatch):
     async def fake_query(sql, params=None, **_kwargs):
         cur = conn.execute(sql, params or [])
         conn.commit()
+        if sql.startswith("PRAGMA"):  # D1 trả dict
+            return [{"name": row[1]} for row in cur.fetchall()]
         return cur.fetchall()
 
     monkeypatch.setattr(cr, "d1_query", fake_query)
@@ -102,3 +104,75 @@ def test_rebuild_day_counts_comment_groups(db):
         ("tiktok", "positive", 1, "dien_xuat:+", 1),
         ("tiktok", "positive", 1, "total", 1),
     ]
+
+
+def _v2(db, where="1=1"):
+    return db.execute(
+        f"SELECT platform, stage, staged, sentiment, meaningful, seen_lag, n FROM movie_comment_daily_v2 WHERE {where} ORDER BY 1,2,3,4,5,6"
+    ).fetchall()
+
+
+def test_v2_seen_lag_buckets(db):
+    # Ngày đăng 29/10 (VN). first_seen_at (UTC) -> ngày VN: cùng ngày=0, +3 ngày=3, +8 ngày=10, NULL=0, +400 ngày=365.
+    db.executescript(
+        """
+        ALTER TABLE comments ADD COLUMN first_seen_at TEXT;
+        UPDATE comments SET first_seen_at = '2026-10-29T10:00:00+00:00' WHERE id = 'c1';
+        UPDATE comments SET first_seen_at = '2026-11-01T01:00:00+00:00' WHERE id = 'c2';
+        UPDATE comments SET first_seen_at = '2026-11-06T20:00:00+00:00' WHERE id = 'c3';
+        UPDATE comments SET first_seen_at = '2027-12-05T01:00:00+00:00' WHERE id = 'c4';
+        """
+    )
+    assert asyncio.run(cr.rebuild_day("2026-10-29"))
+    lags = {(r[1], r[3], r[4]): r[5] for r in _v2(db, "day='2026-10-29'")}
+    assert lags[("da_xem", "positive", 1)] == 0  # c1: cùng ngày
+    assert lags[("", "negative", 1)] == 3  # c2: 01:00 UTC 01/11 = 08:00 VN 01/11 -> 3 ngày
+    assert lags[("dang_hong", "", 1)] == 10  # c3: 03:00 VN 07/11 -> 9 ngày -> làm tròn lên 10
+    assert lags[("", "neutral", 0)] == 365  # c4: > 365 ngày kẹp 365
+    # c6 (ngày 30/10) không có first_seen_at -> 0.
+    assert asyncio.run(cr.rebuild_day("2026-10-30"))
+    assert _v2(db, "day='2026-10-30'") == [("tiktok", "", 0, "positive", 1, 0, 1)]
+
+
+def test_v2_staged_ignores_placeholders(db):
+    db.executescript(
+        """
+        ALTER TABLE comments ADD COLUMN stage_source TEXT;
+        INSERT INTO comments (id, post_id, posted_at, audience_stage, sentiment, sentiment_source, stage_source) VALUES
+          ('s1','p1','2026-10-29T05:00:00+00:00','khac','positive','visobert',NULL),
+          ('s2','p1','2026-10-29T05:00:00+00:00','khac','positive','visobert','model'),
+          ('s3','p1','2026-10-29T05:00:00+00:00','hong','neutral','rule',NULL),
+          ('s4','p1','2026-10-29T05:00:00+00:00','dang_hong','negative',NULL,NULL),
+          ('s5','p1','2026-10-29T05:00:00+00:00',NULL,'negative','visobert',NULL);
+        """
+    )
+    assert asyncio.run(cr.rebuild_day("2026-10-29"))
+    # s1 (placeholder ViSoBERT) staged 0, s2 (đã qua stage_label) staged 1: hai dòng riêng cùng stage 'khac'.
+    assert sorted((r[2], r[6]) for r in _v2(db, "platform='tiktok' AND stage='khac'")) == [(0, 1), (1, 1)]
+    assert _v2(db, "stage='hong'") == [("tiktok", "hong", 0, "neutral", 0, 0, 1)]  # nhãn luật chưa qua stage_label
+    assert [(r[2], r[6]) for r in _v2(db, "stage='dang_hong' AND platform='tiktok'")] == [(1, 1)]  # LLM (source NULL)
+    assert all(r[2] == 0 for r in _v2(db, "stage=''"))  # chưa có giai đoạn
+
+
+def test_v2_and_total_exclude_trend_posts(db):
+    db.executescript(
+        """
+        INSERT INTO posts (id, movie_id, platform, relevance_label, keyword_match, trend_post, posted_at)
+            VALUES ('p9','m1','tiktok','related',1,1,'2026-10-28T20:00:00+00:00');
+        INSERT INTO comments (id, post_id, posted_at, sentiment, sentiment_source, message)
+            VALUES ('t1','p9','2026-10-29T05:00:00+00:00','positive','jev','hưởng ứng trend');
+        """
+    )
+    assert asyncio.run(cr.rebuild_day("2026-10-29"))
+    assert sum(r[6] for r in _v2(db)) == 4  # c1-c4; t1 của bài trend bị loại
+    totals = dict(
+        db.execute(
+            "SELECT platform || sentiment, SUM(n) FROM movie_comment_group_daily WHERE grp='total' GROUP BY 1"
+        ).fetchall()
+    )
+    assert totals.get("tiktokpositive") == 1  # chỉ c1; t1 của bài trend không vào 'total'
+    assert db.execute("SELECT grp FROM movie_comment_group_daily WHERE grp='trend'").fetchall() == [("trend",)]
+    # Bảng cũ không đổi: vẫn đếm bình luận của bài trend.
+    old = db.execute("SELECT SUM(n) FROM movie_comment_daily WHERE platform='tiktok'").fetchone()[0]
+    assert old == 4  # c1, c2, c4 + t1
+    assert sum(r[6] for r in _v2(db, "platform='tiktok'")) == 3

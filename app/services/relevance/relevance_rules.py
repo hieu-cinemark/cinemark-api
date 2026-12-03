@@ -213,6 +213,34 @@ def film_context_reason(
     return keyword_hashtag
 
 
+# --- Tên phim là cụm từ thông dụng (settings.common_phrase_movie_slugs, 02/12/2026) ---
+# "Trên Con Đường Mới" kéo về chúc tốt nghiệp, đường mới mở, bài giảng, MV... vì cụm từ dùng hằng ngày. strict thì quá tay (ẩn
+# cả bài thật chỉ có #TrenConDuongMoi), nên chế độ này nhận: ngữ cảnh phim kể cả hashtag phim và tên diễn viên/đạo diễn, hoặc
+# tên phim viết như tên riêng (Hoa Mỗi Chữ / IN HOA) đi kèm một từ về phim. Tên viết hoa một mình chưa đủ: tiêu đề YouTube viết
+# hoa mọi chữ ("Mường Khương Trên Con Đường Mới").
+_COMMON_PHRASE_FILM_WORD_RE = re.compile(
+    r"\b(phim|rap|trailer|teaser|khoi chieu|dien anh|man anh|suat chieu|review|hau truong|poster|dao dien|dien vien|"
+    r"nhan vat|vai dien|ra rap|movie|cinema|kiem duyet|t18|t16|t13|showbiz)\b"
+)
+
+
+def _proper_title(content: str | None, title: str | None) -> bool:
+    raw = unicodedata.normalize("NFC", content or "")
+    name = unicodedata.normalize("NFC", str(title or "")).strip()
+    return bool(name) and (name in raw or name.upper() in raw)
+
+
+def common_phrase_reason(content: str | None, movie: dict | None) -> str | None:
+    """Lý do bài nói về đúng phim có tên là cụm từ thông dụng, hoặc None (bài dùng cụm từ theo nghĩa thường)."""
+    movie = movie or {}
+    reason = film_context_reason(content, movie, allow_title_hashtag=True, allow_names=True)
+    if reason:
+        return reason
+    if _proper_title(content, movie.get("title")) and _COMMON_PHRASE_FILM_WORD_RE.search(normalize_title(content)):
+        return "proper_title_film_word"
+    return None
+
+
 def has_film_context(content: str | None, movie: dict | None = None) -> bool:
     """Xem film_context_reason."""
     return film_context_reason(content, movie) is not None

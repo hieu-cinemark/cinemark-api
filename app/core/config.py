@@ -189,6 +189,10 @@ class Settings(BaseSettings):
     # Phim có tên là cụm từ thông dụng ("cộng, trừ, nhân, chia", "người mẹ xấu xa"): bài "uncertain" KHÔNG được nâng thành
     # liên quan chỉ vì có đủ tên phim (resolve_relevance, quy tắc full_title - 2026-10-16). Khác strict: không đụng bài
     # bộ phân loại đã gán "related".
+    # 02/12/2026 - tên phim là cụm từ dùng hằng ngày ("trên con đường mới": chúc tốt nghiệp, đường giao thông, bài giảng): bài chỉ
+    # được tính là của phim khi có tín hiệu phim (relevance_rules.common_phrase_reason) - nhẹ hơn strict: hashtag phim / tên diễn
+    # viên vẫn đủ. Đo trên 2.016 bài của Trên Con Đường Mới: 2/238 bài rác lọt, ẩn thêm 52 bài phần lớn cũng là rác.
+    common_phrase_movie_slugs: str = "tren-con-duong-moi"
     ambiguous_title_movie_slugs: str = (
         "nguoi-duoc-chon,cong-tru-nhan-chia,nguoi-me-xau,hoang-hau-cuoi-cung,bo-sua-bay,yeu-sai-yeu-lai,"
         "con-mat-thu-ba,chuyen-di-nho-doi,me-min"
@@ -312,6 +316,10 @@ class Settings(BaseSettings):
     @property
     def youtube_strict_movies(self) -> frozenset[str]:
         return frozenset(slug.strip() for slug in self.youtube_strict_movie_slugs.split(",") if slug.strip())
+
+    @property
+    def common_phrase_movies(self) -> frozenset[str]:
+        return frozenset(slug.strip() for slug in self.common_phrase_movie_slugs.split(",") if slug.strip())
 
     def is_strict_movie(self, slug: str | None, platform: str | None) -> bool:
         """Phim "chặt" (cần tín hiệu gắn đúng phim mới hiện): mọi nền tảng, hoặc chỉ YouTube (youtube_strict_movie_slugs)."""

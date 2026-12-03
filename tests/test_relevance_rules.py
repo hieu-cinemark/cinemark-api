@@ -407,3 +407,51 @@ def test_ambiguous_title_needs_cinema_intent_word() -> None:
 def test_full_title_digit_boundary_uses_words() -> None:
     assert mentions_full_title("Review chị chị em em 3 - 6/10 : hay", "Chị Chị Em Em 3")
     assert not mentions_full_title("chị chị em em 30 tỷ", "Chị Chị Em Em 3")
+
+
+# --- Tên phim là cụm từ thông dụng (settings.common_phrase_movie_slugs, 02/12/2026) ---------------------------------------
+_TCDM = {
+    "title": "Trên Con Đường Mới",
+    "slug": "tren-con-duong-moi",
+    "cast": '["Huỳnh Kiến An", "Quang Sự"]',
+    "director": "Trần Bảo Sơn",
+    "keywords": ["#TrenConDuongMoi"],
+}
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        "Chúc bạn sớm thành công trên con đường mới @antran37 #capcut",
+        "Cảm ơn UEH và cố gắng trên con đường mới nào #daihoc #fyp",
+        "MƯỜNG KHƯƠNG TRÊN CON ĐƯỜNG MỚI - HOÀNG DƯƠNG. Ca khúc mới",
+        "Vĩnh Phúc thênh thang trên con đường mới #congan",
+    ],
+)
+def test_common_phrase_title_hides_everyday_usage(content):
+    from app.services.relevance.relevance_rules import common_phrase_reason
+
+    assert common_phrase_reason(content, _TCDM) is None
+
+
+@pytest.mark.parametrize(
+    ("content", "reason"),
+    [
+        ("#TrenConDuongMoi #dieukyshowbiz #wenew", "title_hashtag"),
+        ("Trần Bảo Sơn trở lại màn ảnh sau 10 năm", "director"),
+        ("Trên Con Đường Mới | Khởi chiếu tại rạp: 01.01.2027", "strong_near_title"),
+        ('Hậu trường chụp poster phim "trên con đường mới" #bts', "phim_title"),
+        ("Dậy thì thành công nhất TRÊN CON ĐƯỜNG MỚI, hóng ra rạp ghê", "strong_near_title"),
+        (
+            (
+                "Ai rủ đi Trên Con Đường Mới với tui không, tuần sau cả nhóm lớp mình hẹn nhau đi chơi xong rồi tính tiếp,"
+                " nhớ mua bắp nước nha, à mà tui coi review rồi"
+            ),
+            "proper_title_film_word",
+        ),
+    ],
+)
+def test_common_phrase_title_keeps_film_posts(content, reason):
+    from app.services.relevance.relevance_rules import common_phrase_reason
+
+    assert common_phrase_reason(content, _TCDM) == reason

@@ -3,6 +3,7 @@ thay vì đếm lại hàng triệu bình luận mỗi lần tính cache (17-44 
 chạy các câu của một database gần như lần lượt, nên request của người dùng xếp hàng sau).
 
     movie_comment_daily  (movie_id, day, platform, stage, sentiment, meaningful) -> n
+    movie_comment_daily_v2 (movie_id, day, platform, stage, staged, sentiment, meaningful, seen_lag) -> n
     movie_aspect_daily   (movie_id, day, aspect) -> n
     movie_comment_group_daily (movie_id, day, platform, sentiment, after_premiere, grp) -> n
 
@@ -10,6 +11,15 @@ chạy các câu của một database gần như lần lượt, nên request c�
 - chỉ bình luận thuộc bài liên quan (RELEVANT_POST_SQL, cùng điều kiện RELEVANT_POST_FILTER của cinemark);
 - stage = audience_stage ('' khi chưa gán), sentiment ('' khi chưa chấm), meaningful = sentiment_source khác 'rule'
   (MEANINGFUL_COMMENT_FILTER của cinemark); bảng khía cạnh chỉ đếm bình luận meaningful.
+
+movie_comment_daily_v2 (02/12/2026) là bảng cho tab Phim Việt Ranking, bảng cũ vẫn ghi song song trong giai đoạn chuyển tiếp:
+- loại bình luận của bài hưởng ứng trend (posts.trend_post = 1);
+- staged = 1 khi bình luận đã có giai đoạn khán giả THẬT. ViSoBERT ghi audience_stage = 'khac' làm placeholder và luật ghi
+  'hong'/'khac' (app/ai/tasks/sentiment.py) nên không tính; stage_label.py gán nhãn thật và đặt stage_source ('model'/'rule');
+  nhãn LLM (sentiment_source khác 'rule'/'visobert', kể cả NULL và 'jev' cũ) có giai đoạn do LLM chọn nên tính là thật;
+- seen_lag = số ngày VN từ ngày đăng tới ngày first_seen_at (>= 0, NULL -> 0), làm tròn LÊN tới phần tử SEEN_AGES giống
+  post rollup của cinemark (postRollupCore.ts: số bài như hệ thống thấy lúc hết ngày đăng + seen_age). Số bình luận hệ thống
+  thấy lúc hết ngày đăng + A = tổng n của các dòng seen_lag <= A.
 
 movie_comment_group_daily là số của "Bình luận đã thu thập theo chủ đề" trên Social Topic (cinemark api/lib/topicComments.ts):
 chỉ bình luận gốc có chữ; grp = 'total' / 'icon' (bình luận gắn nhãn 'rule') / 'trend' (bài hưởng ứng trend) / 'none' (chưa có
@@ -31,6 +41,18 @@ from app.core.logging import get_logger
 from app.repositories.d1.post_filters import RELEVANT_POST_SQL
 
 logger = get_logger(__name__)
+
+# Phải khớp SEEN_AGES của cinemark/apps/api/src/services/rollup/postRollupCore.ts.
+SEEN_AGES = (0, 1, 2, 3, 4, 5, 6, 7, 10, 14, 21, 30, 45, 60, 90, 180, 365)
+
+# Giai đoạn THẬT: có stage_source (stage_label.py đã xét), hoặc nhãn LLM; loại placeholder của ViSoBERT và nhãn luật.
+STAGED_SQL = """(c.audience_stage IS NOT NULL
+                 AND (c.stage_source IS NOT NULL OR COALESCE(c.sentiment_source, '') NOT IN ('rule', 'visobert')))"""
+
+# Bucket seen_lag từ biểu thức số ngày `lag` (đã kẹp >= 0): làm tròn lên tới phần tử SEEN_AGES gần nhất, > 365 -> 365.
+SEEN_LAG_BUCKET_SQL = (
+    "CASE " + " ".join(f"WHEN lag <= {age} THEN {age}" for age in SEEN_AGES[:-1]) + f" ELSE {SEEN_AGES[-1]} END"
+)
 
 _ready = False
 
@@ -54,6 +76,20 @@ async def ensure_rollup_schema() -> bool:
             PRIMARY KEY (movie_id, day, platform, stage, sentiment, meaningful)
         )""",
         "CREATE INDEX IF NOT EXISTS idx_movie_comment_daily_day ON movie_comment_daily(day)",
+        """CREATE TABLE IF NOT EXISTS movie_comment_daily_v2 (
+            movie_id TEXT NOT NULL,
+            day TEXT NOT NULL,
+            platform TEXT NOT NULL,
+            stage TEXT NOT NULL,
+            staged INTEGER NOT NULL,
+            sentiment TEXT NOT NULL,
+            meaningful INTEGER NOT NULL,
+            seen_lag INTEGER NOT NULL,
+            n INTEGER NOT NULL,
+            run TEXT NOT NULL,
+            PRIMARY KEY (movie_id, day, platform, stage, staged, sentiment, meaningful, seen_lag)
+        )""",
+        "CREATE INDEX IF NOT EXISTS idx_movie_comment_daily_v2_day ON movie_comment_daily_v2(day)",
         """CREATE TABLE IF NOT EXISTS movie_aspect_daily (
             movie_id TEXT NOT NULL,
             day TEXT NOT NULL,
@@ -77,11 +113,26 @@ async def ensure_rollup_schema() -> bool:
         "CREATE INDEX IF NOT EXISTS idx_movie_comment_group_daily_day ON movie_comment_group_daily(day)",
         "CREATE INDEX IF NOT EXISTS idx_comments_posted_at ON comments(posted_at)",
     )
+    if not await _ensure_comment_columns():
+        return False
     for sql in statements:
         if await d1_query(sql, timeout=600.0) is None:
             logger.warning("comment_rollup_schema_failed", sql=sql.split("(")[0][:80])
             return False
     _ready = True
+    return True
+
+
+async def _ensure_comment_columns() -> bool:
+    """stage_source (thêm bởi scripts/jobs/stage_label.py) và first_seen_at có thể chưa có trên D1 - câu v2 đọc cả hai."""
+    rows = await d1_query("PRAGMA table_info(comments)")
+    if rows is None:
+        return False
+    cols = {row.get("name") for row in rows}
+    for column in ("stage_source", "first_seen_at"):
+        if column not in cols and await d1_query(f"ALTER TABLE comments ADD COLUMN {column} TEXT", quiet=True) is None:
+            logger.warning("comment_rollup_column_failed", column=column)
+            return False
     return True
 
 
@@ -111,6 +162,23 @@ async def rebuild_day(day: str) -> bool:
         ),
         ("DELETE FROM movie_comment_daily WHERE day = ?1 AND run != ?2", [day, run]),
         (
+            f"""INSERT INTO movie_comment_daily_v2 (movie_id, day, platform, stage, staged, sentiment, meaningful, seen_lag, n, run)
+                WITH base AS (
+                    SELECT p.movie_id, p.platform, COALESCE(c.audience_stage, '') AS stage, {STAGED_SQL} AS staged,
+                           COALESCE(c.sentiment, '') AS sentiment, COALESCE(c.sentiment_source, '') != 'rule' AS meaningful,
+                           MAX(0, COALESCE(CAST(julianday(date(c.first_seen_at, '+7 hours')) - julianday(?3) + 0.5 AS INTEGER), 0)) AS lag
+                    FROM comments c JOIN posts p ON p.id = c.post_id
+                    WHERE c.posted_at >= ?1 AND c.posted_at < ?2 AND p.movie_id IS NOT NULL AND {RELEVANT_POST_SQL}
+                      AND COALESCE(p.trend_post, 0) = 0
+                )
+                SELECT movie_id, ?3, platform, stage, staged, sentiment, meaningful, {SEEN_LAG_BUCKET_SQL}, COUNT(*), ?4
+                FROM base GROUP BY 1, 3, 4, 5, 6, 7, 8
+                ON CONFLICT (movie_id, day, platform, stage, staged, sentiment, meaningful, seen_lag) DO UPDATE SET
+                    n = excluded.n, run = excluded.run""",
+            [start, end, day, run],
+        ),
+        ("DELETE FROM movie_comment_daily_v2 WHERE day = ?1 AND run != ?2", [day, run]),
+        (
             f"""INSERT INTO movie_aspect_daily (movie_id, day, aspect, n, run)
                 SELECT p.movie_id, ?3, je.value, COUNT(*), ?4
                 FROM comments c JOIN posts p ON p.id = c.post_id, json_each(c.aspects) je
@@ -135,6 +203,7 @@ async def rebuild_day(day: str) -> bool:
                 )
                 SELECT movie_id, ?3, platform, sentiment, after_premiere, grp, COUNT(*), ?4 FROM (
                     SELECT movie_id, platform, sentiment, after_premiere, CASE WHEN meaningful THEN 'total' ELSE 'icon' END AS grp FROM base
+                        WHERE NOT (meaningful AND trend)
                     UNION ALL SELECT movie_id, platform, sentiment, after_premiere, 'trend' FROM base WHERE meaningful AND trend
                     UNION ALL SELECT movie_id, platform, sentiment, after_premiere, 'none' FROM base
                         WHERE meaningful AND NOT trend AND (aspects IS NULL OR aspects IN ('', '[]'))

@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from sqlalchemy import func, literal_column, select
+from sqlalchemy import func, literal_column, select, text
 
 from app.repositories.d1.comment_hourly import movie_comment_hourly, vn_hour
 from app.repositories.d1.post_filters import relevant_post
@@ -65,39 +65,58 @@ async def load_events(movie_id: str) -> list[str]:
     return sorted(marks)
 
 
+# 02/12/2026: index một phần theo giờ chỉ chứa bình luận chê. Đi từ bình luận chê trong khung giờ rồi mới nối sang bài của phim:
+# đo Trại Buôn Người 10-12/10, cùng 2.000 kết quả: 5.920 dòng đọc / 225 ms thay vì 107.687 dòng / 1,9 giây (bản cũ duyệt mọi bài
+# của phim qua idx_comments_post_time_all). Planner tự chọn idx_comments_sentiment_scraped_at (255 nghìn dòng / 23 giây) nên phải
+# INDEXED BY, và điều kiện phải là chữ 'negative' (không phải tham số) để khớp WHERE của index.
+NEGATIVE_TIME_INDEX_SQL = (
+    "CREATE INDEX IF NOT EXISTS idx_comments_negative_time ON comments (COALESCE(posted_at, scraped_at)) "
+    "WHERE sentiment = 'negative'"
+)
+
+
 async def load_negative_comments(movie_id: str, now: datetime, hours: int = 48) -> list[dict[str, Any]]:
     """Bình luận chê có nội dung (bỏ nhãn 'rule') của bài liên quan tới phim, đăng trong `hours` giờ trước `now`.
 
-    30/11/2026: lọc giờ theo COALESCE(posted_at, scraped_at) để khớp index idx_comments_post_time_all (post_id, biểu thức đó),
-    và "+c.sentiment" chặn index sentiment. Bản cũ đi từ index sentiment - quét mọi bình luận chê của mọi phim rồi mới lọc
-    phim: 23 giây / 304 nghìn dòng đọc (Trại Buôn Người, ~105 lần/ngày, D1 chạy từng câu một nên cả dashboard chờ theo);
-    bản mới đi từ bài của phim: 0,3 giây / 71 nghìn dòng."""
+    Đi qua idx_comments_negative_time (xem NEGATIVE_TIME_INDEX_SQL); database chưa có index đó thì chạy bản cũ đi từ bài của phim
+    (30/11/2026: lọc giờ theo COALESCE(posted_at, scraped_at) khớp idx_comments_post_time_all, "+c.sentiment" chặn index sentiment)."""
     c, p = comments_table.alias("c"), posts_table.alias("p")
     since = (now - timedelta(hours=hours)).astimezone(UTC).isoformat(timespec="seconds")
     until = now.astimezone(UTC).isoformat(timespec="seconds")
     at = func.coalesce(c.c.posted_at, c.c.scraped_at)
+    columns = (
+        c.c.id,
+        c.c.author_id,
+        c.c.author_name,
+        c.c.post_id,
+        c.c.platform,
+        c.c.posted_at,
+        func.substr(c.c.message, 1, 600).label("message"),
+        c.c.reactions_count.label("likes"),
+        p.c.url.label("post_url"),
+        p.c.author.label("post_author"),  # dấu hiệu D: kênh của bài
+    )
+    common = (
+        at >= since,
+        at < until,
+        p.c.movie_id == movie_id,
+        relevant_post(p),
+        func.coalesce(c.c.sentiment_source, "") != "rule",
+    )
+    fast = (
+        select(*columns)
+        .select_from(text("comments AS c INDEXED BY idx_comments_negative_time JOIN posts AS p ON p.id = c.post_id"))
+        .where(text("c.sentiment = 'negative'"), *common)
+        .order_by(at.desc())
+        .limit(NEGATIVE_LIMIT)
+    )
+    rows = await d1_exec(fast, timeout=60.0, quiet=True)
+    if rows is not None:
+        return rows
     rows = await d1_exec(
-        select(
-            c.c.id,
-            c.c.author_id,
-            c.c.author_name,
-            c.c.post_id,
-            c.c.platform,
-            c.c.posted_at,
-            func.substr(c.c.message, 1, 600).label("message"),
-            c.c.reactions_count.label("likes"),
-            p.c.url.label("post_url"),
-            p.c.author.label("post_author"),  # dấu hiệu D: kênh của bài
-        )
+        select(*columns)
         .select_from(p.join(c, p.c.id == c.c.post_id))
-        .where(
-            at >= since,
-            at < until,
-            p.c.movie_id == movie_id,
-            relevant_post(p),
-            literal_column("+c.sentiment") == "negative",
-            func.coalesce(c.c.sentiment_source, "") != "rule",
-        )
+        .where(literal_column("+c.sentiment") == "negative", *common)
         .order_by(at.desc())
         .limit(NEGATIVE_LIMIT),
         timeout=60.0,

@@ -40,6 +40,7 @@ from app.repositories.d1.transcripts import transcript_has_film_context
 from app.services.crawl.platforms import get_comment_mapper, get_post_mapper
 from app.services.crawl.tracked_posts import tracked_keyword_for
 from app.services.relevance.relevance_rules import (
+    common_phrase_reason,
     find_film,
     has_film_context,
     mentions_film_manual,
@@ -532,6 +533,13 @@ async def handle_post(payload: dict[str, Any]) -> None:
             posted_at=draft.get("posted_at"),
             platform=platform,
         )
+    # Tên phim là cụm từ thông dụng (settings.common_phrase_movie_slugs): bài chỉ chứa cụm từ theo nghĩa thường thì lưu ẩn.
+    if (
+        ai_relevant
+        and movie.get("slug") in settings.common_phrase_movies
+        and not common_phrase_reason(draft.get("content"), movie)
+    ):
+        ai_relevant, relevance_label, context = False, "uncertain", "common_phrase_no_context"
     no_film_context = ai_relevant is False
     # Sắp lưu ẩn dưới phim A vì thiếu tín hiệu phim A: bài nêu phim khác đang theo dõi thì chuyển sang phim đó.
     if no_film_context and await _reroute_to_other_film(

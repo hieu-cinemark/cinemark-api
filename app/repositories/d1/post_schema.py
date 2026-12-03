@@ -68,21 +68,12 @@ _POST_INDEXES = (
     # /stats/posts?platform=X (một tab nền tảng) - WHERE platform = ? ORDER BY scraped_at
     # DESC của list_posts.
     "CREATE INDEX IF NOT EXISTS idx_posts_platform_scraped_at ON posts(platform, scraped_at DESC)",
-    # Top bài theo từ khoá (TopPostsModal / useTopPostsByKeyword) và lượt quét top comment
-    # hằng ngày (list_posts_needing_comments) đều chỉ lọc theo keyword_id (một từ khoá đã
-    # ngầm thuộc một nền tảng, nên một cột này đủ chọn lọc mà không cần index ghép).
-    "CREATE INDEX IF NOT EXISTS idx_posts_keyword_id ON posts(keyword_id)",
-    # Top bài theo phim (TopPostsModal / useTopPostsByMovie) chỉ lọc theo movie_id, cùng
-    # lý do.
-    "CREATE INDEX IF NOT EXISTS idx_posts_movie_id ON posts(movie_id)",
-    # Phần kiểm tra upsert của persist_post (SELECT ... WHERE platform = ? AND
-    # external_id = ?) và get_post_by_external_id chạy trên *từng* bài được ingest - query
-    # nóng nhất trên bảng này, bỏ xa các query khác. Không UNIQUE: bản sao local đã có sẵn
-    # vài dòng trùng (platform, external_id) từ trước khi có index này (do race trong
-    # persist_post - xem docstring của hàm đó vốn giả định có một unique index chưa bao
-    # giờ thực sự tồn tại) - thêm UNIQUE bây giờ sẽ tạo không thành. Khử trùng những dòng
-    # đó là một quyết định riêng, có chủ đích, không gộp vào một lần migrate index.
-    "CREATE INDEX IF NOT EXISTS idx_posts_platform_external_id ON posts(platform, external_id)",
+    # 02/12/2026: bỏ idx_posts_keyword_id, idx_posts_movie_id, idx_posts_platform_external_id - trùng hệt
+    # posts_keyword_id_idx, posts_movie_id_idx và UNIQUE posts_platform_external_id_unique có sẵn từ schema (D1
+    # cinemark-scraper đã 8,3/10 GB). Top bài theo từ khoá / phim và phần kiểm tra upsert của persist_post dùng các index đó.
+    "DROP INDEX IF EXISTS idx_posts_keyword_id",
+    "DROP INDEX IF EXISTS idx_posts_movie_id",
+    "DROP INDEX IF EXISTS idx_posts_platform_external_id",
 )
 
 # Dựng một lần ở nền (xem ensure_tab_filter_indexes) - không bao giờ từ list_posts.

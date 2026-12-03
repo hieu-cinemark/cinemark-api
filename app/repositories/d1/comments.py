@@ -40,9 +40,9 @@ _COMMENT_INDEXES = (
     # bài) - cũng phủ luôn subquery `GROUP BY post_id` không lọc của
     # list_posts_needing_comments thành quét chỉ trên index thay vì tổng hợp toàn bảng.
     "CREATE INDEX IF NOT EXISTS idx_comments_post_id_scraped_at ON comments(post_id, scraped_at DESC)",
-    # Phần kiểm tra upsert của persist_comment (SELECT ... WHERE platform = ? AND
-    # external_id = ?) chạy trên từng comment được ingest.
-    "CREATE INDEX IF NOT EXISTS idx_comments_platform_external_id ON comments(platform, external_id)",
+    # 02/12/2026: bỏ idx_comments_platform_external_id - trùng hệt UNIQUE comments_platform_external_id_unique có sẵn từ
+    # schema, vốn đã phục vụ phần kiểm tra upsert của persist_comment (WHERE platform = ? AND external_id = ?).
+    "DROP INDEX IF EXISTS idx_comments_platform_external_id",
 )
 
 _TAB_FILTER_INDEXES = (

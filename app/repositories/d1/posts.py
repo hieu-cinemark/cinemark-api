@@ -460,6 +460,9 @@ class PostRepository:
         # crawl lại từ tìm kiếm / bảng tin gửi 0 thì giữ số đã có thay vì xoá.
         if not engagement["view_count"] and existing.get("view_count"):
             engagement["view_count"] = existing["view_count"]
+        # reply_count None (chỉ YouTube khi spider-hub không lấy được comment_count) = giữ số cũ, không ghi đè 0.
+        if draft.get("reply_count") is None and "reply_count" in draft:
+            engagement["reply_count"] = existing.get("reply_count") or 0
         changed = any(existing.get(field) != engagement[field] for field in ENGAGEMENT_FIELDS)
 
         # relevance_* dùng COALESCE(?, column) thay vì ghi đè thẳng: nhánh này chạy lại mỗi
