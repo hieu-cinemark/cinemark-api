@@ -8,6 +8,7 @@ import pytest
 
 from app.core.errors import ConflictError, NotFoundError
 from app.repositories.d1.sql import compile_sql
+from app.schemas.settings import CommentScheduleOut
 from app.services.accounts.config_db import cleanup, d1_ops, d1_store, omar, schedules
 
 
@@ -80,6 +81,17 @@ def test_comment_crawl_schedules(d1):
     assert row["run_time"] == "08:00" and row["enabled"] is False and row["top_n"] == 15
     saved = run(schedules.upsert_comment_crawl_schedule("facebook", run_time="10:00", enabled=True, top_n=30))
     assert saved["enabled"] is True and saved["top_n"] == 30
+    assert saved["last_triggered_date"] is None
+
+    run(schedules.mark_comment_crawl_schedule_triggered("facebook", "2026-12-04T10:10"))
+    marked = run(schedules.list_comment_crawl_schedules())[0]
+    assert marked["last_triggered_date"] == "2026-12-04T10:10"
+    assert CommentScheduleOut(**marked).last_triggered_date.isoformat() == "2026-12-04T10:10:00"
+    # giá trị cũ chỉ có ngày vẫn parse được
+    assert (
+        CommentScheduleOut(**{**marked, "last_triggered_date": "2026-10-07"}).last_triggered_date.isoformat()
+        == "2026-10-07T00:00:00"
+    )
 
 
 def test_cleanup_settings_merge_and_history(d1):

@@ -64,5 +64,10 @@ async def ensure_default_comment_crawl_schedules(platforms: set[str]) -> None:
     await d1_ops.ensure_default_comment_crawl_schedules(platforms)
 
 
+async def mark_comment_crawl_schedule_triggered(platform: str, triggered_at: str) -> None:
+    """Ghi lần bắn lượt cào bình luận gần nhất của nền tảng (chỉ để hiển thị trên dashboard)."""
+    await d1_ops.mark_comment_crawl_schedule_triggered(platform, triggered_at)
+
+
 async def upsert_comment_crawl_schedule(platform: str, *, run_time: str, enabled: bool, top_n: int) -> dict[str, Any]:
     return await d1_ops.upsert_comment_crawl_schedule(platform, run_time=run_time, enabled=enabled, top_n=top_n)

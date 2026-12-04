@@ -290,7 +290,8 @@ def _comment_schedule_row(row: dict[str, Any]) -> dict[str, Any]:
     return {
         **row,
         "enabled": bool(row["enabled"]),
-        "last_triggered_date": _day(row["last_triggered_date"]),
+        # Chuỗi ISO đầy đủ (giờ VN, đến phút) giữ nguyên; giá trị cũ chỉ có ngày vẫn parse được thành datetime.
+        "last_triggered_date": row["last_triggered_date"] or None,
         "updated_at": to_datetime(row["updated_at"]),
     }
 
@@ -308,6 +309,15 @@ async def ensure_default_comment_crawl_schedules(platforms: set[str]) -> None:
             .values(platform=platform, updated_at=_now())
             .on_conflict_do_nothing(index_elements=["platform"])
         )
+
+
+async def mark_comment_crawl_schedule_triggered(platform: str, triggered_at: str) -> None:
+    await ensure_tables()
+    await _run(
+        update(comment_crawl_schedules)
+        .where(_CC.platform == platform)
+        .values(last_triggered_date=str(triggered_at), updated_at=_now())
+    )
 
 
 async def upsert_comment_crawl_schedule(platform: str, *, run_time: str, enabled: bool, top_n: int) -> dict[str, Any]:

@@ -7,7 +7,7 @@
 3. AI chọn: bài nhiều bình luận được chấm điểm (`comment_value`); điểm cao thì quét sâu, điểm thấp (minigame, quảng cáo)
    bị loại khỏi hai lớp trên.
 
-`MAX_PUBLISH_PER_ROUND` giới hạn số request mỗi nền tảng mỗi giờ. Trước khi đẩy job chỉ ghi lease
+`MAX_PUBLISH_PER_ROUND` (và `MAX_PUBLISH_BY_PLATFORM`) giới hạn số request mỗi nền tảng mỗi giờ. Trước khi đẩy job chỉ ghi lease
 `comments_queued_at`; `comments_crawled_at` chỉ ghi khi spider-hub báo job xong, để job hỏng được thử lại.
 """
 
@@ -40,20 +40,33 @@ logger = get_logger(__name__)
 HOT_WINDOW = timedelta(hours=72)
 SAMPLE_WINDOW = timedelta(hours=24)
 HOT_FIRST_PAGES = 5
-HOT_REFRESH_PAGES = 2
+# Quét lại chỉ lấy 1 trang (nông nhưng dày: bài trẻ được quét lại mỗi 1-2 giờ, comment mới nằm ở trang đầu).
+HOT_REFRESH_PAGES = 1
+# Ghi đè theo nền tảng (số trang TRƯỚC khi nhân PAGE_MULTIPLIER): Threads quét lần đầu 3 x 2 = 6 trang (dùng tài khoản đăng nhập,
+# không ép mạnh); Facebook giữ nguyên số trang cũ (5 lần đầu, 2 x 2 = 4 trang khi quét lại).
+HOT_FIRST_PAGES_BY_PLATFORM = {"threads": 3}
+HOT_REFRESH_PAGES_BY_PLATFORM = {"facebook": 2}
 SAMPLE_PAGES = 2
 SAMPLE_PER_CELL = 2
 SAMPLE_SLOT_HOURS = 6
-MAX_PUBLISH_PER_ROUND = 150
-# Quét lại bài nóng: (tuổi bài tối đa, khoảng cách tối thiểu giữa hai lần quét).
-REFRESH_EVERY = ((timedelta(hours=24), timedelta(hours=3)), (timedelta(hours=72), timedelta(hours=12)))
+# Số request tối đa mỗi nền tảng mỗi giờ: mặc định 600, Threads (tài khoản đăng nhập) chỉ 200.
+MAX_PUBLISH_PER_ROUND = 600
+MAX_PUBLISH_BY_PLATFORM = {"threads": 200}
+# Quét lại bài nóng: (tuổi bài tối đa, khoảng cách tối thiểu giữa hai lần quét). Mặc định (TikTok...) dày: bài <= 24 giờ mỗi 1 giờ,
+# <= 72 giờ mỗi 4 giờ; Threads vừa phải; Facebook giữ nhịp cũ.
+REFRESH_EVERY = ((timedelta(hours=24), timedelta(hours=1)), (timedelta(hours=72), timedelta(hours=4)))
+REFRESH_EVERY_BY_PLATFORM = {
+    "threads": ((timedelta(hours=24), timedelta(hours=2)), (timedelta(hours=72), timedelta(hours=8))),
+    "facebook": ((timedelta(hours=24), timedelta(hours=3)), (timedelta(hours=72), timedelta(hours=12))),
+}
 # Số comment nền tảng báo phải tăng ít nhất chừng này (tuyệt đối hoặc tỷ lệ) mới đáng quét lại.
 MIN_NEW_REPLIES = 5
 MIN_NEW_REPLIES_RATIO = 0.1
 # reply_count của bài chỉ được cập nhật khi lượt crawl BÀI tìm lại đúng bài đó (lượt crawl comment không cập nhật nó),
-# nên không thể chỉ dựa vào nó: bài dưới YOUNG_POST_AGE thì cứ YOUNG_REFRESH_EVERY lại quét lại dù reply_count chưa đổi.
+# nên không thể chỉ dựa vào nó: bài dưới YOUNG_POST_AGE thì cứ YOUNG_REFRESH_EVERY (theo nền tảng) lại quét lại dù reply_count chưa đổi.
 YOUNG_POST_AGE = timedelta(hours=24)
-YOUNG_REFRESH_EVERY = timedelta(hours=6)
+YOUNG_REFRESH_EVERY = timedelta(hours=1)
+YOUNG_REFRESH_EVERY_BY_PLATFORM = {"threads": timedelta(hours=2), "facebook": timedelta(hours=6)}
 # Phim "đang theo dõi": ra rạp trong khoảng này quanh hôm nay (cùng định nghĩa "đang chiếu" với trang Social Topic).
 SHOWING_BEFORE = timedelta(days=60)
 SHOWING_AFTER = timedelta(days=30)
@@ -88,6 +101,21 @@ class CrawlPick:
     max_pages: int
     reason: str
     reply_count: int
+
+
+def max_publish(platform: str) -> int:
+    """Số request tối đa mỗi giờ của nền tảng."""
+    return MAX_PUBLISH_BY_PLATFORM.get(platform, MAX_PUBLISH_PER_ROUND)
+
+
+def first_pages(platform: str) -> int:
+    """Số trang (trước khi nhân PAGE_MULTIPLIER) của lần quét đầu bài nóng."""
+    return HOT_FIRST_PAGES_BY_PLATFORM.get(platform, HOT_FIRST_PAGES)
+
+
+def refresh_pages(platform: str) -> int:
+    """Số trang (trước khi nhân PAGE_MULTIPLIER) của lần quét lại bài nóng."""
+    return HOT_REFRESH_PAGES_BY_PLATFORM.get(platform, HOT_REFRESH_PAGES)
 
 
 def _plain(text: str | None) -> str:
@@ -142,10 +170,12 @@ def refresh_due(row: dict[str, Any], now: datetime) -> bool:
         return True
     posted = _parse_time(row.get("posted_at")) or crawled_at
     age = now - posted
-    gap = next((every for max_age, every in REFRESH_EVERY if age <= max_age), None)
+    platform = str(row.get("platform") or "")
+    schedule = REFRESH_EVERY_BY_PLATFORM.get(platform, REFRESH_EVERY)
+    gap = next((every for max_age, every in schedule if age <= max_age), None)
     if gap is None or now - crawled_at < gap:
         return False
-    if age <= YOUNG_POST_AGE and now - crawled_at >= YOUNG_REFRESH_EVERY:
+    if age <= YOUNG_POST_AGE and now - crawled_at >= YOUNG_REFRESH_EVERY_BY_PLATFORM.get(platform, YOUNG_REFRESH_EVERY):
         return True
     before = _num(row.get("comments_crawled_replies"))
     grown = _num(row.get("reply_count")) - before
@@ -183,7 +213,7 @@ def pick_hot(rows: list[dict[str, Any]], *, per_movie: int, now: datetime) -> li
                     url=row["url"],
                     platform=row["platform"],
                     movie_id=row["movie_id"],
-                    max_pages=HOT_FIRST_PAGES if first else HOT_REFRESH_PAGES,
+                    max_pages=first_pages(row["platform"]) if first else refresh_pages(row["platform"]),
                     reason="hot" if first else "hot_refresh",
                     reply_count=_num(row.get("reply_count")),
                 )
@@ -251,7 +281,7 @@ def pick_valuable(
                     url=row["url"],
                     platform=row["platform"],
                     movie_id=row["movie_id"],
-                    max_pages=VALUE_PAGES if first else HOT_REFRESH_PAGES,
+                    max_pages=VALUE_PAGES if first else refresh_pages(row["platform"]),
                     reason="ai_value",
                     reply_count=_num(row.get("reply_count")),
                 )
@@ -402,7 +432,7 @@ async def run_comment_round(platform: str, *, hot_per_movie: int, with_sample: b
             for pick in pick_sample(sample_rows, now=now, reputable=await reputable_authors())
             if pick.post_id not in chosen
         ]
-    picks = picks[:MAX_PUBLISH_PER_ROUND]
+    picks = picks[: max_publish(platform)]
     published: list[CrawlPick] = []
     for pick in picks:
         run_id = str(uuid.uuid4())
@@ -439,8 +469,10 @@ async def run_comment_round(platform: str, *, hot_per_movie: int, with_sample: b
 # YouTube (13/11/2026): cào bình luận + trả lời của MỌI video liên quan (không chọn lọc bài nóng như nền tảng dùng tài khoản) -
 # spider-hub đọc không tài khoản theo làn song song. Video chưa cào đi trước; video mới đăng được quét lại để lấy bình luận mới.
 YOUTUBE_WINDOW = timedelta(days=90)
+# Số bình luận tối đa mỗi job YouTube (spider-hub đọc `max_comments`, mặc định 1000): quét dày nhưng nông.
+YOUTUBE_MAX_COMMENTS = 400
 YOUTUBE_REFRESH = (
-    (timedelta(days=3), timedelta(hours=12)),
+    (timedelta(days=3), timedelta(hours=4)),
     (timedelta(days=14), timedelta(days=1)),
     (YOUTUBE_WINDOW, timedelta(days=7)),
 )
@@ -481,7 +513,12 @@ async def run_youtube_comment_round() -> dict[str, int]:
         if not await _mark_queued(pick, now, run_id):
             continue
         if await publish_comments_crawl_request(
-            platform="youtube", post_external_id=pick.external_id, post_url=pick.url, bypass_drain=False, run_id=run_id
+            platform="youtube",
+            post_external_id=pick.external_id,
+            post_url=pick.url,
+            bypass_drain=False,
+            run_id=run_id,
+            max_comments=YOUTUBE_MAX_COMMENTS,
         ):
             published += 1
         else:

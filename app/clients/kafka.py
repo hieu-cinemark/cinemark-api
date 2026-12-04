@@ -234,6 +234,7 @@ async def publish_comments_crawl_request(
     run_id: str | None = None,
     access_mode: str | None = None,
     include_replies: bool | None = None,
+    max_comments: int | None = None,
 ) -> bool:
     """Publish một request type="comments", gắn nhãn để _run_comments_spider trong
     crawl_request_consumer.py (spider-hub) chạy spider comment của nền tảng đó cho đúng
@@ -248,8 +249,8 @@ async def publish_comments_crawl_request(
     bypass_drain=True (mặc định) dành cho một lần kích hoạt lẻ từ dashboard - "lấy
     comment cho đúng bài này" - để một lần bấm Dừng không liên quan trước đó ở chỗ khác
     không âm thầm nuốt mất nó (xem docstring của publish_action_request). Những chỗ gọi
-    cố ý publish RẤT NHIỀU request loại này cùng lúc - lịch quét comment hằng ngày
-    (_trigger_comments_platform trong app/services/crawl/scheduler/) và backfill hàng loạt
+    cố ý publish RẤT NHIỀU request loại này cùng lúc - lịch quét comment mỗi giờ
+    (comments_tick trong app/services/crawl/scheduler/comments.py) và backfill hàng loạt
     bằng tay - thì truyền
     bypass_drain=False, để chính hàng tồn đó là thứ nút Dừng của nền tảng huỷ được. Đã
     xác nhận thực tế khi mọi request comment đều bị gán cứng
@@ -257,6 +258,9 @@ async def publish_comments_crawl_request(
     không có cách nào huỷ qua app - Dừng có bật cờ drain nhưng mọi message đang xếp hàng
     đều bỏ qua cờ đó theo thiết kế."""
     payload = {"post_id": post_external_id, "post_url": post_url, "max_pages": max_pages}
+    if max_comments is not None:
+        # Trần số bình luận mỗi job (YouTube); spider-hub tự lấy mặc định khi thiếu.
+        payload["max_comments"] = max_comments
     if platform == "facebook":
         mode = "anonymous" if access_mode is None else access_mode
         if mode not in ("anonymous", "authenticated"):

@@ -160,6 +160,7 @@ def test_facebook_comment_round_ignores_crawl_schedule_switch(monkeypatch):
         "list_comment_crawl_schedules",
         AsyncMock(return_value=[{"platform": "facebook", "enabled": True, "top_n": 15, "run_time": "08:00"}]),
     )
+    monkeypatch.setattr(scheduler, "mark_comment_crawl_schedule_triggered", AsyncMock())
     spawned = []
     monkeypatch.setattr(scheduler, "spawn", lambda coro: (spawned.append(coro), coro.close()))
     monkeypatch.setattr(scheduler, "datetime", _At)

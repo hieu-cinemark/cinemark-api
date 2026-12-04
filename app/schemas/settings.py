@@ -263,7 +263,8 @@ class CommentScheduleOut(BaseModel):
     run_time: str
     enabled: bool
     top_n: int
-    last_triggered_date: date | None = None
+    # Giờ VN của lượt bắn gần nhất (đến phút); dữ liệu cũ chỉ có ngày thì thành 00:00.
+    last_triggered_date: datetime | None = None
     updated_at: datetime
 
 
