@@ -12,6 +12,8 @@ cùng dữ liệu luôn ra cùng kết quả, giải thích được với nhà 
 | `accounts.py` | Dấu hiệu C: nhóm tài khoản hành vi giống nhau (nhiều bài trong 24 giờ, đi cặp dưới 10 phút, có mặt ở nhiều cụm B); `strong` khi từ 5 tài khoản đạt từ 2 luật. |
 | `claims.py` | Dấu hiệu E (bản quy tắc, không AI): bình luận chê nêu khẳng định cần đối chiếu nguồn (đạo nhái, seeding, vé ảo...). Không bao giờ `strong`. |
 | `data.py` | Đọc dữ liệu cho Attack Detection: số theo giờ (movie_comment_hourly), mốc sự kiện, bình luận chê gần đây (D1) và embedding (file SQLite do scripts/jobs/embed_comments.py ghi trên cùng máy - VPS: timer cinemark-embed). |
+| `history.py` | Bảng attack_history (D1): lần đáng ghi (đổi trạng thái / cảnh báo mỗi 6 giờ / mốc mỗi ngày), tóm tắt + kết quả nén gzip, giữ 90 ngày. Worker đọc cho mục Lịch sử. |
+| `posts.py` | Bài đăng công kích (bài tiêu cực xếp theo tương tác, tối đa 20, tối đa 2 ảnh) và ảnh đính kèm bình luận; ghi vào signals_json dưới key `posts` (không phải dấu hiệu). |
 | `signals.py` | Kiểu dữ liệu chung của các dấu hiệu. |
 | `similar.py` | Dấu hiệu B: nhiều tài khoản đăng bình luận chê gần như giống nhau trong thời gian ngắn. |
 | `spikes.py` | Dấu hiệu A: số bình luận chê của một giờ cao bất thường so với cùng giờ đó trong 14 ngày trước. |

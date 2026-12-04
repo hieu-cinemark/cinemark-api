@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from app.core.logging import get_logger
-from app.services.attack import data, store
+from app.services.attack import data, posts, store
 from app.services.attack.accounts import account_signal
 from app.services.attack.claims import claims_signal
 from app.services.attack.similar import similar_clusters, similar_signal
@@ -54,12 +54,31 @@ def append_backtest(result: dict[str, Any], directory: Path = BACKTEST_DIR) -> N
         handle.write(json.dumps(backtest_line(result), ensure_ascii=False) + "\n")
 
 
+async def _load_posts(movie_id: str, now: datetime) -> list[dict[str, Any]]:
+    """Bài công kích; lỗi D1 thì trả rỗng để không mất cả lượt tính (các dấu hiệu chính vẫn ghi được)."""
+    try:
+        return await posts.load_attack_posts(movie_id, now, hours=WINDOW_HOURS)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("attack_posts_failed", movie_id=movie_id, error=exc)
+        return []
+
+
+async def _attach_images(signal_dicts: list[dict[str, Any]]) -> None:
+    try:
+        await posts.attach_comment_images(signal_dicts)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("attack_images_failed", error=exc)
+
+
 async def detect(movie_id: str, now: datetime | None = None) -> dict[str, Any]:
     """Kết quả một lần tính cho phim tại `now` (mặc định bây giờ) - chưa ghi."""
     now = (now or datetime.now(tz=UTC)).astimezone(UTC)
     start = now - timedelta(hours=WINDOW_HOURS)
-    hours, events, negatives = await asyncio.gather(
-        data.load_hours(movie_id, now), data.load_events(movie_id), data.load_negative_comments(movie_id, now)
+    hours, events, negatives, attack_posts = await asyncio.gather(
+        data.load_hours(movie_id, now),
+        data.load_events(movie_id),
+        data.load_negative_comments(movie_id, now),
+        _load_posts(movie_id, now),
     )
     vectors = await asyncio.to_thread(data.load_vectors, [r["id"] for r in negatives])
     clusters = similar_clusters(negatives, vectors)  # tính một lần, B/C/D dùng chung
@@ -71,6 +90,10 @@ async def detect(movie_id: str, now: datetime | None = None) -> dict[str, Any]:
         claims_signal(negatives),
     ]
     status, confidence, reasons = decide(signals, data.coverage(hours, negatives))
+    signal_dicts = [s.as_dict() for s in signals]
+    await _attach_images(signal_dicts)
+    # Bài công kích đi kèm trong signals_json dưới key "posts" (không phải dấu hiệu, không vào verdict.decide ở trên).
+    signal_dicts.append(posts.posts_signal_dict(attack_posts))
     return {
         "movie_id": movie_id,
         "computed_at": now.isoformat(timespec="seconds"),
@@ -79,7 +102,8 @@ async def detect(movie_id: str, now: datetime | None = None) -> dict[str, Any]:
         "status": status,
         "confidence": confidence,
         "reasons": reasons,
-        "signals": [s.as_dict() for s in signals],
+        "signals": signal_dicts,
+        "negatives": len(negatives),
         "embedded": 0 if vectors is None else int((abs(vectors).sum(axis=1) > 0).sum()),
     }
 

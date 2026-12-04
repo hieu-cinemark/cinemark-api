@@ -11,7 +11,11 @@ from typing import Any
 from sqlalchemy import Column, Index, Table, Text, delete, insert
 from sqlalchemy.schema import CreateIndex, CreateTable
 
+from app.core.logging import get_logger
 from app.repositories.d1.sql import d1_exec, metadata
+from app.services.attack import history
+
+logger = get_logger(__name__)
 
 KEEP_DAYS = 60
 
@@ -59,9 +63,16 @@ async def save(result: dict[str, Any]) -> bool:
         "signals_json": json.dumps(result["signals"], ensure_ascii=False),
         "summary": None,
     }
-    return await d1_exec(insert(attack_signals).values(**row)) is not None
+    saved = await d1_exec(insert(attack_signals).values(**row)) is not None
+    if saved:
+        try:
+            await history.record(result)  # lịch sử gọn 90 ngày; lỗi ở đây không làm mất dòng attack_signals đã ghi
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("attack_history_failed", movie_id=result["movie_id"], error=exc)
+    return saved
 
 
 async def prune(now: datetime | None = None) -> None:
     cutoff = ((now or datetime.now(tz=UTC)) - timedelta(days=KEEP_DAYS)).isoformat(timespec="seconds")
     await d1_exec(delete(attack_signals).where(attack_signals.c.computed_at < cutoff), quiet=True)
+    await history.prune(now)
