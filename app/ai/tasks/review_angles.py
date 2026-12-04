@@ -12,7 +12,8 @@ import re
 import unicodedata
 from typing import Any
 
-from app.ai.prompts.review_angles import REVIEW_ASPECTS, STANCES
+from app.ai.domain.aspects import REVIEW_ASPECTS
+from app.ai.prompts.review_angles import STANCES
 
 
 def stance_of(value: Any) -> str | None:

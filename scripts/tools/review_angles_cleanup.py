@@ -22,7 +22,8 @@ import json
 from collections import Counter
 from typing import Any
 
-from app.ai.prompts.review_angles import MERGE_ANGLES_SYSTEM, REVIEW_ASPECTS, STANCE_SYSTEM
+from app.ai.domain.aspects import REVIEW_ASPECTS
+from app.ai.prompts.review_angles import MERGE_ANGLES_SYSTEM, STANCE_SYSTEM
 from app.ai.runtime import call_llm_json
 from app.ai.tasks.review_angles import merge_groups, parse_stances
 from app.clients import lake

@@ -9,9 +9,9 @@
    Người chấm điền các cột:
      nguoi_ve_phim    co / khong   - comment có nói về phim không
      nguoi_cam_xuc    positive / negative / neutral   (hoặc tich_cuc / tieu_cuc / trung_lap)
-     nguoi_khia_canh  vd "dien_xuat:+, kich_ban:-" - để trống nếu không nhắc khía cạnh nào. Key hợp lệ:
-                      dien_xuat, dien_vien, kich_ban, cam_xuc, hinh_anh, am_thanh, thong_diep, san_phim,
-                      quang_ba, rap_ve (xem app/ai/domain/aspects.py)
+     nguoi_khia_canh  vd "dien_xuat:+, kich_ban:-" - để trống nếu không nhắc khía cạnh nào. Key hợp lệ: mọi key
+                      trong ASPECTS của app/ai/domain/aspects.py (gồm cả di_rap, danh sách in ra bởi `--help`);
+                      di_rap chấm "di_rap:+", "di_rap:-" hoặc "di_rap:0"
      nguoi_giai_doan  hong (chưa xem) / da_xem / khac
    Dòng để trống nguoi_cam_xuc bị bỏ qua khi chấm.
 
@@ -34,6 +34,7 @@ from pathlib import Path
 from sqlalchemy import func, select
 
 from app.ai.domain.accuracy import compute_metrics, parse_human_aspects, parse_human_sentiment, parse_human_yes_no
+from app.ai.domain.aspects import ASPECTS
 from app.ai.tasks.sentiment_rules import rule_sentiment
 from app.repositories.d1.comments import ensure_comment_insight_columns
 from app.repositories.d1.post_filters import relevant_post
@@ -138,7 +139,7 @@ async def score(path: Path, save: bool, note: str | None, labeled_at: str) -> No
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(epilog="Key khía cạnh hợp lệ: " + ", ".join(ASPECTS))
     sub = parser.add_subparsers(dest="command", required=True)
     ex = sub.add_parser("export")
     ex.add_argument("--n", type=int, default=150)

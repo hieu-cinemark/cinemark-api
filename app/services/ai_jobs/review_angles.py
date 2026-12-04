@@ -29,7 +29,8 @@ from urllib.parse import urlencode
 from botocore.exceptions import ClientError
 from sqlalchemy import func, literal_column, select
 
-from app.ai.prompts.review_angles import REVIEW_ANGLES_SYSTEM, REVIEW_ASPECTS
+from app.ai.domain.aspects import REVIEW_ASPECTS
+from app.ai.prompts.review_angles import REVIEW_ANGLES_SYSTEM
 from app.ai.runtime import call_llm_json
 from app.ai.tasks.review_angles import angle_id_of, has_text, js_json, parse_batch
 from app.clients import lake

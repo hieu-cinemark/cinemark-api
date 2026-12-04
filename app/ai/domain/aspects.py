@@ -2,6 +2,9 @@
 
 Dùng chung cho bộ phân loại (`app.ai.tasks.sentiment`), phần tổng hợp report và script đo độ chính xác. Bộ cố định cho
 phép so % khen/chê giữa các phim và theo thời gian; chỉ thêm key mới, không đổi tên key cũ vì key đã nằm trong dữ liệu.
+
+Nhãn tiếng Việt khớp nguồn TypeScript (cinemark packages/contracts/src/lib/aspects.ts) qua aspects_snapshot.json; xem
+tests/test_aspects_sync.py. Sửa nhãn ở TS rồi chạy scripts/export-aspects-snapshot.mjs để sinh lại snapshot.
 """
 
 from __future__ import annotations
@@ -12,7 +15,7 @@ from typing import Any
 # key -> (nhãn hiển thị, mô tả cho prompt)
 ASPECTS: dict[str, tuple[str, str]] = {
     "dien_xuat": ("Diễn xuất", "how the actors perform their roles"),
-    "dien_vien": ("Dàn diễn viên, casting", "who was cast, actors' looks/fame/fit for the role - not their acting"),
+    "dien_vien": ("Dàn diễn viên", "who was cast, actors' looks/fame/fit for the role - not their acting"),
     "kich_ban": ("Kịch bản, cốt truyện", "story, plot, pacing, ending, logic, dialogue"),
     "cam_xuc": ("Cảm xúc", "whether it is funny, moving, scary, gripping - the feeling while watching"),
     "hinh_anh": ("Kỹ xảo, hình ảnh", "visuals, VFX, cinematography, costumes, sets, makeup"),
@@ -32,8 +35,23 @@ ASPECTS: dict[str, tuple[str, str]] = {
     ),
 }
 
+# Góc nhìn chỉ dùng cho Review Angles (không gán cho từng bình luận nên không nằm trong ASPECTS).
+REVIEW_ONLY_ASPECTS: dict[str, tuple[str, str]] = {
+    "nhip_phim": ("Nhịp phim", "pacing of the film"),
+    "so_sanh": ("So sánh với phim khác", "comparison with other films"),
+    "khuyen_xem": ("Mức độ khuyên xem", "how strongly it is recommended"),
+    "tong_the": ("Đánh giá tổng thể", "overall rating"),
+}
+
 # Chủ đề hành vi xem phim không phải điểm khen/chê chất lượng phim trong report.
 DISCUSSION_ONLY_ASPECTS = frozenset({"di_rap"})
+
+# Danh mục khía cạnh gửi cho LLM gom góc nhìn (Review Angles): key -> nhãn. Mọi khía cạnh chất lượng phim + các góc riêng,
+# không có chủ đề hành vi xem phim (di_rap).
+REVIEW_ASPECTS: dict[str, str] = {
+    **{key: label for key, (label, _desc) in ASPECTS.items() if key not in DISCUSSION_ONLY_ASPECTS},
+    **{key: label for key, (label, _desc) in REVIEW_ONLY_ASPECTS.items()},
+}
 
 # Giai đoạn của người viết so với phim.
 STAGES: dict[str, tuple[str, str]] = {

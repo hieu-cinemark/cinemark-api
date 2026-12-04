@@ -1,0 +1,132 @@
+[
+  {
+    "key": "dien_xuat",
+    "vi": "Diễn xuất",
+    "en": "Acting",
+    "scope": [
+      "comment",
+      "review"
+    ]
+  },
+  {
+    "key": "dien_vien",
+    "vi": "Dàn diễn viên",
+    "en": "Cast",
+    "scope": [
+      "comment",
+      "review"
+    ]
+  },
+  {
+    "key": "kich_ban",
+    "vi": "Kịch bản, cốt truyện",
+    "en": "Script & story",
+    "scope": [
+      "comment",
+      "review"
+    ]
+  },
+  {
+    "key": "cam_xuc",
+    "vi": "Cảm xúc",
+    "en": "Emotion",
+    "scope": [
+      "comment",
+      "review"
+    ]
+  },
+  {
+    "key": "hinh_anh",
+    "vi": "Kỹ xảo, hình ảnh",
+    "en": "Visuals & VFX",
+    "scope": [
+      "comment",
+      "review"
+    ]
+  },
+  {
+    "key": "am_thanh",
+    "vi": "Âm nhạc, âm thanh",
+    "en": "Music & sound",
+    "scope": [
+      "comment",
+      "review"
+    ]
+  },
+  {
+    "key": "thong_diep",
+    "vi": "Thông điệp, tính chân thực",
+    "en": "Message & authenticity",
+    "scope": [
+      "comment",
+      "review"
+    ]
+  },
+  {
+    "key": "san_phim",
+    "vi": "Sạn, lỗi phim",
+    "en": "Goofs & errors",
+    "scope": [
+      "comment",
+      "review"
+    ]
+  },
+  {
+    "key": "quang_ba",
+    "vi": "Trailer, quảng bá",
+    "en": "Trailer & promotion",
+    "scope": [
+      "comment",
+      "review"
+    ]
+  },
+  {
+    "key": "rap_ve",
+    "vi": "Giá vé, suất chiếu, rạp",
+    "en": "Tickets, showtimes & theaters",
+    "scope": [
+      "comment",
+      "review"
+    ]
+  },
+  {
+    "key": "di_rap",
+    "vi": "Đi xem phim ở rạp",
+    "en": "Going to the cinema",
+    "scope": [
+      "comment"
+    ]
+  },
+  {
+    "key": "nhip_phim",
+    "vi": "Nhịp phim",
+    "en": "Pacing",
+    "scope": [
+      "review"
+    ]
+  },
+  {
+    "key": "so_sanh",
+    "vi": "So sánh với phim khác",
+    "en": "Comparison with other films",
+    "scope": [
+      "review"
+    ]
+  },
+  {
+    "key": "khuyen_xem",
+    "vi": "Mức độ khuyên xem",
+    "en": "Recommendation level",
+    "scope": [
+      "review"
+    ]
+  },
+  {
+    "key": "tong_the",
+    "vi": "Đánh giá tổng thể",
+    "en": "Overall rating",
+    "scope": [
+      "review"
+    ]
+  }
+]

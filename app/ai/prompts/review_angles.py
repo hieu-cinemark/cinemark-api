@@ -1,22 +1,5 @@
 """Prompt gom góc nhìn (Review Angles) từ caption bài đăng sau Premiere."""
 
-REVIEW_ASPECTS = {
-    "kich_ban": "Kịch bản, cốt truyện",
-    "dien_xuat": "Diễn xuất",
-    "dien_vien": "Dàn diễn viên",
-    "cam_xuc": "Cảm xúc",
-    "hinh_anh": "Kỹ xảo, hình ảnh",
-    "am_thanh": "Âm nhạc, âm thanh",
-    "thong_diep": "Thông điệp, tính chân thực",
-    "san_phim": "Sạn, lỗi phim",
-    "quang_ba": "Trailer, quảng bá",
-    "rap_ve": "Giá vé, suất chiếu, rạp",
-    "nhip_phim": "Nhịp phim",
-    "so_sanh": "So sánh với phim khác",
-    "khuyen_xem": "Mức độ khuyên xem",
-    "tong_the": "Đánh giá tổng thể",
-}
-
 # Khen / chê / trung tính của từng dẫn chứng (16/11/2026) - một góc gộp cả khen lẫn chê, trang hiện tỷ lệ.
 STANCES = ("khen", "che", "trung_tinh")
 
