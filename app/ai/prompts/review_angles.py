@@ -4,7 +4,7 @@ REVIEW_ASPECTS = {
     "kich_ban": "Kịch bản, cốt truyện",
     "dien_xuat": "Diễn xuất",
     "dien_vien": "Dàn diễn viên",
-    "cam_xuc": "Hài, cảm xúc",
+    "cam_xuc": "Cảm xúc",
     "hinh_anh": "Kỹ xảo, hình ảnh",
     "am_thanh": "Âm nhạc, âm thanh",
     "thong_diep": "Thông điệp, tính chân thực",

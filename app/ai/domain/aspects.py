@@ -14,7 +14,7 @@ ASPECTS: dict[str, tuple[str, str]] = {
     "dien_xuat": ("Diễn xuất", "how the actors perform their roles"),
     "dien_vien": ("Dàn diễn viên, casting", "who was cast, actors' looks/fame/fit for the role - not their acting"),
     "kich_ban": ("Kịch bản, cốt truyện", "story, plot, pacing, ending, logic, dialogue"),
-    "cam_xuc": ("Hài, cảm xúc", "whether it is funny, moving, scary, gripping - the feeling while watching"),
+    "cam_xuc": ("Cảm xúc", "whether it is funny, moving, scary, gripping - the feeling while watching"),
     "hinh_anh": ("Kỹ xảo, hình ảnh", "visuals, VFX, cinematography, costumes, sets, makeup"),
     "am_thanh": ("Âm nhạc, âm thanh", "soundtrack, music, sound"),
     "thong_diep": ("Thông điệp, tính chân thực", "message/meaning, historical or real-life accuracy"),
