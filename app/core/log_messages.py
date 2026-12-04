@@ -103,6 +103,7 @@ MESSAGES: dict[str, str] = {
     "comment_persisted": "Đã lưu bình luận",
     "comment_queue_lease_failed": "Không giữ được chỗ cho bài trong hàng đợi bình luận",
     "comment_round_finished": "Xong một vòng cào bình luận",
+    "comment_schedule_mark_failed": "Không ghi được lần chạy gần nhất của lịch cào bình luận",
     "comment_sentiment_lock_release_failed": "Không nhả được khoá quét cảm xúc",
     "comment_sentiment_lock_unavailable": "Khoá quét cảm xúc đang bận",
     "comment_sentiment_save_failed": "Lưu nhãn cảm xúc thất bại",

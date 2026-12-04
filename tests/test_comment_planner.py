@@ -33,12 +33,17 @@ def test_velocity_prefers_fast_growing_recent_posts():
     assert cp.velocity(fresh, NOW) > cp.velocity(old, NOW)
 
 
-def test_refresh_due_by_age_gap_and_growth():
+def test_refresh_due_by_age_gap_and_growth_facebook():
     crawled = (NOW - timedelta(hours=4)).isoformat()
-    young_grown = _post(1, hours_ago=10, replies=40, comments_crawled_at=crawled, comments_crawled_replies=20)
-    young_flat = _post(2, hours_ago=10, replies=22, comments_crawled_at=crawled, comments_crawled_replies=20)
+    young_grown = _post(
+        1, platform="facebook", hours_ago=10, replies=40, comments_crawled_at=crawled, comments_crawled_replies=20
+    )
+    young_flat = _post(
+        2, platform="facebook", hours_ago=10, replies=22, comments_crawled_at=crawled, comments_crawled_replies=20
+    )
     too_soon = _post(
         3,
+        platform="facebook",
         hours_ago=10,
         replies=80,
         comments_crawled_at=(NOW - timedelta(hours=1)).isoformat(),
@@ -46,12 +51,13 @@ def test_refresh_due_by_age_gap_and_growth():
     )
     too_old = _post(
         4,
+        platform="facebook",
         hours_ago=100,
         replies=900,
         comments_crawled_at=(NOW - timedelta(hours=30)).isoformat(),
         comments_crawled_replies=20,
     )
-    assert cp.refresh_due(_post(5), NOW)  # chưa từng quét
+    assert cp.refresh_due(_post(5, platform="facebook"), NOW)  # chưa từng quét
     assert cp.refresh_due(young_grown, NOW)
     assert not cp.refresh_due(young_flat, NOW)  # tăng 2 < 5
     assert not cp.refresh_due(too_soon, NOW)  # bài < 24h phải cách 3 giờ
@@ -82,7 +88,7 @@ def test_pick_hot_refresh_uses_fewer_pages():
         comments_crawled_replies=20,
     )
     [pick] = cp.pick_hot([row], per_movie=5, now=NOW)
-    assert pick.reason == "hot_refresh" and pick.max_pages == cp.HOT_REFRESH_PAGES
+    assert pick.reason == "hot_refresh" and pick.max_pages == cp.HOT_REFRESH_PAGES == 1
 
 
 def test_source_type():
@@ -106,10 +112,11 @@ def test_pick_sample_spreads_over_slots_and_sources():
     assert all(pick.reason == "sample" and pick.max_pages == cp.SAMPLE_PAGES for pick in picks)
 
 
-def test_young_post_refreshes_every_six_hours_even_without_reply_count_update():
+def test_facebook_young_post_refreshes_every_six_hours_even_without_reply_count_update():
     # reply_count không đổi (lượt crawl bài chưa tìm lại bài này) nhưng bài < 24h, đã 6 giờ từ lần quét trước
     stale = _post(
         1,
+        platform="facebook",
         hours_ago=12,
         replies=20,
         comments_crawled_at=(NOW - timedelta(hours=6)).isoformat(),
@@ -117,6 +124,7 @@ def test_young_post_refreshes_every_six_hours_even_without_reply_count_update():
     )
     recent = _post(
         2,
+        platform="facebook",
         hours_ago=12,
         replies=20,
         comments_crawled_at=(NOW - timedelta(hours=4)).isoformat(),
@@ -124,6 +132,7 @@ def test_young_post_refreshes_every_six_hours_even_without_reply_count_update():
     )
     older = _post(
         3,
+        platform="facebook",
         hours_ago=40,
         replies=20,
         comments_crawled_at=(NOW - timedelta(hours=13)).isoformat(),
@@ -141,3 +150,85 @@ def test_posts_with_fewer_than_min_comments_are_skipped():
     assert [r["id"] for r in cp.enough_comments(rows, 10)] == ["p2", "p3"]
     assert [r["id"] for r in cp.enough_comments(rows, 0)] == ["p1", "p2", "p3"]
     assert cp.enough_comments([_post(5, replies=None)], 10) == []
+
+
+def _crawled(hours: float) -> str:
+    return (NOW - timedelta(hours=hours)).isoformat()
+
+
+def test_refresh_intervals_per_platform():
+    def due(platform: str, age: float, since: float) -> bool:
+        row = _post(
+            1,
+            platform=platform,
+            hours_ago=age,
+            replies=20,
+            comments_crawled_at=_crawled(since),
+            comments_crawled_replies=20,
+        )
+        return cp.refresh_due(row, NOW)
+
+    # Mặc định (tiktok): <= 24h mỗi 1 giờ, <= 72h mỗi 4 giờ (reply_count không đổi nên chỉ bài trẻ mới quét theo nhịp)
+    assert due("tiktok", 10, 1) and not due("tiktok", 10, 0.5)
+    assert cp.refresh_due(
+        _post(2, hours_ago=40, replies=40, comments_crawled_at=_crawled(4), comments_crawled_replies=20), NOW
+    )
+    assert not cp.refresh_due(
+        _post(3, hours_ago=40, replies=40, comments_crawled_at=_crawled(3), comments_crawled_replies=20), NOW
+    )
+    # Threads: <= 24h mỗi 2 giờ, <= 72h mỗi 8 giờ
+    assert due("threads", 10, 2) and not due("threads", 10, 1.5)
+    grown = {"replies": 40, "comments_crawled_replies": 20}
+    assert cp.refresh_due(_post(4, platform="threads", hours_ago=40, comments_crawled_at=_crawled(8), **grown), NOW)
+    assert not cp.refresh_due(_post(5, platform="threads", hours_ago=40, comments_crawled_at=_crawled(7), **grown), NOW)
+    # Facebook giữ nhịp cũ: 3 giờ / 12 giờ, bài trẻ 6 giờ
+    assert not due("facebook", 10, 5) and due("facebook", 10, 6)
+
+
+def test_pages_per_platform():
+    def pages(platform: str, **extra) -> int:
+        return cp.pick_hot([_post(1, platform=platform, **extra)], per_movie=1, now=NOW)[
+            0
+        ].max_pages * cp.PAGE_MULTIPLIER.get(platform, 1)
+
+    refreshed = {"comments_crawled_at": _crawled(5), "comments_crawled_replies": 1}
+    assert pages("tiktok") == 5 and pages("tiktok", **refreshed) == 1
+    assert pages("threads") == 6 and pages("threads", **refreshed) == 2
+    assert pages("facebook") == 10 and pages("facebook", **refreshed) == 4
+
+
+def test_publish_cap_per_platform():
+    assert cp.max_publish("threads") == 200
+    assert cp.max_publish("tiktok") == cp.max_publish("facebook") == cp.MAX_PUBLISH_PER_ROUND == 600
+
+
+def test_youtube_refresh_and_max_comments(monkeypatch):
+    import asyncio
+
+    assert cp.YOUTUBE_REFRESH[0] == (timedelta(days=3), timedelta(hours=4))
+    assert cp.YOUTUBE_MAX_COMMENTS == 400
+    row = _post(1, platform="youtube", hours_ago=24, comments_crawled_at=_crawled(4))
+    assert cp.youtube_due(row, NOW)
+    assert not cp.youtube_due({**row, "comments_crawled_at": _crawled(3)}, NOW)
+
+    published = []
+
+    async def candidates(platform, window, now):
+        return [{**_post(1, platform="youtube", hours_ago=24), "like_count": 1}]
+
+    async def publish(**kwargs):
+        published.append(kwargs)
+        return True
+
+    async def mark(*args, **kwargs):
+        return True
+
+    async def setting(name):
+        return {"comments_min_count": 1, "youtube_comments_per_round": 10}[name]
+
+    monkeypatch.setattr(cp, "_candidates", candidates)
+    monkeypatch.setattr(cp, "publish_comments_crawl_request", publish)
+    monkeypatch.setattr(cp, "_mark_queued", mark)
+    monkeypatch.setattr(cp, "crawl_setting", setting)
+    asyncio.run(cp.run_youtube_comment_round())
+    assert [call["max_comments"] for call in published] == [400]

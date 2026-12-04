@@ -179,7 +179,8 @@ async def mark_crawl_schedule_triggered(platform: str, triggered_date: str) -> N
 # --- lịch crawl comment -------------------------------------------------
 # comment_crawl_schedules: bật/tắt crawl comment theo nền tảng. Từ 2026-10-08 chạy MỖI GIỜ (xem _comments_tick trong
 # app/services/crawl/scheduler/ và app/services/crawl/comment_planner.py): top_n = số bài nóng mỗi phim được theo dõi, run_time
-# = giờ chạy lượt mẫu phân tầng (và 12 tiếng sau). last_triggered_date không còn dùng cho lượt mỗi giờ.
+# = giờ chạy lượt mẫu phân tầng (và 12 tiếng sau). last_triggered_date được comments_tick ghi mỗi khi
+# bắn một lượt (chỉ để dashboard hiển thị "lần chạy gần nhất", không dùng chống chạy lặp).
 
 COMMENT_SCHEDULE_COLUMNS = "platform, run_time, enabled, top_n, last_triggered_date, updated_at"
 
@@ -226,6 +227,17 @@ async def ensure_default_comment_crawl_schedules(platforms: set[str]) -> None:
                 "INSERT INTO comment_crawl_schedules (platform) VALUES (%s) ON CONFLICT (platform) DO NOTHING",
                 (platform,),
             )
+        await conn.commit()
+
+
+async def mark_comment_crawl_schedule_triggered(platform: str, triggered_at: str) -> None:
+    """Ghi lần bắn lượt cào bình luận gần nhất của nền tảng (chỉ để hiển thị trên dashboard)."""
+    await _ensure_comment_crawl_schedules_table()
+    async with _connect() as conn, conn.cursor() as cur:
+        await cur.execute(
+            "UPDATE comment_crawl_schedules SET last_triggered_date = %s WHERE platform = %s",
+            (triggered_at, platform),
+        )
         await conn.commit()
 
 

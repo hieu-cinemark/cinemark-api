@@ -125,6 +125,7 @@ from app.services.accounts.config_db.schedules import (  # noqa: F401
     list_comment_crawl_schedules,
     list_crawl_schedules,
     list_filter_keywords,
+    mark_comment_crawl_schedule_triggered,
     mark_crawl_schedule_triggered,
     update_filter_keyword,
     upsert_comment_crawl_schedule,

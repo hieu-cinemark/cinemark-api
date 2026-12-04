@@ -56,9 +56,9 @@ def test_youtube_comment_refresh_rule():
     now = datetime(2026, 11, 13, tzinfo=UTC)
     iso = lambda delta: (now - delta).isoformat()
     assert youtube_due({"comments_crawled_at": None, "posted_at": iso(timedelta(days=80))}, now)
-    # video 2 ngày tuổi: quét lại sau 12 giờ
-    assert youtube_due({"comments_crawled_at": iso(timedelta(hours=13)), "posted_at": iso(timedelta(days=2))}, now)
-    assert not youtube_due({"comments_crawled_at": iso(timedelta(hours=5)), "posted_at": iso(timedelta(days=2))}, now)
+    # video 2 ngày tuổi: quét lại sau 4 giờ
+    assert youtube_due({"comments_crawled_at": iso(timedelta(hours=5)), "posted_at": iso(timedelta(days=2))}, now)
+    assert not youtube_due({"comments_crawled_at": iso(timedelta(hours=3)), "posted_at": iso(timedelta(days=2))}, now)
     # video 40 ngày tuổi: mỗi tuần một lần
     assert not youtube_due({"comments_crawled_at": iso(timedelta(days=3)), "posted_at": iso(timedelta(days=40))}, now)
     assert youtube_due({"comments_crawled_at": iso(timedelta(days=8)), "posted_at": iso(timedelta(days=40))}, now)
