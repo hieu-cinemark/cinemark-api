@@ -21,6 +21,7 @@ from app.core.config import settings
 from app.core.logging import get_logger
 from app.repositories.d1.keywords import get_enabled_keywords
 from app.services.accounts.config_db.proxy_settings import crawl_setting
+from app.services.crawl.youtube_focus import prefer_hashtag_keywords
 
 logger = get_logger(__name__)
 
@@ -41,7 +42,7 @@ async def youtube_idle_tick(now: datetime | None = None) -> int:
     from app.services.crawl.scheduler.crawl_slots import ensure_youtube_keywords
 
     await ensure_youtube_keywords()
-    keywords = await get_enabled_keywords(platform="youtube")
+    keywords = await prefer_hashtag_keywords(await get_enabled_keywords(platform="youtube"))
     if not keywords:
         return 0
     now_ts = (now or datetime.now(tz=UTC)).timestamp()

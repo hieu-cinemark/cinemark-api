@@ -46,10 +46,11 @@ def _setup(monkeypatch, redis, keywords):
     switch = {"on": True}
 
     async def setting(name):
-        assert name == "youtube_continuous"
-        return switch["on"]
+        assert name in ("youtube_continuous", "youtube_text_search")
+        return switch["on"] if name == "youtube_continuous" else False
 
     monkeypatch.setattr(pc, "crawl_setting", setting)
+    monkeypatch.setattr("app.services.crawl.youtube_focus.crawl_setting", setting)
     monkeypatch.setattr(pc.settings, "youtube_continuous_batch", 2)
     monkeypatch.setattr(pc.settings, "youtube_continuous_min_gap_hours", 3)
     published.switch = switch

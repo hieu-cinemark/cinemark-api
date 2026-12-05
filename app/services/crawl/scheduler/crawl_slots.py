@@ -23,6 +23,7 @@ from app.services.accounts.config_db.schedules import list_crawl_schedules, mark
 from app.services.crawl import crawl_lanes
 from app.services.crawl.keyword_yield import plan_crawl as plan_keyword_crawl
 from app.services.crawl.scheduler.core import KEY_PREFIX, TIMEZONE, is_due, spawn
+from app.services.crawl.youtube_focus import prefer_hashtag_keywords
 
 logger = get_logger(__name__)
 
@@ -122,6 +123,9 @@ async def trigger_platform(
         if fresh_lane
         else await get_enabled_keywords(platform=platform)
     )
+    if platform == "youtube":
+        # Phim đã có hashtag thì chỉ cào hashtag (tìm kiếm chữ hay ra rác) - trừ khi bật youtube_text_search.
+        keywords = await prefer_hashtag_keywords(keywords)
     if not keywords:
         logger.info("scheduled_crawl_no_keywords", platform=platform)
     else:

@@ -452,6 +452,9 @@ class ProxySettings(BaseModel):
     threads_channels_continuous: bool = True
     # spider-hub consumer/jobs/youtube.py lấy transcript cho video mới (lưu post_transcripts, dùng khi lọc liên quan).
     youtube_transcripts: bool = True
+    # Tìm kiếm chữ YouTube hay có rác ở cuối (karaoke, nhạc trùng tên phim): mặc định phim đã có từ khoá hashtag thì chỉ cào
+    # hashtag (crawl/youtube_focus.py); bật để cào cả tìm kiếm chữ như trước. Phim chưa có hashtag nào vẫn tìm bằng chữ.
+    youtube_text_search: bool = False
     # Phía cinemark-api (scheduler)
     public_pages_queue_target: int = Field(default=20, ge=0, le=500)
     threads_channels_queue_target: int = Field(default=8, ge=0, le=200)

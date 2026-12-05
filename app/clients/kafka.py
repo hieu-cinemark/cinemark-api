@@ -167,9 +167,9 @@ async def publish_crawl_request(
         )
     if bfs_depth:
         value["bfs_depth"] = int(bfs_depth)
-    # Spider tìm kiếm Facebook/Threads bỏ bài không nhắc tới từ khoá HOẶC tên phim (spider-hub spiders/keyword_filter.py) -
+    # Spider tìm kiếm Facebook/Threads/YouTube bỏ bài không nhắc tới từ khoá HOẶC tên phim (spider-hub spiders/common/keyword_filter.py) -
     # kèm tên phim để câu kiểu "đi xem <tên phim>" không làm mất bài chỉ nhắc tên phim.
-    if platform in ("facebook", "threads") and (terms := await _match_terms_for_keyword(keyword_id)):
+    if platform in ("facebook", "threads", "youtube") and (terms := await _match_terms_for_keyword(keyword_id)):
         value["match_terms"] = terms
     # Spider hashtag của TikTok hỏi AI hashtag nào đi cùng là của phim (BFS) - kèm thông tin phim để nó nhận ra tên
     # diễn viên/nhân vật ("#nadechkugimiya", diễn viên chính Quỷ Ăn Tạng 4, bị chấm "generic").
