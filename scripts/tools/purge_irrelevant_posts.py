@@ -5,6 +5,11 @@ lịch.
 
     .venv/bin/python -m scripts.tools.purge_irrelevant_posts --dry-run
     .venv/bin/python -m scripts.tools.purge_irrelevant_posts
+    # Chạy tay nhiều lô hơn mặc định, kèm bản sao lưu cục bộ (jsonl.gz mỗi bảng + ids.json):
+    .venv/bin/python -m scripts.tools.purge_irrelevant_posts --max-batches 100 --backup-dir ~/cinemark-ml/purge_backup/20261205
+
+Nhóm bị dọn: not_related, và uncertain + keyword_match=0 của YouTube/TikTok (cleanup.UNCERTAIN_PURGE_PLATFORMS), cùng
+comment, snapshot, phụ đề, post_comment_value, post_visuals của chúng. Giữa các lô nghỉ vài giây để tránh D1 7429.
 """
 
 from __future__ import annotations
@@ -16,18 +21,26 @@ import json
 from app.services.relevance.cleanup import purge_irrelevant_posts, resolve_cleanup_settings, run_purge
 
 
-async def _main(dry_run: bool) -> dict | None:
+async def _main(dry_run: bool, max_batches: int | None, backup_dir: str | None) -> dict | None:
     if dry_run:
         cfg = await resolve_cleanup_settings()
         return await purge_irrelevant_posts(dry_run=True, grace_hours=cfg["grace_hours"])
-    return await run_purge(triggered_by="manual")
+    return await run_purge(triggered_by="manual", max_batches=max_batches, backup_dir=backup_dir)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dry-run", action="store_true", help="only count what would be deleted")
+    parser.add_argument(
+        "--max-batches", type=int, default=None, help="max batches of 500 posts this run (default: cleanup.MAX_BATCHES)"
+    )
+    parser.add_argument(
+        "--backup-dir",
+        default=None,
+        help="also write per-table jsonl.gz + ids.json of deleted rows here before deleting",
+    )
     args = parser.parse_args()
-    result = asyncio.run(_main(args.dry_run))
+    result = asyncio.run(_main(args.dry_run, args.max_batches, args.backup_dir))
     if result is None:
         print("Another purge run holds the lock - nothing done.")
         return

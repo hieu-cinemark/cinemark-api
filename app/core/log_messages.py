@@ -283,6 +283,7 @@ MESSAGES: dict[str, str] = {
     "scheduler_report_schedule_failed": "Scheduler: nhịp báo cáo theo lịch thất bại",
     # --- cảnh báo vận hành ---
     "irrelevant_purge_already_running": "Đang có lượt dọn bài khác chạy",
+    "irrelevant_purge_d1_retry": "D1 lỗi/quá tải khi dọn bài, chờ rồi thử lại",
     "irrelevant_purge_done": "Dọn bài không liên quan xong",
     "irrelevant_purge_dry_run": "Dọn bài không liên quan (chạy thử)",
     "irrelevant_purge_failed": "Dọn bài không liên quan thất bại",
