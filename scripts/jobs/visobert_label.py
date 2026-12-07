@@ -106,12 +106,17 @@ async def _ensure_columns(table: str) -> None:
             logger.info("visobert_column_added", table=table, column=column)
 
 
-def _select_stmt(table: str, *, labeled: bool, relabel: bool = False):
+def _select_stmt(table: str, *, labeled: bool, relabel: bool = False, relabel_other: bool = False):
     """Câu chọn dòng để gán nhãn (SQLAlchemy Core). `relabel`: dòng ViSoBERT đã gán (để model mới gán đè), bỏ qua nhãn
-    AI / luật."""
+    AI / luật. `relabel_other` (chỉ bài đăng): dòng đã có nhãn từ nguồn KHÁC ViSoBERT (AI cũ) để model gán đè."""
     if table == "posts":
         p = posts_table.alias("p")
-        if relabel:
+        if relabel_other:
+            cond = and_(
+                p.c.sentiment.is_not(None),
+                func.coalesce(literal_column("p.sentiment_source"), "") != SOURCE,
+            )
+        elif relabel:
             # posts.sentiment_source thêm bằng ALTER TABLE (_ensure_columns), không có trong bảng SQLAlchemy.
             cond = literal_column("p.sentiment_source") == SOURCE
         else:
@@ -146,11 +151,12 @@ async def _select(
     platform: str | None,
     relabel: bool = False,
     classified_before: str | None = None,
+    relabel_other: bool = False,
 ) -> list[dict[str, Any]]:
     """Một trang dòng chưa có nhãn (hoặc nhãn ViSoBERT khi `relabel`), mới nhất trước, sau con trỏ (scraped_at, id) của
     trang trước - câu model không chắc vẫn NULL nên không thể chỉ chọn lại "sentiment IS NULL" từ đầu (mỗi trang sẽ
     đọc lại mọi câu đã bỏ qua)."""
-    stmt, alias = _select_stmt(table, labeled=False, relabel=relabel)
+    stmt, alias = _select_stmt(table, labeled=False, relabel=relabel, relabel_other=relabel_other)
     if cursor:
         stmt = stmt.where(
             or_(
@@ -173,13 +179,23 @@ async def _select(
 
 
 async def _save(
-    table: str, labels: dict[str, tuple[str, float]], source: str = SOURCE, *, relabel: bool = False
+    table: str,
+    labels: dict[str, tuple[str, float]],
+    source: str = SOURCE,
+    *,
+    relabel: bool = False,
+    relabel_other: bool = False,
 ) -> int:
     """Một câu UPDATE cho cả khối qua json_each - chỉ dòng vẫn còn sentiment IS NULL (AI ghi trước thì giữ); với
     `relabel` chỉ dòng vẫn mang nhãn ViSoBERT (AI / luật ghi đè trong lúc chạy thì giữ)."""
     if not labels:
         return 0
-    guard = f"+{table}.sentiment_source = '{SOURCE}'" if relabel else f"+{table}.sentiment IS NULL"
+    if relabel_other:
+        guard = f"+{table}.sentiment IS NOT NULL"
+    elif relabel:
+        guard = f"+{table}.sentiment_source = '{SOURCE}'"
+    else:
+        guard = f"+{table}.sentiment IS NULL"
     payload = json.dumps([{"id": cid, "s": s, "c": c} for cid, (s, c) in labels.items()])
     # UPDATE ... FROM json_each: tra từng dòng theo khoá chính. Bản cũ (subquery tương quan + "sentiment IS NULL") để
     # planner chọn index sentiment - quét mọi dòng chưa có nhãn (~470k) mỗi câu, 4-5 giây, làm D1 nghẽn (19/10/2026).
@@ -249,7 +265,7 @@ async def run(args: argparse.Namespace) -> None:
 
     async def save_chunk(chunk: dict[str, tuple[str, float]], source: str = SOURCE) -> int:
         async with sem:
-            return await _save(args.table, chunk, source, relabel=args.relabel)
+            return await _save(args.table, chunk, source, relabel=args.relabel, relabel_other=args.relabel_other)
 
     while args.limit is None or totals["selected"] < args.limit:
         page = PAGE_SIZE if args.limit is None else min(PAGE_SIZE, args.limit - totals["selected"])
@@ -261,6 +277,7 @@ async def run(args: argparse.Namespace) -> None:
             args.platform,
             relabel=args.relabel,
             classified_before=args.classified_before,
+            relabel_other=args.relabel_other,
         )
         if not rows:
             break
@@ -341,6 +358,12 @@ if __name__ == "__main__":
     parser.add_argument(
         "--relabel", action="store_true", help="gán đè dòng sentiment_source='visobert' bằng model hiện tại"
     )
+    # 07/12/2026: người dùng muốn model (v4) gán đè cả nhãn cũ của AI (Bee/Jev) cho bài đăng.
+    parser.add_argument(
+        "--relabel-other",
+        action="store_true",
+        help="chỉ bài đăng: gán đè dòng có nhãn từ nguồn khác ViSoBERT (AI cũ); câu model không đủ chắc thì giữ nhãn cũ",
+    )
     parser.add_argument(
         "--classified-before",
         metavar="'YYYY-MM-DD HH:MM:SS'",
@@ -349,6 +372,8 @@ if __name__ == "__main__":
     # 4 câu UPDATE song song làm D1 quá tải kéo dài khi gán lại ~20k comment/phút (29/11/2026); 1 = nhẹ cho ingest.
     parser.add_argument("--save-concurrency", type=int, default=SAVE_CONCURRENCY)
     args = parser.parse_args()
+    if args.relabel_other and args.table != "posts":
+        parser.error("--relabel-other chỉ dùng cho --table posts")
     if args.min_confidence is None:
         args.min_confidence = settings.visobert_min_confidence if settings.comment_ai_enabled else 0.0
     asyncio.run(run(args))
