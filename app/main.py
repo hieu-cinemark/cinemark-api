@@ -12,7 +12,6 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.ai.retrieval.factory import close_retriever
 from app.api.routes.auth import router as auth_router
-from app.api.routes.cron import router as cron_router
 from app.api.routes.facebook import router as facebook_router
 from app.api.routes.health import router as health_router
 from app.api.routes.jobs import router as jobs_router
@@ -83,7 +82,6 @@ app.include_router(settings_import_router)
 app.include_router(omar_router)
 app.include_router(research_router)
 app.include_router(metadata_router)
-app.include_router(cron_router)
 
 
 # ensure_default_crawl_schedules chỉ tạo sẵn một dòng mặc định cho tiện (xem docstring
@@ -118,21 +116,7 @@ async def on_startup() -> None:
     if settings.scheduler_in_web:
         scheduler.start()
         ops_metrics.start_sampler()
-    asyncio.create_task(_build_tab_filter_indexes())
     logger.info("app_started")
-
-
-async def _build_tab_filter_indexes() -> None:
-    from app.repositories.d1 import comments as comments_repo
-    from app.repositories.d1 import post_schema
-
-    # Để các query đầu tiên của dashboard chạy xong trước khi chiếm D1 bằng CREATE INDEX.
-    await asyncio.sleep(8)
-    try:
-        await post_schema.ensure_tab_filter_indexes()
-        await comments_repo.ensure_tab_filter_indexes()
-    except Exception as exc:  # noqa: BLE001 - tạo index lỗi không được chặn API (tạo lại ở lần khởi động sau)
-        logger.warning("tab_filter_indexes_failed", error=exc)
 
 
 _SHUTDOWN_STEP_TIMEOUT_SECONDS = 5

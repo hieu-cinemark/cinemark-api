@@ -29,47 +29,74 @@ def find_spikes(
     share_ratio: float = SHARE_RATIO,
 ) -> list[dict[str, Any]]:
     """hours: [{"hour": "YYYY-MM-DDTHH" giờ VN, "total", "negative"}] liên tục từng giờ (giờ trống = 0), cũ -> mới.
-    events: các mốc 'YYYY-MM-DDTHH' giờ VN."""
-    marks = [datetime.fromisoformat(e) for e in events]
+    events: các mốc 'YYYY-MM-DDTHH' giờ VN. Trả về list giờ tăng bất thường (kèm baseline, multiple, share, near_event,
+    strong)."""
+    marks = []
+    for event in events:
+        marks.append(datetime.fromisoformat(event))
+
     spikes = []
-    for i in range(BASELINE_DAYS * 24, len(hours)):
-        now = hours[i]
-        past = [hours[i - 24 * k] for k in range(1, BASELINE_DAYS + 1)]  # cùng giờ-trong-ngày
-        base = median(h["negative"] for h in past)
-        base_share = sum(h["negative"] for h in past) / max(1, sum(h["total"] for h in past))
-        share = now["negative"] / max(1, now["total"])
-        if now["negative"] < min_count or now["negative"] < ratio * max(base, 1):
+    for index in range(BASELINE_DAYS * 24, len(hours)):
+        current = hours[index]
+        past_hours = []  # cùng giờ-trong-ngày của 14 ngày trước
+        for days_back in range(1, BASELINE_DAYS + 1):
+            past_hours.append(hours[index - 24 * days_back])
+
+        past_negatives = []
+        past_total = 0
+        for past in past_hours:
+            past_negatives.append(past["negative"])
+            past_total += past["total"]
+        baseline = median(past_negatives)
+        base_share = sum(past_negatives) / max(1, past_total)
+        share = current["negative"] / max(1, current["total"])
+        if current["negative"] < min_count or current["negative"] < ratio * max(baseline, 1):
             continue
         if share < share_ratio * base_share:
             continue
-        at = datetime.fromisoformat(now["hour"])
-        near = any(abs(at - mark) <= EVENT_WINDOW for mark in marks)
+
+        spike_time = datetime.fromisoformat(current["hour"])
+        near_event = False
+        for mark in marks:
+            if abs(spike_time - mark) <= EVENT_WINDOW:
+                near_event = True
+                break
         spikes.append(
             {
-                **now,
-                "baseline": base,
-                "multiple": round(now["negative"] / max(base, 1), 1),
+                **current,
+                "baseline": baseline,
+                "multiple": round(current["negative"] / max(baseline, 1), 1),
                 "share": round(share, 3),
                 "base_share": round(base_share, 3),
-                "near_event": near,
-                "strong": not near,
+                "near_event": near_event,
+                "strong": not near_event,
             }
         )
     return spikes
 
 
 def spike_signal(hours: list[dict[str, Any]], events: list[str], *, since_hour: str | None = None) -> Signal:
-    """Dấu hiệu A cho cửa sổ đang xét: chỉ các đợt tăng từ `since_hour` (giờ VN) trở đi. window = (giờ đầu, giờ cuối + 1) VN."""
-    spikes = [s for s in find_spikes(hours, events) if not since_hour or s["hour"] >= since_hour]
+    """Dấu hiệu A cho cửa sổ đang xét: chỉ các đợt tăng từ `since_hour` (giờ VN) trở đi. window = (giờ đầu, giờ cuối + 1) VN.
+    Trả về Signal (fired=False khi không có đợt tăng nào)."""
+    spikes = []
+    for spike in find_spikes(hours, events):
+        if not since_hour or spike["hour"] >= since_hour:
+            spikes.append(spike)
     if not spikes:
         return Signal(key="spike", fired=False, strong=False, score=0.0)
-    top = max(spikes, key=lambda s: s["multiple"])
-    last = datetime.fromisoformat(max(s["hour"] for s in spikes)) + timedelta(hours=1)
+
+    top = max(spikes, key=lambda spike: spike["multiple"])
+    last = datetime.fromisoformat(max(spike["hour"] for spike in spikes)) + timedelta(hours=1)
+    any_strong = False
+    for spike in spikes:
+        if spike["strong"]:
+            any_strong = True
+            break
     return Signal(
         key="spike",
         fired=True,
-        strong=any(s["strong"] for s in spikes),
+        strong=any_strong,
         score=top["multiple"],
-        window=(min(s["hour"] for s in spikes), last.strftime("%Y-%m-%dT%H")),
+        window=(min(spike["hour"] for spike in spikes), last.strftime("%Y-%m-%dT%H")),
         detail={"spikes": spikes[-24:], "series": hours[-72:]},
     )

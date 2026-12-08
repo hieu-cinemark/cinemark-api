@@ -57,7 +57,7 @@ class MovieUpdate(BaseModel):
 
 def _check_released_at(value: str | None) -> None:
     if value and not _DATE.match(value.strip()):
-        raise ValidationError("Release date must be YYYY-MM-DD")
+        raise ValidationError("Release date must be YYYY-MM-DD", error_code="release_date_invalid")
 
 
 @router.get("", response_model=list[MovieOut])
@@ -69,11 +69,11 @@ async def movies() -> list[MovieOut]:
 @router.post("", response_model=MovieOut)
 async def create(payload: MovieCreate) -> MovieOut:
     if not payload.title.strip():
-        raise ValidationError("Title must not be empty")
+        raise ValidationError("Title must not be empty", error_code="movie_title_empty")
     _check_released_at(payload.released_at)
     row = await create_movie(payload.model_dump())
     if row is None:
-        raise UpstreamError("Could not save the movie")
+        raise UpstreamError("Could not save the movie", error_code="movie_save_failed")
     return MovieOut(**row)
 
 
@@ -83,10 +83,10 @@ async def patch(movie_id: str, payload: MovieUpdate) -> MovieOut:
     if "released_at" in fields:
         _check_released_at(fields.get("released_at"))
     if "title" in fields and not (fields.get("title") or "").strip():
-        raise ValidationError("Title must not be empty")
+        raise ValidationError("Title must not be empty", error_code="movie_title_empty")
     row = await update_movie(movie_id, fields)
     if row is None:
-        raise NotFoundError("Movie not found")
+        raise NotFoundError("Movie not found", error_code="movie_not_found")
     return MovieOut(**row)
 
 
@@ -94,9 +94,9 @@ async def patch(movie_id: str, payload: MovieUpdate) -> MovieOut:
 async def delete(movie_id: str) -> dict[str, bool]:
     result = await disable_movie(movie_id)
     if result is None:
-        raise UpstreamError("Could not remove the movie")
+        raise UpstreamError("Could not remove the movie", error_code="movie_delete_failed")
     if result is False:
-        raise NotFoundError("Movie not found")
+        raise NotFoundError("Movie not found", error_code="movie_not_found")
     return {"ok": True}
 
 
@@ -112,7 +112,7 @@ async def generate_report(movie_id: str) -> dict[str, str]:
     queued/running/done/failed."""
     movie = await get_movie_for_report(movie_id)
     if movie is None:
-        raise NotFoundError("Movie not found")
+        raise NotFoundError("Movie not found", error_code="movie_not_found")
     job = await enqueue_report_job(movie_id)
     return {"status": job["status"]}
 

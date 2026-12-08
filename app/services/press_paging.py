@@ -83,13 +83,16 @@ async def more_pages(movie_id: str, page: int, max_pages: int = MAX_PAGES, sourc
     """
     snapshot = await press_reviews.load(movie_id)
     if not snapshot:
-        raise NotFoundError("No press edition available to load more from")
+        raise NotFoundError("No press edition available to load more from", error_code="press_edition_missing")
     data = snapshot["data"]
     movie_title = str((data.get("analysis_input") or {}).get("movieTitle") or "")
     web_base = data.get("search_parameters") or {}
     news_base = data.get("news_search_parameters") or {}
     if not web_base.get("q") and not news_base.get("q"):
-        raise UpstreamError("The current press edition has no stored search query, so more pages cannot be loaded")
+        raise UpstreamError(
+            "The current press edition has no stored search query, so more pages cannot be loaded",
+            error_code="press_query_missing",
+        )
 
     organic = press_groups.flatten(data.get("organic_results", []))
     press = press_groups.flatten(data.get("news_results", []))

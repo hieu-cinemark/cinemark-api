@@ -2,9 +2,9 @@
 mỗi ngày ở settings.hashtag_discovery_time. (Phần AI duyệt hashtag TikTok đã bỏ 17/11/2026.)
 
 Cách dùng:
-    python -m scripts.jobs.discover_hashtags --dry-run            # hỏi AI, in quyết định, không ghi gì
-    python -m scripts.jobs.discover_hashtags --movie-id movie_...
-    python -m scripts.jobs.discover_hashtags
+    python -m scripts.archive.discover_hashtags --dry-run            # hỏi AI, in quyết định, không ghi gì
+    python -m scripts.archive.discover_hashtags --movie-id movie_...
+    python -m scripts.archive.discover_hashtags
 """
 
 from __future__ import annotations

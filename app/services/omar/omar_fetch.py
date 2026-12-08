@@ -22,11 +22,11 @@ async def publish_videos(mapped: list[dict[str, Any]], keyword_id: str, stats: d
         if video["video_id"] not in fresh_ids:
             stats["skipped_seen"] = int(stats.get("skipped_seen") or 0) + 1
             continue
-        ok = await publish_raw_post(
+        was_sent = await publish_raw_post(
             key=f"tiktok:{video['video_id']}", value={"platform": "tiktok", "keyword_id": keyword_id, **video}
         )
-        stats["published"] = int(stats.get("published") or 0) + int(ok)
-        if not ok:
+        stats["published"] = int(stats.get("published") or 0) + int(was_sent)
+        if not was_sent:
             brand_new.discard(video["video_id"])
             await forget_seen(video["video_id"])  # chưa tới Kafka: lần sau gửi lại
 

@@ -5,10 +5,10 @@ Tách từ store.py (17/11/2026); store.py vẫn re-export mọi tên để code
 
 from __future__ import annotations
 
-import json
 from typing import Any
 
 from app.clients.redis import REDIS_KEY_PREFIX, get_redis_client
+from app.core.jsonutil import loads_or_none
 from app.core.logging import get_logger
 
 logger = get_logger(__name__)
@@ -43,10 +43,7 @@ async def related_hashtags_for_keywords(keyword_ids: list[str]) -> dict[str, lis
     out: dict[str, list[dict[str, Any]]] = {}
     for kid, raw, omar_raw in zip(keyword_ids, values or [], omar_values or [], strict=False):
         merged: dict[str, dict[str, Any]] = {}
-        try:
-            parsed = json.loads(raw) if raw else []
-        except TypeError, json.JSONDecodeError:
-            parsed = []
+        parsed = loads_or_none(raw, source="overview.keyword_hashtags")
         for item in parsed if isinstance(parsed, list) else []:
             if not isinstance(item, dict) or not item.get("title"):
                 continue

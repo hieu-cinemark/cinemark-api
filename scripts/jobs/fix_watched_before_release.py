@@ -22,8 +22,11 @@ from sqlalchemy import func, select
 
 from app.ai.domain.aspects import watched_from
 from app.clients.d1 import d1_query
+from app.core.logging import get_logger
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import movie_measure_settings, movies
+
+logger = get_logger(__name__)
 
 # Dấu "+" chặn planner dùng index trên cột nhãn (bẫy full scan của D1): đi theo post_id / movie_id.
 _COUNT_COMMENTS = (
@@ -75,13 +78,17 @@ async def main(args: argparse.Namespace) -> None:
             if posts:
                 await _run(_FIX_POSTS, params)
         if comments or posts:
-            print(
-                f"{movie['id']} {movie.get('title') or ''}: mốc {params[1]} comments {comments} posts {posts}",
-                flush=True,
+            logger.info(
+                "watched_fix_movie",
+                movie_id=movie["id"],
+                title=movie.get("title") or "",
+                cutoff=params[1],
+                comments=comments,
+                posts=posts,
             )
         total_comments += comments
         total_posts += posts
-    print(f"{'dry-run: sẽ sửa' if args.dry_run else 'đã sửa'} comments {total_comments}, posts {total_posts}")
+    logger.info("watched_fix_finished", dry_run=args.dry_run, comments=total_comments, posts=total_posts)
 
 
 if __name__ == "__main__":

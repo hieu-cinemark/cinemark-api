@@ -11,42 +11,22 @@ import json
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import Column, Table, Text, select, update
-from sqlalchemy.schema import CreateTable
+from sqlalchemy import select, update
 
 from app.core.logging import get_logger
-from app.repositories.d1.sql import d1_exec, metadata
+from app.repositories.d1.sql import d1_exec
+from app.repositories.d1.tables import priority_channels
 
 logger = get_logger(__name__)
 
-# Giống PRIORITY_CHANNELS_SQL ở api/lib/bookingReport.ts (cinemark).
-priority_channels = Table(
-    "priority_channels",
-    metadata,
-    Column("platform", Text, primary_key=True),
-    Column("handle", Text, primary_key=True),
-    Column("movie_id", Text),
-    Column("source", Text),
-    Column("requested_at", Text, nullable=False),
-    Column("crawled_at", Text),
-    Column("result", Text),
-)
 BATCH = 5
 KEEP_DAYS = 30
 
 _running = False
-_table_ready = False
 
 
 def is_running() -> bool:
     return _running
-
-
-async def _ensure_table() -> None:
-    global _table_ready
-    if not _table_ready:
-        await d1_exec(CreateTable(priority_channels, if_not_exists=True))
-        _table_ready = True
 
 
 async def process_pending() -> dict[str, int]:
@@ -56,7 +36,6 @@ async def process_pending() -> dict[str, int]:
         return {"skipped": 1}
     _running = True
     try:
-        await _ensure_table()
         pc = priority_channels.c
         rows = await d1_exec(
             select(pc.platform, pc.handle)

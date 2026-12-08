@@ -28,7 +28,10 @@ from app.ai.runtime import call_llm_json
 from app.ai.tasks.review_angles import merge_groups, parse_stances
 from app.clients import lake
 from app.clients.redis import get_redis_client
+from app.core.logging import get_logger
 from app.services.ai_jobs import review_angles as ra
+
+logger = get_logger(__name__)
 
 MERGE_OVER = 8
 STANCE_BATCH = 60
@@ -110,8 +113,12 @@ async def run(args: argparse.Namespace) -> None:
         movie = await ra.load_movie(movie_id) or {"title": movie_id}
         over = {asp: n for asp, n in Counter(a["aspect"] for a in state["angles"]).items() if n > MERGE_OVER}
         missing = sum(1 for a in state["angles"] for r in a["refs"] if not r.get("stance"))
-        print(
-            f"{movie['title']}: {len(state['angles'])} góc, khía cạnh cần gộp {over or '-'}, {missing} dẫn chứng chưa có khen/chê"
+        logger.info(
+            "review_angles_cleanup_movie",
+            title=movie["title"],
+            angles=len(state["angles"]),
+            aspects_to_merge=over,
+            refs_without_stance=missing,
         )
         if not args.apply:
             continue
@@ -119,14 +126,14 @@ async def run(args: argparse.Namespace) -> None:
         try:
             state = await ra.read_json(key)  # đọc lại trong khoá - job có thể vừa ghi
             for note in await _merge(state, movie["title"]) if not args.skip_merge else []:
-                print("   ", note)
+                logger.info("review_angles_cleanup_merge_note", note=note)
             if not args.skip_stance:
-                print(f"    khen/chê: gắn {await _stances(state, movie['title'])}")
+                logger.info("review_angles_cleanup_stances", stances=await _stances(state, movie["title"]))
             await ra.write_json(key, state)
         finally:
             await get_redis_client().delete(lock)
     if not args.apply:
-        print("Chạy thử - chưa gọi AI, chưa ghi. Thêm --apply để chạy.")
+        logger.info("review_angles_cleanup_dry_run", hint="thêm --apply để chạy")
 
 
 if __name__ == "__main__":

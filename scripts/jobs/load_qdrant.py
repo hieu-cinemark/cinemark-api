@@ -14,12 +14,15 @@ from typing import Any
 import numpy as np
 from sqlalchemy import select
 
-from app.ai.local.embedding import DIM
 from app.ai.retrieval.base import Document
 from app.ai.retrieval.factory import new_client
 from app.ai.retrieval.qdrant_store import COLLECTION, QdrantVectorStore, ensure_collection
+from app.core.logging import get_logger
+from app.ai.local.embedding import DIM
 from app.repositories.d1.sql import d1_exec, json_values
 from app.repositories.d1.tables import comments as comments_table
+
+logger = get_logger(__name__)
 
 DATA_DIR = Path(__file__).resolve().parents[2] / "data"
 DB_PATH = DATA_DIR / "comment_embeddings.sqlite"
@@ -94,7 +97,7 @@ async def fetch_comments(ids: list[str]) -> dict[str, dict[str, Any]]:
         rows = await d1_exec(stmt, timeout=60.0, quiet=True)
         if rows is not None:
             return {row["id"]: row for row in rows}
-        print(f"đọc D1 lỗi, nghỉ {OVERLOAD_PAUSE_SECONDS:.0f} giây", flush=True)
+        logger.warning("qdrant_load_read_failed", pause_seconds=OVERLOAD_PAUSE_SECONDS)
         await asyncio.sleep(OVERLOAD_PAUSE_SECONDS)
 
 
@@ -141,6 +144,7 @@ async def load_movie(
 
 
 async def main(args: argparse.Namespace) -> None:
+    """Nạp embedding bình luận từ SQLite local vào Qdrant theo từng phim (kèm nội dung và thuộc tính đọc từ D1)."""
     conn, client = connect(), new_client()
     try:
         await ensure_collection(client)
@@ -171,11 +175,18 @@ async def main(args: argparse.Namespace) -> None:
                 dry_run=args.dry_run,
                 on_page=remember,
             )
-            print(
-                f"{movie_id}: đọc {stats['seen']}, nạp {stats['loaded']} trong {time.monotonic() - started:.0f}s",
-                flush=True,
+            logger.info(
+                "qdrant_load_movie_done",
+                movie_id=movie_id,
+                read=stats["seen"],
+                loaded=stats["loaded"],
+                seconds=round(time.monotonic() - started),
             )
-        print(f"collection {COLLECTION}: {(await client.get_collection(COLLECTION)).points_count} điểm", flush=True)
+        logger.info(
+            "qdrant_load_collection_points",
+            collection=COLLECTION,
+            points=(await client.get_collection(COLLECTION)).points_count,
+        )
     finally:
         await client.close()
         conn.close()

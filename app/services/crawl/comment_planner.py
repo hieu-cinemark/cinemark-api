@@ -29,7 +29,6 @@ from app.clients.redis import REDIS_KEY_PREFIX, get_redis_client
 from app.core.logging import get_logger
 from app.repositories.d1.author_reputation import reputable_authors
 from app.repositories.d1.post_filters import relevant_post
-from app.repositories.d1.post_schema import ensure_post_voice_columns
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import movies, posts
 from app.services.accounts.config_db.proxy_settings import crawl_setting
@@ -291,7 +290,6 @@ def pick_valuable(
 
 async def _candidates(platform: str, window: timedelta, now: datetime) -> list[dict[str, Any]]:
     """Bài liên quan, có URL, của các phim đang theo dõi, đăng trong `window`."""
-    await ensure_post_voice_columns()
     today = now.date()
     p = posts.alias("p")
     shares = (
@@ -383,7 +381,6 @@ async def _apply_completion(item: dict[str, Any]) -> bool:
 async def apply_comment_completions() -> int:
     """Áp tín hiệu kết thúc job comment từ spider-hub lên D1, cũ nhất trước. Chỉ gỡ khỏi hàng sau khi D1 ghi xong, nên D1 lỗi
     thì tín hiệu còn nguyên cho nhịp sau. Ghi lại là vô hại."""
-    await ensure_post_voice_columns()
     redis = get_redis_client()
     applied = 0
     for _ in range(COMPLETIONS_PER_TICK):

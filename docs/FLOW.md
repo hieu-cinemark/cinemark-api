@@ -91,7 +91,7 @@ vào `max_tokens`, nên client tự cộng thêm hạn mức khi provider có `r
 |---|---|
 | Thêm nhịp lịch | `async def x_tick()` + một dòng trong `TICKS` (README `scheduler/`) |
 | Thêm job AI | file trong `app/services/ai_jobs/` (logic) + `app/ai/prompts/` (prompt) + `app/ai/tasks/` (parse, hàm thuần); gọi `call_llm_json`; gắn vào `ai_jobs_tick` |
-| Thêm bảng D1 | `Table(...)` + `CreateTable(if_not_exists=True)` + hàm `ensure_table()`; test bằng SQLite trong bộ nhớ (mẫu `tests/test_comment_hourly.py`) |
+| Thêm bảng D1 | Khai ở Drizzle + migration của cinemark, chạy `python -m scripts.tools.gen_d1_tables`, thêm alias vào `app/repositories/d1/tables.py` (Python không CREATE/ALTER); test bằng SQLite trong bộ nhớ (mẫu `tests/test_comment_hourly.py`) |
 | Thêm cài đặt chỉnh từ dashboard | Chỉ `ProxySettings` trong `app/schemas/settings.py` (khoá + mặc định + giới hạn) + form dashboard. Khi khởi động, cinemark-api ghi khoá mới vào dòng `proxy_settings`; spider-hub đọc bằng `get_setting("khoá")`, ở đây đọc bằng `await crawl_setting("khoá")`. Deploy cinemark-api TRƯỚC spider-hub |
 | Thêm nền tảng | mapper bài/bình luận trong `app/services/crawl/platforms.py` + job bên spider-hub |
 | Đổi luật liên quan | `app/services/relevance/relevance_rules.py` (hàm thuần, có test riêng); chạy lại nhãn bài cũ bằng script trong `scripts/tools/` |

@@ -41,10 +41,108 @@ def verbatim_quote(quote: str, caption: str) -> str | None:
     quote_class = "\"“”'‘’"
 
     def token(word: str) -> str:
-        return "".join(f"[{re.escape(quote_class)}]" if ch in quote_class else re.escape(ch) for ch in word)
+        """Mẫu regex của một từ, trong đó mọi loại nháy khớp với nhau. Trả về chuỗi regex."""
+        pieces = []
+        for character in word:
+            if character in quote_class:
+                pieces.append(f"[{re.escape(quote_class)}]")
+            else:
+                pieces.append(re.escape(character))
+        return "".join(pieces)
 
-    match = re.search(r"\s+".join(token(word) for word in words), caption)
-    return match.group(0) if match else None
+    pattern = r"\s+".join(token(word) for word in words)
+    match = re.search(pattern, caption)
+    if match is None:
+        return None
+    return match.group(0)
+
+
+def _find_catalog_angle(angle_id: Any, aspect: str, name: str, catalog: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """Góc đã có trong catalog mà câu trả lời AI nhắc tới: khớp id (cùng khía cạnh), không thì khớp tên (đã fold) cùng khía
+    cạnh. id lạ (model bịa) hoặc id của góc khác khía cạnh thì coi như góc mới. Trả về góc trong catalog hoặc None."""
+    if isinstance(angle_id, str) and angle_id:
+        for catalog_angle in catalog:
+            if catalog_angle["id"] == angle_id and catalog_angle["aspect"] == aspect:
+                return catalog_angle
+    for catalog_angle in catalog:
+        if catalog_angle["aspect"] == aspect and fold(catalog_angle["name"]) == fold(name):
+            return catalog_angle
+    return None
+
+
+def _parse_evidence(
+    evidence: list[Any], by_id: dict[str, dict[str, Any]], key: str, assignments: dict[str, set[str]]
+) -> list[dict[str, Any]]:
+    """Dẫn chứng hợp lệ của một góc: postId có trong lô và chưa dùng cho góc này, trích dẫn là đoạn nguyên văn caption dài
+    8-500 ký tự, mỗi bài tối đa 2 góc (theo `assignments`, cập nhật tại chỗ). Trả về list {postId, quote, stance}."""
+    seen: set[str] = set()
+    refs = []
+    for ref in evidence:
+        if not isinstance(ref, dict):
+            continue
+        post_id, quote = ref.get("postId"), ref.get("quote")
+        if not isinstance(post_id, str) or post_id not in by_id or post_id in seen:
+            continue
+        if not isinstance(quote, str):
+            continue
+        quote = verbatim_quote(quote.strip(), by_id[post_id]["caption"])
+        if quote is None or len(quote.strip()) < 8 or len(quote) > 500:
+            continue
+        used = assignments.setdefault(post_id, set())
+        if key not in used and len(used) >= 2:
+            continue
+        used.add(key)
+        seen.add(post_id)
+        refs.append({"postId": post_id, "quote": quote, "stance": stance_of(ref.get("stance"))})
+    return refs
+
+
+def _parse_angle(
+    item: Any, by_id: dict[str, dict[str, Any]], catalog: list[dict[str, Any]], assignments: dict[str, set[str]]
+) -> dict[str, Any] | None:
+    """Một góc hợp lệ từ một mục câu trả lời AI, hoặc None khi mục sai (thiếu tên, sai khía cạnh, không có dẫn chứng hợp lệ).
+    `assignments` được cập nhật tại chỗ chỉ khi mục qua được các kiểm tra tên / khía cạnh / dẫn chứng dạng list."""
+    if not isinstance(item, dict):
+        return None
+    name, description, aspect, evidence = (
+        item.get("name"),
+        item.get("description"),
+        item.get("aspect"),
+        item.get("evidence"),
+    )
+    if not isinstance(name, str) or not name.strip():
+        return None
+    if not isinstance(aspect, str) or aspect not in REVIEW_ASPECTS:
+        return None
+    if not isinstance(evidence, list):
+        return None
+
+    if isinstance(description, str) and description.strip():
+        description = description.strip()
+    else:
+        description = name.strip()
+
+    existing = _find_catalog_angle(item.get("id"), aspect, name, catalog)
+    if existing:
+        key = existing["id"]
+    else:
+        key = f"{aspect}|{fold(name)}"
+    refs = _parse_evidence(evidence, by_id, key, assignments)
+    if not refs:
+        return None
+    if existing:
+        angle_out_id = existing["id"]
+        angle_out_name = existing["name"]
+    else:
+        angle_out_id = None
+        angle_out_name = name.strip()[:150]
+    return {
+        "id": angle_out_id,
+        "name": angle_out_name,
+        "description": description.strip()[:1000],
+        "aspect": aspect,
+        "evidence": refs,
+    }
 
 
 def parse_batch(raw: Any, posts: list[dict[str, Any]], catalog: list[dict[str, Any]]) -> dict[str, Any] | None:
@@ -62,63 +160,18 @@ def parse_batch(raw: Any, posts: list[dict[str, Any]], catalog: list[dict[str, A
     assignments: dict[str, set[str]] = {}
     angles = []
     for item in items[:16]:
-        if not isinstance(item, dict):
-            continue
-        name, description, aspect, evidence = (
-            item.get("name"),
-            item.get("description"),
-            item.get("aspect"),
-            item.get("evidence"),
-        )
-        if (
-            not isinstance(name, str)
-            or not name.strip()
-            or not isinstance(aspect, str)
-            or aspect not in REVIEW_ASPECTS
-            or not isinstance(evidence, list)
-        ):
-            continue
-        description = description.strip() if isinstance(description, str) and description.strip() else name.strip()
-        angle_id = item.get("id") if isinstance(item.get("id"), str) and item.get("id") else None
-        # id lạ (model bịa) hoặc id của góc khác khía cạnh: coi như góc mới / tìm theo tên.
-        existing = (
-            next((a for a in catalog if a["id"] == angle_id and a["aspect"] == aspect), None) if angle_id else None
-        )
-        if existing is None:
-            existing = next((a for a in catalog if a["aspect"] == aspect and fold(a["name"]) == fold(name)), None)
-        key = existing["id"] if existing else f"{aspect}|{fold(name)}"
-        seen: set[str] = set()
-        refs = []
-        for ref in evidence:
-            if not isinstance(ref, dict):
-                continue
-            post_id, quote = ref.get("postId"), ref.get("quote")
-            if not isinstance(post_id, str) or post_id not in by_id or post_id in seen or not isinstance(quote, str):
-                continue
-            quote = verbatim_quote(quote.strip(), by_id[post_id]["caption"])
-            if quote is None or len(quote.strip()) < 8 or len(quote) > 500:
-                continue
-            used = assignments.setdefault(post_id, set())
-            if key not in used and len(used) >= 2:
-                continue
-            used.add(key)
-            seen.add(post_id)
-            refs.append({"postId": post_id, "quote": quote, "stance": stance_of(ref.get("stance"))})
-        if not refs:
-            continue
-        angles.append(
-            {
-                "id": existing["id"] if existing else None,
-                "name": existing["name"] if existing else name.strip()[:150],
-                "description": description.strip()[:1000],
-                "aspect": aspect,
-                "evidence": refs,
-            }
-        )
-    return {"summary": summary.strip()[:2400] if isinstance(summary, str) else "", "angles": angles}
+        angle = _parse_angle(item, by_id, catalog, assignments)
+        if angle is not None:
+            angles.append(angle)
+    if isinstance(summary, str):
+        summary_text = summary.strip()[:2400]
+    else:
+        summary_text = ""
+    return {"summary": summary_text, "angles": angles}
 
 
 def has_text(content: str | None) -> bool:
+    """Caption có chữ thật không (bỏ link, hashtag, @tên rồi cần ít nhất 2 chữ cái liền nhau). Trả về True/False."""
     stripped = re.sub(r"https?://\S+|#\w+|@[\w.]+", " ", content or "")
     return bool(re.search(r"[^\W\d_]{2}", stripped))
 
@@ -129,10 +182,67 @@ def js_json(value: Any) -> str:
 
 
 def angle_id_of(aspect: str, name: str) -> str:
+    """Id góc nhìn ổn định theo (khía cạnh, tên đã fold): 24 ký tự đầu của sha256, giống bản TS. Trả về chuỗi."""
     return hashlib.sha256(js_json({"aspect": aspect, "name": fold(name)}).encode()).hexdigest()[:24]
 
 
 # --- dọn góc cũ (scripts/tools/review_angles_cleanup.py) ---
+
+
+def _union_refs(members: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Dẫn chứng của các góc được gộp, bỏ trùng theo id bài (giữ thứ tự gặp đầu tiên)."""
+    refs: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for member in members:
+        for ref in member["refs"]:
+            if ref["id"] not in seen:
+                seen.add(ref["id"])
+                refs.append(ref)
+    return refs
+
+
+def _text_or_default(value: Any, limit: int, default: Any) -> Any:
+    """Chuỗi AI trả (đã strip, cắt còn `limit` ký tự) khi không rỗng, ngược lại giá trị mặc định."""
+    if isinstance(value, str) and value.strip():
+        return value.strip()[:limit]
+    return default
+
+
+def _merge_group(
+    group: Any,
+    by_id: dict[str, dict[str, Any]],
+    used: set[str],
+    merged: dict[str, dict[str, Any]],
+    absorbed: set[str],
+) -> None:
+    """Gộp một nhóm AI trả: cập nhật `used` (id đã dùng), `merged` (id giữ lại -> góc sau gộp) và `absorbed` (id bị gộp mất)
+    tại chỗ. Nhóm sai dạng hoặc có dưới 2 id hợp lệ thì không gộp."""
+    if not isinstance(group, dict) or not isinstance(group.get("ids"), list):
+        return
+    ids = []
+    for angle_id in dict.fromkeys(group["ids"]):
+        if isinstance(angle_id, str) and angle_id in by_id and angle_id not in used:
+            ids.append(angle_id)
+    if len(ids) < 2:
+        used.update(ids)
+        return
+    used.update(ids)
+    members = []
+    for angle_id in ids:
+        members.append(by_id[angle_id])
+    members.sort(key=lambda angle: -len(angle["refs"]))
+    keep = members[0]
+    refs = _union_refs(members)
+    new_name = _text_or_default(group.get("name"), 150, keep.get("name"))
+    new_description = _text_or_default(group.get("description"), 1000, keep.get("description", ""))
+    merged[keep["id"]] = {
+        **keep,
+        "name": new_name,
+        "description": new_description,
+        "refs": refs,
+    }
+    for member in members[1:]:
+        absorbed.add(member["id"])
 
 
 def merge_groups(angles: list[dict[str, Any]], aspect: str, raw: Any) -> list[dict[str, Any]] | None:
@@ -143,41 +253,23 @@ def merge_groups(angles: list[dict[str, Any]], aspect: str, raw: Any) -> list[di
     không đổi, thứ tự giữ như cũ."""
     if not isinstance(raw, dict) or not isinstance(raw.get("groups"), list):
         return None
-    by_id = {a["id"]: a for a in angles if a["aspect"] == aspect}
+    by_id = {}
+    for angle in angles:
+        if angle["aspect"] == aspect:
+            by_id[angle["id"]] = angle
     used: set[str] = set()
     merged: dict[str, dict[str, Any]] = {}  # id góc giữ lại -> góc sau gộp
     absorbed: set[str] = set()
     for group in raw["groups"]:
-        if not isinstance(group, dict) or not isinstance(group.get("ids"), list):
-            continue
-        ids = [i for i in dict.fromkeys(group["ids"]) if isinstance(i, str) and i in by_id and i not in used]
-        if len(ids) < 2:
-            used.update(ids)
-            continue
-        used.update(ids)
-        members = sorted((by_id[i] for i in ids), key=lambda a: -len(a["refs"]))
-        keep = members[0]
-        refs: list[dict[str, Any]] = []
-        seen: set[str] = set()
-        for member in members:
-            for ref in member["refs"]:
-                if ref["id"] not in seen:
-                    seen.add(ref["id"])
-                    refs.append(ref)
-        name = group.get("name")
-        description = group.get("description")
-        merged[keep["id"]] = {
-            **keep,
-            "name": name.strip()[:150] if isinstance(name, str) and name.strip() else keep["name"],
-            "description": description.strip()[:1000]
-            if isinstance(description, str) and description.strip()
-            else keep.get("description", ""),
-            "refs": refs,
-        }
-        absorbed.update(m["id"] for m in members[1:])
+        _merge_group(group, by_id, used, merged, absorbed)
     if not merged:
         return None
-    return [merged.get(a["id"], a) for a in angles if a["id"] not in absorbed]
+
+    result = []
+    for angle in angles:
+        if angle["id"] not in absorbed:
+            result.append(merged.get(angle["id"], angle))
+    return result
 
 
 def parse_stances(raw: Any, count: int) -> dict[int, str]:

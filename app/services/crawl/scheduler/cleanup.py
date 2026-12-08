@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-from datetime import datetime
-
 from app.clients.redis import get_redis_client
 from app.core.logging import get_logger
-from app.services.crawl.scheduler.core import TIMEZONE, is_due, spawn
+from app.core.time import now_vn
+from app.services.crawl.scheduler.core import is_due, spawn
 from app.services.relevance.cleanup import resolve_cleanup_settings, run_purge
 
 logger = get_logger(__name__)
@@ -40,7 +39,7 @@ async def cleanup_tick() -> None:
         return
     # Tham số lưu trên dashboard ưu tiên hơn mặc định từ env (resolve_cleanup_settings).
     cfg = await resolve_cleanup_settings()
-    now = datetime.now(TIMEZONE)
+    now = now_vn()
     if not cfg["enabled"] or not is_due(cfg["run_time"], now):
         return
     today = now.date().isoformat()

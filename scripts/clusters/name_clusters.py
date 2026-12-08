@@ -1,8 +1,8 @@
 """Thử cho AI đặt tên các cụm bình luận của một phim (2026-11-09), đọc data/clusters/<movie_id>.json của
-scripts/tools/cluster_film_comments.py. Một lời gọi cho cả phim để AI thấy mọi cụm, đặt tên phân biệt được và chỉ ra cụm
+scripts/clusters/cluster_film_comments.py. Một lời gọi cho cả phim để AI thấy mọi cụm, đặt tên phân biệt được và chỉ ra cụm
 trùng ý. Ghi data/clusters/<movie_id>.names.json và .names.md.
 
-    python -m scripts.tools.name_clusters --movie-id <id> --title "Chị Chị Em Em 3"
+    python -m scripts.clusters.name_clusters --movie-id <id> --title "Chị Chị Em Em 3"
 """
 
 from __future__ import annotations
@@ -13,7 +13,11 @@ import json
 import re
 
 from app.ai.runtime import call_llm
-from scripts.tools.cluster_film_comments import OUT_DIR
+from app.core.jsonutil import read_json_file
+from app.core.logging import get_logger
+from scripts.clusters.cluster_film_comments import OUT_DIR
+
+logger = get_logger(__name__)
 
 TASK = "comment_cluster_naming"
 SAMPLES_PER_CLUSTER = 20
@@ -48,7 +52,7 @@ def build_prompt(title: str, clusters: list[dict]) -> str:
 async def main(args: argparse.Namespace) -> None:
     """Điểm vào dòng lệnh: đọc cụm bình luận của `--movie-id` từ data/clusters, nhờ AI đặt tên các cụm trong một lời
     gọi cho cả phim (để tên phân biệt được và chỉ ra cụm trùng ý) rồi ghi `.names.json` và `.names.md`."""
-    clusters = json.loads((OUT_DIR / f"{args.movie_id}.json").read_text(encoding="utf-8"))
+    clusters = read_json_file(OUT_DIR / f"{args.movie_id}.json")
     # force: công tắc AI đang tắt cho ingest; đây là bản thử người vận hành yêu cầu.
     text = await call_llm(
         task=TASK,
@@ -87,7 +91,7 @@ async def main(args: argparse.Namespace) -> None:
             f"{row.get('description', '')} | {', '.join(map(str, row.get('merge_with') or []))} |"
         )
     out("md").write_text("\n".join(md) + "\n", encoding="utf-8")
-    print(f"đã ghi {out('md')} ({len(names)}/{len(clusters)} cụm có tên)")
+    logger.info("cluster_names_written", path=str(out("md")), named=len(names), clusters=len(clusters))
 
 
 if __name__ == "__main__":

@@ -22,11 +22,15 @@ from sqlalchemy import func, select
 
 from app.ai.domain.aspects import aspect_prompt_lines, parse_aspects
 from app.core.config import settings
+from app.core.jsonutil import read_jsonl
+from app.core.logging import get_logger
+from app.services.topics.text import normalize
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import movies as movies_table
 from app.repositories.d1.tables import posts as posts_table
-from app.services.topics.text import normalize
 from scripts.tools.aspect_probe import DATA_DIR, SEED
+
+logger = get_logger(__name__)
 
 IN_FILE = DATA_DIR / "comments.jsonl"
 OUT_FILE = DATA_DIR / "haiku_labels.jsonl"
@@ -54,7 +58,7 @@ Reply with JSON only: {{"results":[{{"i":1,"aspects":["dien_xuat:+"],"score":0.0
 
 
 def _load_rows() -> list[dict[str, Any]]:
-    rows = [json.loads(line) for line in IN_FILE.open(encoding="utf-8")]
+    rows = read_jsonl(IN_FILE)
     rows = [r for r in rows if len(normalize(r["text"])) >= MIN_CHARS]
     rng = random.Random(SEED)
     labelled = [r for r in rows if r["labels"]]
@@ -119,12 +123,12 @@ async def main(args: argparse.Namespace) -> None:
     rows = _load_rows()
     done = set()
     if OUT_FILE.exists():
-        done = {json.loads(line)["id"] for line in OUT_FILE.open(encoding="utf-8")}
+        done = {item["id"] for item in read_jsonl(OUT_FILE)}
     todo = [r for r in rows if r["id"] not in done]
     if args.limit:
         todo = todo[: args.limit]
     context = await _load_context(sorted({r["post_id"] for r in todo}))
-    print(f"{len(todo)} comment cần gán ({len(done)} đã có) · thấy {len(context)} bài gốc", flush=True)
+    logger.info("aspect_haiku_plan", todo=len(todo), done=len(done), root_posts=len(context))
 
     sem = asyncio.Semaphore(args.concurrency)
     counts: Counter[str] = Counter()
@@ -136,7 +140,7 @@ async def main(args: argparse.Namespace) -> None:
             try:
                 verdicts = await _label_batch(chunk, context)
             except Exception as exc:  # noqa: BLE001 - lô lỗi thì lần chạy sau làm lại
-                print(f"  lô lỗi: {str(exc)[:160]}", flush=True)
+                logger.warning("aspect_haiku_batch_failed", error=exc)
                 verdicts = [None] * len(chunk)
         for row, verdict in zip(chunk, verdicts, strict=True):
             if verdict is None:
@@ -148,7 +152,7 @@ async def main(args: argparse.Namespace) -> None:
 
     await asyncio.gather(*(run(todo[i : i + BATCH_SIZE]) for i in range(0, len(todo), BATCH_SIZE)))
     out.close()
-    print(f"xong trong {(time.monotonic() - started) / 60:.1f} phút: {dict(counts)}")
+    logger.info("aspect_haiku_finished", minutes=round((time.monotonic() - started) / 60, 1), **counts)
 
 
 if __name__ == "__main__":

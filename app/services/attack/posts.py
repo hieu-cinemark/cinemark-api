@@ -4,12 +4,12 @@ key = "posts" (KHÔNG phải dấu hiệu: không vào verdict, Worker tách ri�
 
 from __future__ import annotations
 
-import json
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import func, or_, select
 
+from app.core.jsonutil import loads_or_none
 from app.repositories.d1.post_filters import MIN_CONTENT_LENGTH, engagement_score, relevant_post
 from app.repositories.d1.post_raw import _is_preview_image_url
 from app.repositories.d1.sql import d1_exec, json_values
@@ -26,10 +26,7 @@ NEGATIVE_ASPECT_LIKE = '%:-"%'
 
 def post_image_urls(media_json: str | None, raw_cover: str | None, limit: int = MAX_IMAGES) -> list[str]:
     """Tối đa `limit` URL ảnh khác nhau của bài: ảnh gốc (bài ảnh) trước, rồi ảnh bìa / thumbnail. Video chỉ lấy ảnh bìa."""
-    try:
-        media = json.loads(media_json or "{}")
-    except ValueError:
-        media = {}
+    media = loads_or_none(media_json, source="attack_posts.media")
     if not isinstance(media, dict):
         media = {}
     media_type = str(media.get("media_type") or "").lower()

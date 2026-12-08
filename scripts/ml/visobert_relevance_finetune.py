@@ -29,11 +29,19 @@ from pathlib import Path
 
 from sqlalchemy import func, select
 
+from app.core.jsonutil import read_jsonl
+from app.core.logging import get_logger
 from app.repositories.d1.post_filters import MIN_CONTENT_LENGTH
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import keywords as keywords_table
 from app.repositories.d1.tables import movies as movies_table
 from app.repositories.d1.tables import posts as posts_table
+from scripts.common.torch_runtime import load_tokenizer, pick_device, train_steps, warmup_linear_scheduler
+from scripts.common.training_log import log_accuracy, log_confusion, log_data, log_progress, log_saved
+
+logger = get_logger(__name__)
+
+MODEL_NAME = "relevance"
 
 ROOT = Path(__file__).resolve().parents[2]
 DATA_FILE = ROOT / "data" / "visobert" / "relevance.jsonl"
@@ -91,7 +99,7 @@ async def download() -> list[dict[str, str]]:
             for r in page
         )
         last_id = page[-1]["id"]
-        print(f"  tải {len(rows)} bài…", flush=True)
+        logger.info("finetune_download_progress", model=MODEL_NAME, rows=len(rows))
     DATA_FILE.parent.mkdir(parents=True, exist_ok=True)
     DATA_FILE.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in rows), encoding="utf-8")
     return rows
@@ -131,7 +139,7 @@ def train(rows: list[dict[str, str]], args: argparse.Namespace) -> None:
     """Fine-tune ViSoBERT thành model độ liên quan của bài từ dữ liệu đã tải, đánh giá trên tập giữ riêng và lưu model
     cùng chỉ số."""
     import torch
-    from transformers import AutoModelForSequenceClassification, PreTrainedTokenizerFast
+    from transformers import AutoModelForSequenceClassification
 
     rng = random.Random(42)
     eval_rows, pool, held = split_by_film(rows, args, rng)
@@ -148,13 +156,17 @@ def train(rows: list[dict[str, str]], args: argparse.Namespace) -> None:
     train_rows = [r for label in LABELS for r in by_label[label][: args.per_class]]
     rng.shuffle(train_rows)
     counts = Counter(r["label"] for r in train_rows)
-    print(
-        f"huấn luyện {len(train_rows)} {dict(counts)} · kiểm tra {len(eval_rows)} bài của {len(held)} phim giữ riêng "
-        f"{dict(Counter(r['label'] for r in eval_rows))}"
+    log_data(
+        MODEL_NAME,
+        train=len(train_rows),
+        train_labels=dict(counts),
+        eval=len(eval_rows),
+        held_out_films=len(held),
+        eval_labels=dict(Counter(r["label"] for r in eval_rows)),
     )
 
-    device = "cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu"
-    tokenizer = PreTrainedTokenizerFast.from_pretrained(INIT_MODEL)
+    device = pick_device(torch)
+    tokenizer = load_tokenizer(INIT_MODEL)
     model = AutoModelForSequenceClassification.from_pretrained(
         INIT_MODEL,
         num_labels=len(LABELS),
@@ -195,14 +207,10 @@ def train(rows: list[dict[str, str]], args: argparse.Namespace) -> None:
         preds = [max(range(len(LABELS)), key=p.__getitem__) for p in probs]
         acc = sum(p == g for p, g in zip(preds, gold, strict=True)) / len(gold)
         matrix = Counter((LABELS[g], LABELS[p]) for p, g in zip(preds, gold, strict=True))
-        print(f"  khớp nhãn AI {acc:.1%}  (dòng = nhãn AI, cột = model)")
-        print(" " * 14 + "".join(f"{s:>13}" for s in LABELS))
-        for a in LABELS:
-            print(f"  {a:<12}" + "".join(f"{matrix[(a, b)]:>13}" for b in LABELS))
+        # Dòng = nhãn AI, cột = model.
+        log_accuracy(MODEL_NAME, acc, tag="khớp nhãn AI")
+        log_confusion(MODEL_NAME, LABELS, matrix)
         # Ngưỡng tự tin: model chỉ tự quyết related / not_related khi đủ chắc, còn lại (kể cả "uncertain") để AI.
-        print(
-            "  ngưỡng | model tự quyết | khớp AI trên phần đó | not_related đúng (precision) | bài AI uncertain bị tự quyết"
-        )
         for threshold in (0.6, 0.7, 0.8, 0.9, 0.95):
             decided = [
                 (g, p)
@@ -214,22 +222,24 @@ def train(rows: list[dict[str, str]], args: argparse.Namespace) -> None:
             ok = sum(g == p for g, p in decided) / len(decided)
             neg = [(g, p) for g, p in decided if LABELS[p] == "not_related"]
             neg_prec = sum(g == p for g, p in neg) / len(neg) if neg else float("nan")
-            unsure = (
-                f"{sum(top >= threshold for top in unsure_top) / len(unsure_top):.1%} / {len(unsure_top)}"
-                if unsure_top
-                else "-"
+            unsure_decided_percent = (
+                round(sum(top >= threshold for top in unsure_top) / len(unsure_top) * 100, 1) if unsure_top else None
             )
-            print(
-                f"  {threshold:>6} | {len(decided) / len(gold):>13.1%} | {ok:>20.1%} | {neg_prec:.1%} ({len(neg)} bài)"
-                f" | {unsure}"
+            logger.info(
+                "relevance_eval_threshold",
+                threshold=threshold,
+                decided_percent=round(len(decided) / len(gold) * 100, 1),
+                agreement_percent=round(ok * 100, 1),
+                not_related_precision_percent=round(neg_prec * 100, 1) if neg else None,
+                not_related_decided=len(neg),
+                uncertain_decided_percent=unsure_decided_percent,
+                uncertain_total=len(unsure_top),
             )
         model.train()
 
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=0.01)
-    steps = args.epochs * ((len(train_rows) + args.batch_size - 1) // args.batch_size)
-    scheduler = torch.optim.lr_scheduler.LambdaLR(
-        optimizer, lambda s: min(1.0, s / max(1, steps * 0.06)) * max(0.0, (steps - s) / steps)
-    )
+    steps = train_steps(args.epochs, len(train_rows), args.batch_size)
+    scheduler = warmup_linear_scheduler(torch, optimizer, steps)
     model.train()
     step, started = 0, time.monotonic()
     for epoch in range(args.epochs):
@@ -243,18 +253,16 @@ def train(rows: list[dict[str, str]], args: argparse.Namespace) -> None:
             optimizer.zero_grad()
             step += 1
             if step % 100 == 0:
-                rate = step / (time.monotonic() - started)
-                print(
-                    f"  epoch {epoch + 1} bước {step}/{steps} loss {loss.item():.3f} · còn ~{(steps - step) / rate / 60:.0f} phút",
-                    flush=True,
-                )
-        print(f"sau epoch {epoch + 1} ({(time.monotonic() - started) / 60:.0f} phút):")
+                log_progress(MODEL_NAME, epoch, step, steps, loss.item(), started)
+        logger.info(
+            "finetune_epoch_done", model=MODEL_NAME, epoch=epoch + 1, minutes=round((time.monotonic() - started) / 60)
+        )
         evaluate()
     args.out.mkdir(parents=True, exist_ok=True)
     model.save_pretrained(args.out)
     tokenizer.save_pretrained(args.out)
     (args.out / "held_out_films.json").write_text(json.dumps(sorted(held)), encoding="utf-8")
-    print(f"đã lưu {args.out}")
+    log_saved(MODEL_NAME, args.out)
 
 
 async def main(args: argparse.Namespace) -> None:
@@ -264,7 +272,7 @@ async def main(args: argparse.Namespace) -> None:
     if args.refresh_data or not DATA_FILE.exists():
         rows = await download()
     else:
-        rows = [json.loads(line) for line in DATA_FILE.read_text(encoding="utf-8").split("\n") if line]
+        rows = read_jsonl(DATA_FILE)
     if args.relabel:
         # Bài "uncertain" nhận nhãn AI gán lại khi điểm đủ rõ; điểm lưng chừng vẫn là "uncertain" (không học, chỉ đo).
         relabel = {}
@@ -284,9 +292,12 @@ async def main(args: argparse.Namespace) -> None:
             elif score <= 1 - args.relabel_min:
                 row["label"] = "not_related"
             moved[row["label"]] += 1
-        print(f"gán lại {sum(moved.values())} bài uncertain: {dict(moved)}")
-    print(
-        f"{len(rows)} bài có nhãn AI: {dict(Counter(r['label'] for r in rows))} · {len({r['movie_id'] for r in rows})} phim"
+        logger.info("relevance_finetune_relabelled", moved=sum(moved.values()), labels=dict(moved))
+    log_data(
+        MODEL_NAME,
+        labelled=len(rows),
+        labels=dict(Counter(r["label"] for r in rows)),
+        films=len({r["movie_id"] for r in rows}),
     )
     await asyncio.to_thread(train, rows, args)
 

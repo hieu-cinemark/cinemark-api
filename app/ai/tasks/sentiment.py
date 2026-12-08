@@ -7,25 +7,23 @@ model quyết định -> chat LLM theo lô. Bước sau chỉ chạy cho phần 
 from __future__ import annotations
 
 from collections import Counter
-from datetime import datetime
 from typing import Any, NotRequired, TypedDict
-from zoneinfo import ZoneInfo
 
 from app.ai.domain.aspects import aspect_prompt_lines, parse_aspects, parse_stage, stage_prompt_lines
 from app.ai.domain.cinema_visit import cinema_visit_aspect
 from app.ai.domain.movie_context import movie_context_block
-from app.ai.local import visobert
 from app.ai.prompts.sentiment import SENTIMENT_DATA_PROMPT, SENTIMENT_SYSTEM_PROMPT
 from app.ai.runtime import ai_is_enabled, call_llm, parse_json_response
 from app.ai.tasks.sentiment_rules import cached_comment_labels, is_tag_or_icon, remember_comment_labels, rule_sentiment
 from app.core.config import settings
 from app.core.logging import get_logger
+from app.core.time import today_vn
+from app.ai.local import visobert
 from app.repositories.d1.post_filters import MIN_CONTENT_LENGTH
 
 logger = get_logger(__name__)
 
 # Ngày chiếu trong bảng movies là ngày Việt Nam - so với "hôm nay" theo giờ Việt Nam.
-_VN = ZoneInfo("Asia/Ho_Chi_Minh")
 VALID_SENTIMENTS = {"positive", "negative", "neutral"}
 
 
@@ -76,7 +74,7 @@ def _user_prompt(messages: list[str], films: list[dict[str, Any] | None] | None 
         aspects=aspect_prompt_lines(),
         stages=stage_prompt_lines(),
         films=films_text,
-        today=datetime.now(tz=_VN).date().isoformat(),
+        today=today_vn().isoformat(),
     )
 
 
@@ -157,7 +155,7 @@ async def classify_comments(
                 routed["cache"] += 1
         rest = [(i, m) for i, m in rest if labels[i] is None]
 
-    # 3. Model nhà trồng (ViSoBERT, app/ai/local/visobert.py): câu đủ chắc lấy luôn - chỉ cảm xúc, không khía cạnh/giai đoạn.
+    # 3. Model nhà trồng (ViSoBERT, app/ml/visobert.py): câu đủ chắc lấy luôn - chỉ cảm xúc, không khía cạnh/giai đoạn.
     #    Lượt chỉ bổ sung khía cạnh/giai đoạn (home_model=False) bỏ qua bước này. Bình luận khi tắt AI
     #    (settings.comment_ai_enabled=False): ViSoBERT quyết mọi câu, không ngưỡng, và dừng ở đây.
     home_only = kind == "comment" and not settings.comment_ai_enabled

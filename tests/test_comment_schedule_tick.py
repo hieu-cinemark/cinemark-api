@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from app.core.time import VN_TZ
 from app.services.crawl.scheduler import comments as scheduler
 
 
@@ -42,7 +43,7 @@ def _tick(monkeypatch, rows, mark):
     monkeypatch.setattr(scheduler, "mark_comment_crawl_schedule_triggered", mark)
     spawned = []
     monkeypatch.setattr(scheduler, "spawn", lambda coro: (spawned.append(coro), coro.close()))
-    monkeypatch.setattr(scheduler, "datetime", _At)
+    monkeypatch.setattr(scheduler, "now_vn", lambda: _At.now(VN_TZ))
     asyncio.run(scheduler.comments_tick())
     return spawned
 

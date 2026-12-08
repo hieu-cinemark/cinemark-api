@@ -58,51 +58,9 @@ USER_AGENT = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0 Safari/537.36"
 )
 
-TABLE_SQL = """
-CREATE TABLE IF NOT EXISTS post_visuals (
-  post_id TEXT PRIMARY KEY,
-  movie_id TEXT NOT NULL,
-  platform TEXT,
-  status TEXT NOT NULL,
-  label TEXT,
-  confidence REAL,
-  probs TEXT,
-  r2_key TEXT,
-  embedding TEXT,
-  model TEXT,
-  scored_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-)"""
-INDEX_SQL = "CREATE INDEX IF NOT EXISTS idx_post_visuals_movie_label ON post_visuals(movie_id, label, confidence)"
-
-SCENES_TABLE_SQL = """
-CREATE TABLE IF NOT EXISTS movie_scenes (
-  movie_id TEXT NOT NULL,
-  rank INTEGER NOT NULL,
-  rep_post_id TEXT NOT NULL,
-  r2_key TEXT NOT NULL,
-  posts INTEGER NOT NULL,
-  authors INTEGER NOT NULL,
-  discussions INTEGER NOT NULL,
-  views INTEGER NOT NULL,
-  first_at TEXT,
-  last_at TEXT,
-  cohesion REAL,
-  thumbs TEXT,
-  samples TEXT,
-  computed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (movie_id, rank)
-)"""
 # Ảnh screen dùng để gom: đủ chắc là chụp màn hình rạp.
 SCENE_MIN_CONFIDENCE = 0.7
 SCENES_PER_MOVIE = 12
-
-
-async def ensure_table() -> None:
-    # CREATE TABLE/INDEX giữ dạng SQL thuần (SQLAlchemy không dựng được câu DDL có DEFAULT CURRENT_TIMESTAMP
-    # cho cột NOT NULL mà không đổi hành vi).
-    await d1_query(TABLE_SQL)
-    await d1_query(INDEX_SQL)
-    await d1_query(SCENES_TABLE_SQL)
 
 
 async def recent_candidates(hours: float, limit: int) -> list[dict[str, Any]]:
@@ -232,7 +190,13 @@ async def process_chunk(
         )
     if dry_run:
         for item in out_rows[:10]:
-            print(item["post_id"], item["status"], item.get("label"), item.get("confidence"))
+            logger.info(
+                "post_visuals_preview",
+                post_id=item["post_id"],
+                status=item["status"],
+                label=item.get("label"),
+                confidence=item.get("confidence"),
+            )
     elif out_rows and not await save(out_rows):
         tally["save_failed"] += len(out_rows)
     return tally
@@ -378,14 +342,12 @@ async def main() -> None:
     args = parser.parse_args()
 
     if args.scenes_only:
-        await ensure_table()
         for movie_id in await movies_with_screens(None):
             await build_scenes(movie_id)
         return
 
     if not args.dry_run and not lake_configured():
         raise SystemExit("Thiếu R2_ENDPOINT / R2_ACCESS_KEY_ID / R2_SECRET_ACCESS_KEY")
-    await ensure_table()
     files: dict[str, Path] = {}
     if args.from_dir:
         files = {f.stem: f for f in Path(args.from_dir).expanduser().glob("*.jpg")}

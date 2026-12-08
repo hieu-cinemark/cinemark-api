@@ -31,7 +31,7 @@ from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import movies
 from app.repositories.d1.tables import posts as posts_table
 from app.services.accounts.config_db.proxy_settings import crawl_setting
-from app.services.crawl.source_pages import _ensure_table, _movie_title, set_source, source_pages
+from app.services.crawl.source_pages import _movie_title, set_source, source_pages
 from app.services.crawl.task_queue import enqueue_published
 
 logger = get_logger(__name__)
@@ -135,7 +135,6 @@ async def fill_queue(now: datetime | None = None) -> int:
     room = int(await crawl_setting("threads_channels_queue_target")) - await get_redis_client().llen(QUEUE_KEY)
     if room <= 0:
         return 0
-    await _ensure_table()
     due, idle = [], []
     continuous = bool(await crawl_setting("threads_channels_continuous"))
     min_gap = timedelta(minutes=settings.threads_channels_min_gap_minutes)
@@ -167,7 +166,6 @@ def handle_from_post_url(url: str | None) -> str | None:
 async def suggest_authors(limit: int | None = None) -> list[dict[str, Any]]:
     """Tác giả Threads nói về >= SUGGEST_MIN_FILMS phim đang theo dõi, >= SUGGEST_MIN_POSTS bài liên quan trong 30 ngày,
     chưa có trong danh sách - nhiều bài trước."""
-    await _ensure_table()
     since = (datetime.now(tz=UTC) - timedelta(days=SUGGEST_WINDOW_DAYS)).isoformat()
     p = posts_table.alias("p")
     rows = (

@@ -6,8 +6,11 @@ import sqlite3
 from datetime import UTC, datetime
 
 import pytest
+from sqlalchemy.schema import CreateTable
 
+from app.repositories.d1 import generated_tables as gt
 from app.repositories.d1 import post_rollup as repo
+from app.repositories.d1.sql import compile_sql
 from app.services.stats.rollup import post_rollup as service
 from app.services.stats.rollup.helper import DAY_MS, day_label, day_start, parse_ms, utc_iso
 from app.services.stats.rollup.post_rollup_core import (
@@ -23,8 +26,16 @@ NOW = parse_ms("2026-10-13T12:00:00+07:00")
 
 
 def post(pid, **extra):
-    base = {"id": pid, "movie_id": "m", "platform": "tiktok", "scraped_at": "2026-10-10T05:00:00.000Z", "replies": 10,
-            "shares": 2, "views": 100, "organic": True}
+    base = {
+        "id": pid,
+        "movie_id": "m",
+        "platform": "tiktok",
+        "scraped_at": "2026-10-10T05:00:00.000Z",
+        "replies": 10,
+        "shares": 2,
+        "views": 100,
+        "organic": True,
+    }
     return {**base, **extra}
 
 
@@ -40,7 +51,15 @@ def test_current_row_counts_each_post_plus_its_replies():
     rows = build_rollup_rows(DAY, [post("a"), post("b", replies=None)], [], NOW)
     r = row(rows, CURRENT_AGE)
     assert (r.movie_id, r.platform, r.organic, r.seen_age, r.posts, r.discussions, r.shares, r.views) == (
-        "m", "tiktok", 1, -1, 2, 12, 4, 200)
+        "m",
+        "tiktok",
+        1,
+        -1,
+        2,
+        12,
+        4,
+        200,
+    )
 
 
 def test_seen_age_takes_latest_snapshot_before_cutoff_and_skips_post_not_found_yet():
@@ -70,7 +89,9 @@ def test_organic_and_other_posts_stay_in_separate_rows():
 def test_next_day_newest_missing_first_then_most_overdue_nothing_when_fresh():
     now = parse_ms("2026-10-13T12:00:00+07:00")
     base = parse_ms("2026-10-13T00:00:00Z")
-    fresh = {datetime.fromtimestamp((base - i * DAY_MS) / 1000, UTC).date().isoformat(): now for i in range(BACKFILL_DAYS)}
+    fresh = {
+        datetime.fromtimestamp((base - i * DAY_MS) / 1000, UTC).date().isoformat(): now for i in range(BACKFILL_DAYS)
+    }
     assert next_rollup_day(fresh, now) is None
     stale = dict(fresh)
     stale["2026-10-13"] = now - 31 * 60_000
@@ -82,7 +103,9 @@ def test_next_day_newest_missing_first_then_most_overdue_nothing_when_fresh():
 def test_time_helpers_match_javascript():
     assert utc_iso(day_start("2026-11-27")) == "2026-11-26T17:00:00.000Z"
     assert day_label(day_start("2026-11-27") + DAY_MS - 1) == "2026-11-27"
-    assert parse_ms("2026-10-10T05:00:00+00:00") == parse_ms("2026-10-10T05:00:00.000Z") == parse_ms("2026-10-10T05:00:00")
+    assert (
+        parse_ms("2026-10-10T05:00:00+00:00") == parse_ms("2026-10-10T05:00:00.000Z") == parse_ms("2026-10-10T05:00:00")
+    )
     assert parse_ms(None) is None and parse_ms("hỏng") is None
 
 
@@ -109,8 +132,8 @@ def db(monkeypatch):
         CREATE TABLE author_classifications (handle TEXT, tier TEXT);
         CREATE TABLE movie_post_daily (day TEXT NOT NULL, seen_age INTEGER NOT NULL, movie_id TEXT NOT NULL,
                             platform TEXT NOT NULL, organic INTEGER NOT NULL, posts INTEGER NOT NULL, discussions INTEGER NOT NULL,
-                            shares INTEGER NOT NULL, views INTEGER NOT NULL, PRIMARY KEY (day, seen_age, movie_id, platform, organic));
-        CREATE TABLE movie_post_rollup_days (day TEXT PRIMARY KEY, computed_at INTEGER);
+                            shares INTEGER NOT NULL, views INTEGER NOT NULL, run TEXT, PRIMARY KEY (day, seen_age, movie_id, platform, organic));
+        CREATE TABLE movie_post_rollup_days (day TEXT PRIMARY KEY, computed_at INTEGER, version INTEGER NOT NULL DEFAULT 0);
         -- Bài trong ngày 27/11 giờ VN: 2 liên quan, 1 không liên quan, 1 nhãn trống không khớp từ khoá; p5 sang 28/11. Tránh đúng giây
         -- 00:00:00 VN: bản Worker so chuỗi '...000Z' với '...+00:00' nên bài đúng giây đó rơi về ngày trước - giữ y hệt để đối chiếu.
         INSERT INTO posts VALUES
@@ -121,22 +144,20 @@ def db(monkeypatch):
           ('p5','m1','tiktok','e','https://www.tiktok.com/@z/video/5','2026-11-27T17:00:01+00:00','2026-11-27T17:00:00+00:00',1,0,0,0,1,'related',1);
         INSERT INTO author_classifications VALUES ('brandacc', 'cinema'), ('fanacc', 'fan');
         -- Dòng cũ của Worker (không có run) phải bị thay hết.
-        INSERT INTO movie_post_daily VALUES ('2026-11-27', -1, 'old', 'tiktok', 1, 99, 99, 99, 99);
+        INSERT INTO movie_post_daily VALUES ('2026-11-27', -1, 'old', 'tiktok', 1, 99, 99, 99, 99, NULL);
         """
     )
 
+    # Bảng shadow đã có sẵn trên D1 (Drizzle/migration của cinemark); test dựng bản SQLite tương đương từ bảng sinh ra.
+    for table in (gt.movie_post_daily_shadow, gt.movie_post_rollup_days_shadow):
+        conn.execute(compile_sql(CreateTable(table))[0])
+
     async def fake_query(sql, params=None, **_kwargs):
-        try:
-            cur = conn.execute(sql, params or [])
-        except sqlite3.OperationalError as exc:
-            if "duplicate column" in str(exc):
-                return None
-            raise
+        cur = conn.execute(sql, params or [])
         conn.commit()
         return [dict(r) for r in cur.fetchall()]
 
     monkeypatch.setattr(repo, "d1_query", fake_query)
-    monkeypatch.setattr(repo, "_ready", set())
     return conn
 
 
@@ -157,11 +178,38 @@ def test_live_write_replaces_worker_rows_and_splits_organic(db):
     assert db.execute("SELECT COUNT(*) FROM movie_post_daily WHERE run IS NULL").fetchone()[0] == 0
 
 
+def test_live_write_never_writes_rollup_version(db):
+    """Python chưa loại bài xu hướng như Worker, nên không được ghi version (Worker còn dựng lại ngày này)."""
+    now = parse_ms("2026-11-28T12:00:00+07:00")
+    assert asyncio.run(service.compute_and_write("live", "2026-11-27", now)) is not None
+    assert not hasattr(repo, "ROLLUP_VERSION")
+    assert db.execute("SELECT version FROM movie_post_rollup_days WHERE day = '2026-11-27'").fetchone()[0] == 0
+
+
+def test_shadow_days_table_has_no_version_column_and_python_never_runs_ddl(db, monkeypatch):
+    now = parse_ms("2026-11-28T12:00:00+07:00")
+    columns = [r[1] for r in db.execute("PRAGMA table_info(movie_post_rollup_days_shadow)")]
+    assert "version" not in columns
+    calls = []
+    real = repo.d1_query
+
+    async def spy(sql, params=None, **kwargs):
+        calls.append(sql)
+        return await real(sql, params, **kwargs)
+
+    monkeypatch.setattr(repo, "d1_query", spy)
+    assert asyncio.run(service.compute_and_write("shadow", "2026-11-27", now)) is not None
+    assert not [sql for sql in calls if sql.lstrip().upper().startswith(("ALTER", "CREATE"))]
+    assert not any("version" in sql for sql in calls if "movie_post_rollup_days_shadow" in sql)
+
+
 def test_shadow_mode_never_touches_the_worker_tables(db):
     now = parse_ms("2026-11-28T12:00:00+07:00")
-    asyncio.run(repo.ensure_schema("shadow"))
     assert asyncio.run(service.compute_and_write("shadow", "2026-11-27", now)) is not None
-    assert [tuple(r) for r in _daily(db, "movie_post_daily_shadow")] == [("m1", 0, 1, 3, 0, 50), ("m1", 1, 1, 6, 1, 100)]
+    assert [tuple(r) for r in _daily(db, "movie_post_daily_shadow")] == [
+        ("m1", 0, 1, 3, 0, 50),
+        ("m1", 1, 1, 6, 1, 100),
+    ]
     assert [tuple(r) for r in _daily(db, "movie_post_daily")] == [("old", 1, 99, 99, 99, 99)]
     assert db.execute("SELECT COUNT(*) FROM movie_post_rollup_days").fetchone()[0] == 0
 

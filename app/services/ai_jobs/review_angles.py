@@ -37,6 +37,7 @@ from app.clients import lake
 from app.clients.redis import REDIS_KEY_PREFIX, get_redis_client
 from app.core.config import settings
 from app.core.logging import get_logger
+from app.core.time import vn_day, vn_midnight_utc
 from app.repositories.d1.post_filters import relevant_post
 from app.repositories.d1.sql import d1_exec, json_values
 from app.repositories.d1.tables import movie_measure_settings, movies
@@ -66,7 +67,6 @@ MAX_ANGLES_PER_ASPECT = 10
 FOCUS_TICK_SECONDS = 4 * 60
 # Lượt thường (scheduler/ai_jobs.py gọi mỗi ~200 giây, không chồng lượt): đọc liên tiếp tới chừng này giây.
 TICK_SECONDS = 170
-VN = timedelta(hours=7)
 
 _PREFIX = f"{REDIS_KEY_PREFIX}review_angles:"
 REVIEW_FOCUS_KEY = f"{_PREFIX}focus"
@@ -75,20 +75,18 @@ REVIEW_FOCUS_KEY = f"{_PREFIX}focus"
 # --- hàm thuần ---
 
 
-def vn_day(at: datetime | None = None) -> str:
-    return ((at or datetime.now(tz=UTC)) + VN).date().isoformat()
-
-
 def premiere_start(day: str) -> str:
     """Đầu ngày VN theo UTC, dạng posted_at đã lưu (giây, +00:00)."""
-    start = datetime.fromisoformat(f"{day}T00:00:00+07:00").astimezone(UTC)
-    return start.isoformat(timespec="seconds")
+    return vn_midnight_utc(date.fromisoformat(day)).isoformat(timespec="seconds")
 
 
 def _valid_day(value: Any) -> str | None:
+    """Lấy 10 ký tự đầu của value làm ngày YYYY-MM-DD hợp lệ. Trả về chuỗi ngày hoặc None nếu sai định dạng."""
     day = str(value or "")[:10]
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day):
+        return None
     try:
-        return date.fromisoformat(day).isoformat() if re.fullmatch(r"\d{4}-\d{2}-\d{2}", day) else None
+        return date.fromisoformat(day).isoformat()
     except ValueError:
         return None
 
@@ -97,10 +95,12 @@ def _valid_day(value: Any) -> str | None:
 
 
 def angles_dir(movie_id: str) -> str:
+    """Thư mục R2 chứa state và các trang bài của một phim. Trả về đường dẫn dạng chuỗi."""
     return f"analysis/review-angles/v2/{movie_id}"
 
 
 async def read_json(key: str) -> Any:
+    """Đọc file JSON từ R2. Trả về None nếu file chưa có; lỗi khác thì raise."""
     try:
         return json.loads(await lake.get_object(key))
     except ClientError as exc:
@@ -110,10 +110,12 @@ async def read_json(key: str) -> Any:
 
 
 async def write_json(key: str, value: Any) -> None:
+    """Ghi value thành file JSON lên R2. Không trả gì."""
     await lake.put_object(key, json.dumps(value, ensure_ascii=False).encode(), "application/json")
 
 
 def empty_state() -> dict[str, Any]:
+    """State rỗng (version 2) cho một phim chưa đọc lô nào. Trả về dict mới."""
     return {
         "version": 2,
         "cursor": None,
@@ -132,26 +134,34 @@ def empty_state() -> dict[str, Any]:
 
 
 _movies: dict[str, tuple[float, dict[str, Any] | None]] = {}
-_M, _S, _P = movies.alias("m"), movie_measure_settings.alias("s"), posts_table.alias("p")
-_MOVIE_DATES = _M.outerjoin(_S, _S.c.movie_id == _M.c.id)
+_MOVIE = movies.alias("m")
+_SETTINGS = movie_measure_settings.alias("s")
+_POST = posts_table.alias("p")
+_MOVIE_DATES = _MOVIE.outerjoin(_SETTINGS, _SETTINGS.c.movie_id == _MOVIE.c.id)
 # Bài của phim trên các nền tảng Review Angles đọc, theo thời gian đăng.
-_SCAN_BASE = select(_P.c.id, _P.c.platform, _P.c.posted_at).where(_P.c.platform.in_(PLATFORMS), relevant_post(_P))
-_SCAN = _SCAN_BASE.order_by(_P.c.posted_at, _P.c.id)
-_SCAN_DESC = _SCAN_BASE.order_by(_P.c.posted_at.desc(), _P.c.id.desc())
+_SCAN_BASE = select(_POST.c.id, _POST.c.platform, _POST.c.posted_at).where(
+    _POST.c.platform.in_(PLATFORMS), relevant_post(_POST)
+)
+_SCAN = _SCAN_BASE.order_by(_POST.c.posted_at, _POST.c.id)
+_SCAN_DESC = _SCAN_BASE.order_by(_POST.c.posted_at.desc(), _POST.c.id.desc())
 
 
 async def load_movie(movie_id: str) -> dict[str, Any] | None:
+    """Đọc tên phim và ngày Premiere (hoặc ngày khởi chiếu) từ D1, cache 1 giờ. Trả về {"title", "premiereDate"} hoặc None
+    (D1 lỗi thì trả bản cache cũ nếu có)."""
     cached = _movies.get(movie_id)
     if cached and time.monotonic() - cached[0] < 3600:
         return cached[1]
     rows = await d1_exec(
-        select(_M.c.title, _M.c.released_at, _S.c.premiere_date)
+        select(_MOVIE.c.title, _MOVIE.c.released_at, _SETTINGS.c.premiere_date)
         .select_from(_MOVIE_DATES)
-        .where(_M.c.id == movie_id)
+        .where(_MOVIE.c.id == movie_id)
         .limit(1)
     )
     if rows is None:
-        return cached[1] if cached else None
+        if cached:
+            return cached[1]
+        return None
     movie = None
     if rows:
         premiere = _valid_day(rows[0].get("premiere_date"))
@@ -162,14 +172,20 @@ async def load_movie(movie_id: str) -> dict[str, Any] | None:
 
 
 def _available(movie: dict[str, Any] | None) -> bool:
-    return bool(movie and movie["premiereDate"] and movie["premiereDate"] <= vn_day())
+    """Phim đã tới ngày Premiere chưa. Trả về True khi có ngày Premiere và không muộn hơn hôm nay (giờ VN)."""
+    if not movie:
+        return False
+    if not movie["premiereDate"]:
+        return False
+    return movie["premiereDate"] <= vn_day()
 
 
 # --- một lô ---
 
 
-def _iso_utc(at: datetime) -> str:
-    return at.astimezone(UTC).isoformat(timespec="seconds")
+def _iso_utc(moment: datetime) -> str:
+    """Đổi thời điểm sang chuỗi ISO UTC chính xác tới giây (cùng dạng posted_at đã lưu). Trả về chuỗi."""
+    return moment.astimezone(UTC).isoformat(timespec="seconds")
 
 
 def init_marks(state: dict[str, Any], start: str, now: datetime | None = None) -> None:
@@ -187,10 +203,13 @@ async def _next_batch(movie_id: str, start: str, state: dict[str, Any]) -> tuple
     init_marks(state, start)
     head, tail, cursor = state["head"], state["tail"], state["cursor"]
     recent, tail_ids = state["recent"], set(state.get("tailIds") or [])
-    fresh = await d1_exec(_SCAN.where(_P.c.movie_id == movie_id, _P.c.posted_at >= head).limit(NEW_SCAN_LIMIT))
+    fresh = await d1_exec(_SCAN.where(_POST.c.movie_id == movie_id, _POST.c.posted_at >= head).limit(NEW_SCAN_LIMIT))
     if fresh is None:
         raise RuntimeError("posts unavailable")
-    pending = [post for post in fresh if post["id"] not in recent]
+    pending = []
+    for post in fresh:
+        if post["id"] not in recent:
+            pending.append(post)
     if pending:
         return pending[:BATCH_SIZE], "new"
     if time.time() * 1000 - state.get("lateScanAt", 0) > LATE_SCAN_EVERY_MS:
@@ -198,24 +217,30 @@ async def _next_batch(movie_id: str, start: str, state: dict[str, Any]) -> tuple
         # Dưới tail là phần đọc lùi lo; từ tail tới head đã đọc - bài nào chưa có là bài về muộn.
         late_from = max(tail, start, _iso_utc(datetime.fromisoformat(head) - LATE_WINDOW))
         late = await d1_exec(
-            _SCAN.where(_P.c.movie_id == movie_id, _P.c.posted_at >= late_from, _P.c.posted_at < head).limit(
+            _SCAN.where(_POST.c.movie_id == movie_id, _POST.c.posted_at >= late_from, _POST.c.posted_at < head).limit(
                 LATE_SCAN_LIMIT
             ),
             timeout=60.0,
         )
-        pending = [post for post in late or [] if post["id"] not in recent and post["id"] not in tail_ids]
+        pending = []
+        for post in late or []:
+            if post["id"] not in recent and post["id"] not in tail_ids:
+                pending.append(post)
         if pending:
             return pending[:BATCH_SIZE], "new"
     if tail <= cursor:
         return [], "new"
     gap = await d1_exec(
-        _SCAN_DESC.where(_P.c.movie_id == movie_id, _P.c.posted_at > cursor, _P.c.posted_at <= tail).limit(
+        _SCAN_DESC.where(_POST.c.movie_id == movie_id, _POST.c.posted_at > cursor, _POST.c.posted_at <= tail).limit(
             NEW_SCAN_LIMIT
         )
     )
     if gap is None:
         raise RuntimeError("posts unavailable")
-    pending = [post for post in gap if post["id"] not in tail_ids and post["id"] not in recent]
+    pending = []
+    for post in gap:
+        if post["id"] not in tail_ids and post["id"] not in recent:
+            pending.append(post)
     if not pending:
         state.update(tail=cursor, tailIds=[])  # đã đọc hết khoảng thiếu
     return pending[:BATCH_SIZE], "gap"
@@ -225,33 +250,57 @@ def mark_read(state: dict[str, Any], metas: list[dict[str, Any]], kind: str) -> 
     """Dời mốc sau một lô: bài mới đẩy head lên; lô đọc lùi kéo tail xuống (nhớ id các bài đúng giờ tail để không đọc lại)."""
     if kind == "gap":
         low = min(meta["posted_at"] for meta in metas)
-        same = [meta["id"] for meta in metas if meta["posted_at"] == low]
-        state["tailIds"] = (state.get("tailIds") or []) + same if low == state["tail"] else same
+        same = []
+        for meta in metas:
+            if meta["posted_at"] == low:
+                same.append(meta["id"])
+        if low == state["tail"]:
+            state["tailIds"] = (state.get("tailIds") or []) + same
+        else:
+            state["tailIds"] = same
         state["tail"] = low
     else:
         for meta in metas:
             state["recent"][meta["id"]] = meta["posted_at"]
             state["head"] = max(state["head"], meta["posted_at"])
     keep_after = _iso_utc(datetime.fromisoformat(state["head"]) - LATE_WINDOW - timedelta(hours=1))
-    state["recent"] = {pid: at for pid, at in state["recent"].items() if not at or at >= keep_after}
+    kept_recent = {}
+    for post_id, posted_at in state["recent"].items():
+        if not posted_at or posted_at >= keep_after:
+            kept_recent[post_id] = posted_at
+    state["recent"] = kept_recent
 
 
 def _words(text: str) -> set[str]:
-    return {w for w in re.findall(r"\w+", text.lower()) if len(w) > 1}
+    """Tách text thành tập từ chữ thường dài hơn 1 ký tự. Trả về set các từ."""
+    words = set()
+    for word in re.findall(r"\w+", text.lower()):
+        if len(word) > 1:
+            words.add(word)
+    return words
 
 
 def nearest_angle(angles: list[dict[str, Any]], aspect: str, name: str) -> dict[str, Any] | None:
     """Góc cùng khía cạnh gần tên nhất (trùng nhiều từ nhất, hoà thì góc đã có nhiều bài nhất)."""
-    same = [a for a in angles if a["aspect"] == aspect]
+    same = []
+    for angle in angles:
+        if angle["aspect"] == aspect:
+            same.append(angle)
     if not same:
         return None
     target = _words(name)
-    return max(
-        same, key=lambda a: (len(target & _words(a["name"])) / max(1, len(target | _words(a["name"]))), len(a["refs"]))
-    )
+
+    def closeness(angle: dict[str, Any]) -> tuple[float, int]:
+        """Điểm giống tên (tỉ lệ từ trùng) rồi tới số bài đã có của góc. Trả về tuple dùng để so sánh."""
+        angle_words = _words(angle["name"])
+        overlap = len(target & angle_words) / max(1, len(target | angle_words))
+        return overlap, len(angle["refs"])
+
+    return max(same, key=closeness)
 
 
 def _num(value: Any) -> int:
+    """Đổi value thành số nguyên không âm; không đổi được thì 0. Trả về int."""
     try:
         return max(0, int(value or 0))
     except TypeError, ValueError:
@@ -272,35 +321,41 @@ async def _transcripts(external_ids: list[str]) -> dict[str, str]:
 
 
 async def _load_posts(movie_id: str, ids: list[str]) -> list[dict[str, Any]]:
+    """Đọc nội dung các bài (theo id) của phim từ D1, kèm transcript YouTube, dựng thành dòng bài cho trang Review Angles.
+    Trả về list bài xếp theo postedAt; D1 lỗi thì raise."""
     if not ids:
         return []
-    p = posts_table.alias("p")
+    post_alias = posts_table.alias("p")
     # Danh sách id qua MỘT tham số JSON (giới hạn 100 tham số của D1), dạng `id IN (SELECT value FROM json_each(?))` để SQLite
     # tra theo khoá chính. 14/11/2026: trước đó là JOIN json_each ... WHERE movie_id = ? - planner duyệt mọi bài của phim cho
     # từng id, 114 triệu dòng đọc/ngày (truy vấn nặng nhất D1).
     rows = await d1_exec(
         select(
-            p.c.id,
-            p.c.external_id,
-            p.c.platform,
-            p.c.author,
-            p.c.url,
-            p.c.posted_at,
+            post_alias.c.id,
+            post_alias.c.external_id,
+            post_alias.c.platform,
+            post_alias.c.author,
+            post_alias.c.url,
+            post_alias.c.posted_at,
             # Cắt nội dung ngay trong SQL để không kéo cả caption dài về Python.
-            literal_column(f"substr({p.name}.content, 1, {CAPTION_CHARS + 1})").label("content"),
-            p.c.like_count,
-            p.c.reply_count,
-            p.c.repost_count,
-            p.c.reshare_count,
-            p.c.quote_count,
-            p.c.view_count,
+            literal_column(f"substr({post_alias.name}.content, 1, {CAPTION_CHARS + 1})").label("content"),
+            post_alias.c.like_count,
+            post_alias.c.reply_count,
+            post_alias.c.repost_count,
+            post_alias.c.reshare_count,
+            post_alias.c.quote_count,
+            post_alias.c.view_count,
         )
         # "+" tắt index movie_id cho điều kiện này: SQLite tra từng id theo khoá chính rồi mới lọc phim (đo EXPLAIN 14/11/2026).
-        .where(p.c.id.in_(json_values(ids)), literal_column(f"+{p.name}.movie_id") == movie_id)
+        .where(post_alias.c.id.in_(json_values(ids)), literal_column(f"+{post_alias.name}.movie_id") == movie_id)
     )
     if rows is None:
         raise RuntimeError("posts unavailable")
-    transcripts = await _transcripts([row["external_id"] for row in rows if row["platform"] == "youtube"])
+    youtube_ids = []
+    for row in rows:
+        if row["platform"] == "youtube":
+            youtube_ids.append(row["external_id"])
+    transcripts = await _transcripts(youtube_ids)
     result = []
     for row in rows:
         channel = channel_of_post(row)
@@ -310,16 +365,24 @@ async def _load_posts(movie_id: str, ids: list[str]) -> list[dict[str, Any]]:
         if row["platform"] == "youtube":
             content = youtube_caption(content, transcripts.get(row["external_id"]))
         views = _num(row.get("view_count"))
+        if channel:
+            source_key = f"{row['platform']}|{channel['handle']}"
+            source_url = channel_url(row["platform"], channel["kind"], channel["handle"])
+        else:
+            source_key = ""
+            source_url = row.get("url") or ""
+        if row["platform"] == "tiktok" or views > 0:
+            shown_views = views
+        else:
+            shown_views = None
         result.append(
             {
                 "id": row["id"],
                 "platform": row["platform"],
                 "source": {
-                    "key": f"{row['platform']}|{channel['handle']}" if channel else "",
+                    "key": source_key,
                     "name": (row.get("author") or "").strip() or "Chưa rõ tác giả",
-                    "url": channel_url(row["platform"], channel["kind"], channel["handle"])
-                    if channel
-                    else row.get("url") or "",
+                    "url": source_url,
                 },
                 "url": row.get("url") or "",
                 "postedAt": row.get("posted_at"),
@@ -331,11 +394,184 @@ async def _load_posts(movie_id: str, ids: list[str]) -> list[dict[str, Any]]:
                 "likes": likes,
                 "comments": comments,
                 "shares": shares,
-                "views": views if row["platform"] == "tiktok" or views > 0 else None,
+                "views": shown_views,
                 "interactions": likes + comments + shares,
             }
         )
-    return sorted(result, key=lambda p: p.get("postedAt") or "")
+    return sorted(result, key=lambda post: post.get("postedAt") or "")
+
+
+def _angles_catalog(state: dict[str, Any]) -> list[dict[str, Any]]:
+    """Danh mục góc nhìn đã có gửi kèm cho model: mô tả cắt ngắn và số bài, để model biết góc đã nói về ý gì mà tái sử
+    dụng, thay vì chỉ thấy tên. Trả về list dict."""
+    catalog = []
+    for angle in state["angles"]:
+        catalog.append(
+            {
+                "id": angle["id"],
+                "name": angle["name"],
+                "aspect": angle["aspect"],
+                "description": (angle.get("description") or "")[:120],
+                "posts": len(angle["refs"]),
+            }
+        )
+    return catalog
+
+
+def _batch_cache_key(movie_id: str, catalog: list[dict[str, Any]], readable: list[dict[str, Any]]) -> str:
+    """Khoá cache Redis của một lô theo nội dung (phim, danh mục góc, caption từng bài). Trả về chuỗi khoá."""
+    cache_posts = []
+    for post in readable:
+        cache_posts.append({"id": post["id"], "caption": post["caption"]})
+    payload = js_json({"movieId": movie_id, "catalog": catalog, "posts": cache_posts})
+    return f"{_PREFIX}batch:" + hashlib.sha256(payload.encode()).hexdigest()
+
+
+def _batch_user_prompt(movie: dict[str, Any], catalog: list[dict[str, Any]], readable: list[dict[str, Any]]) -> str:
+    """Dựng prompt người dùng (JSON) gửi model: phim, khía cạnh, góc đã có và các bài của lô. Trả về chuỗi JSON."""
+    prompt_posts = []
+    for post in readable:
+        if post["captionTruncated"]:
+            coverage = "Caption chỉ có phần đầu đã lưu cho phân tích."
+        else:
+            coverage = "Caption đã lưu."
+        prompt_posts.append(
+            {
+                "id": post["id"],
+                "platform": post["platform"],
+                "source": post["source"]["name"],
+                "caption": post["caption"],
+                "coverage": coverage,
+            }
+        )
+    return json.dumps(
+        {
+            "movieTitle": movie["title"],
+            "premiereDate": movie["premiereDate"],
+            "aspects": REVIEW_ASPECTS,
+            "existingAngles": catalog,
+            "posts": prompt_posts,
+        },
+        ensure_ascii=False,
+    )
+
+
+async def _ask_angles(
+    movie_id: str,
+    movie: dict[str, Any],
+    readable: list[dict[str, Any]],
+    first_meta_id: str,
+    state: dict[str, Any],
+    redis: Any,
+) -> tuple[dict[str, Any], bool, int, bool]:
+    """Lấy câu trả lời gom góc nhìn cho các bài đọc được: trúng cache Redis thì dùng luôn, không thì hỏi AI (rồi cache).
+    Trả về (answer, ai_called, tokens, retry). retry=True khi AI trả về không đọc được và chưa quá MAX_BATCH_FAILURES
+    lần (state["failures"] đã cập nhật, chỗ gọi lưu state rồi dừng lô)."""
+    answer: dict[str, Any] = {"summary": "", "angles": []}
+    catalog = _angles_catalog(state)
+    cache_key = _batch_cache_key(movie_id, catalog, readable)
+
+    cached = await redis.get(cache_key)
+    parsed = None
+    if cached:
+        parsed = parse_batch(json.loads(cached), readable, state["angles"])
+    if parsed:
+        return parsed, False, 0, False
+
+    user_prompt = _batch_user_prompt(movie, catalog, readable)
+    raw, content = await call_llm_json(
+        system_prompt=REVIEW_ANGLES_SYSTEM,
+        user_prompt=user_prompt,
+        max_tokens=8000,
+        task="review_angles",
+        temperature=0.2,
+    )
+    # Bee không trả số token từng lượt - ước lượng ~3 ký tự/token (tiếng Việt).
+    tokens = round((len(REVIEW_ANGLES_SYSTEM) + len(user_prompt) + len(content)) / 3)
+    parsed = parse_batch(raw, readable, state["angles"])
+    if parsed:
+        await redis.set(cache_key, json.dumps(parsed, ensure_ascii=False), ex=30 * 86400)
+        state["model"] = "bee"
+        return parsed, True, tokens, False
+
+    count = (state.get("failures") or {}).get(first_meta_id, 0) + 1
+    state["failures"] = {first_meta_id: count}
+    if count < MAX_BATCH_FAILURES:
+        return answer, True, tokens, True
+    logger.warning("review_angles_batch_skipped", movie_id=movie_id, first_post=first_meta_id)
+    return answer, True, tokens, False
+
+
+def _add_angles_to_state(
+    state: dict[str, Any], answer: dict[str, Any], readable: list[dict[str, Any]], page: int
+) -> None:
+    """Đưa các góc nhìn model trả về vào state: dùng góc đã có (theo id), hoặc góc gần nhất khi khía cạnh đã đủ
+    MAX_ANGLES_PER_ASPECT, hoặc tạo góc mới; thêm bằng chứng (bài + trích dẫn) chưa có vào refs của góc. Không trả gì."""
+    posts_by_id = {}
+    for post in readable:
+        posts_by_id[post["id"]] = post
+
+    for item in answer["angles"]:
+        angle_id = item["id"] or angle_id_of(item["aspect"], item["name"])
+
+        angle = None
+        for existing in state["angles"]:
+            if existing["id"] == angle_id:
+                angle = existing
+                break
+
+        if not angle:
+            same_aspect_count = 0
+            for existing in state["angles"]:
+                if existing["aspect"] == item["aspect"]:
+                    same_aspect_count += 1
+            if same_aspect_count >= MAX_ANGLES_PER_ASPECT:
+                angle = nearest_angle(state["angles"], item["aspect"], item["name"])
+
+        if not angle:
+            angle = {
+                "id": angle_id,
+                "name": item["name"],
+                "description": item["description"],
+                "aspect": item["aspect"],
+                "refs": [],
+            }
+            state["angles"].append(angle)
+
+        for evidence in item["evidence"]:
+            post = posts_by_id[evidence["postId"]]
+            already_added = False
+            for ref in angle["refs"]:
+                if ref["id"] == post["id"]:
+                    already_added = True
+                    break
+            if already_added:
+                continue
+            angle["refs"].append(
+                {
+                    "id": post["id"],
+                    "page": page,
+                    "platform": post["platform"],
+                    "source": post["source"]["key"],
+                    "interactions": post["interactions"],
+                    "views": post["views"],
+                    "postedAt": post["postedAt"],
+                    "quote": evidence["quote"],
+                    "stance": evidence.get("stance"),
+                }
+            )
+
+
+def _count_analyzed_posts(state: dict[str, Any], posts: list[dict[str, Any]]) -> None:
+    """Cộng số bài đã đọc theo nền tảng và ghi nhớ khoá nguồn (kênh) mới vào state. Không trả gì."""
+    for post in posts:
+        platform = post["platform"]
+        state["analyzed"][platform] = state["analyzed"].get(platform, 0) + 1
+        source_key = post["source"]["key"]
+        if source_key:
+            sources = state["sources"].setdefault(platform, [])
+            if source_key not in sources:
+                sources.append(source_key)
 
 
 async def analyze_next_batch(movie_id: str) -> dict[str, Any]:
@@ -356,132 +592,40 @@ async def analyze_next_batch(movie_id: str) -> dict[str, Any]:
         if not metas:
             await write_json(f"{prefix}/state.json", state)
             return {"movie_id": movie_id, "read": 0}
-        posts = await _load_posts(movie_id, [m["id"] for m in metas])
-        readable = [p for p in posts if has_text(p["caption"])]
+
+        meta_ids = []
+        for meta in metas:
+            meta_ids.append(meta["id"])
+        posts = await _load_posts(movie_id, meta_ids)
+        readable = []
+        for post in posts:
+            if has_text(post["caption"]):
+                readable.append(post)
+
         answer: dict[str, Any] = {"summary": "", "angles": []}
         ai_called = False
         tokens = 0
         if readable:
-            # Gửi kèm mô tả (cắt ngắn) và số bài để model biết góc đã có nói về ý gì mà tái sử dụng, thay vì chỉ thấy tên.
-            catalog = [
-                {
-                    "id": a["id"],
-                    "name": a["name"],
-                    "aspect": a["aspect"],
-                    "description": (a.get("description") or "")[:120],
-                    "posts": len(a["refs"]),
-                }
-                for a in state["angles"]
-            ]
-            cache_key = (
-                f"{_PREFIX}batch:"
-                + hashlib.sha256(
-                    js_json(
-                        {
-                            "movieId": movie_id,
-                            "catalog": catalog,
-                            "posts": [{"id": p["id"], "caption": p["caption"]} for p in readable],
-                        }
-                    ).encode()
-                ).hexdigest()
+            answer, ai_called, tokens, retry = await _ask_angles(
+                movie_id, movie, readable, metas[0]["id"], state, redis
             )
-            cached = await redis.get(cache_key)
-            parsed = parse_batch(json.loads(cached), readable, state["angles"]) if cached else None
-            if parsed:
-                answer = parsed
-            else:
-                user = json.dumps(
-                    {
-                        "movieTitle": movie["title"],
-                        "premiereDate": movie["premiereDate"],
-                        "aspects": REVIEW_ASPECTS,
-                        "existingAngles": catalog,
-                        "posts": [
-                            {
-                                "id": p["id"],
-                                "platform": p["platform"],
-                                "source": p["source"]["name"],
-                                "caption": p["caption"],
-                                "coverage": "Caption chỉ có phần đầu đã lưu cho phân tích."
-                                if p["captionTruncated"]
-                                else "Caption đã lưu.",
-                            }
-                            for p in readable
-                        ],
-                    },
-                    ensure_ascii=False,
-                )
-                raw, content = await call_llm_json(
-                    system_prompt=REVIEW_ANGLES_SYSTEM,
-                    user_prompt=user,
-                    max_tokens=8000,
-                    task="review_angles",
-                    temperature=0.2,
-                )
-                ai_called = True
-                # Bee không trả số token từng lượt - ước lượng ~3 ký tự/token (tiếng Việt).
-                tokens = round((len(REVIEW_ANGLES_SYSTEM) + len(user) + len(content)) / 3)
-                parsed = parse_batch(raw, readable, state["angles"])
-                if parsed:
-                    answer = parsed
-                    await redis.set(cache_key, json.dumps(parsed, ensure_ascii=False), ex=30 * 86400)
-                    state["model"] = "bee"
-                else:
-                    fail_key = metas[0]["id"]
-                    count = (state.get("failures") or {}).get(fail_key, 0) + 1
-                    state["failures"] = {fail_key: count}
-                    if count < MAX_BATCH_FAILURES:
-                        await write_json(f"{prefix}/state.json", state)
-                        return {
-                            "movie_id": movie_id,
-                            "read": 0,
-                            "reason": "ai_unparsed",
-                            "ai_called": True,
-                            "tokens": tokens,
-                        }
-                    logger.warning("review_angles_batch_skipped", movie_id=movie_id, first_post=fail_key)
+            if retry:
+                await write_json(f"{prefix}/state.json", state)
+                return {
+                    "movie_id": movie_id,
+                    "read": 0,
+                    "reason": "ai_unparsed",
+                    "ai_called": True,
+                    "tokens": tokens,
+                }
+
         page = state["pages"]
         if readable:
             await write_json(f"{prefix}/page-{page}.json", readable)
             state["pages"] += 1
-        by_id = {p["id"]: p for p in readable}
-        for item in answer["angles"]:
-            angle_id = item["id"] or angle_id_of(item["aspect"], item["name"])
-            angle = next((a for a in state["angles"] if a["id"] == angle_id), None)
-            if not angle and sum(1 for a in state["angles"] if a["aspect"] == item["aspect"]) >= MAX_ANGLES_PER_ASPECT:
-                angle = nearest_angle(state["angles"], item["aspect"], item["name"])
-            if not angle:
-                angle = {
-                    "id": angle_id,
-                    "name": item["name"],
-                    "description": item["description"],
-                    "aspect": item["aspect"],
-                    "refs": [],
-                }
-                state["angles"].append(angle)
-            for ref in item["evidence"]:
-                post = by_id[ref["postId"]]
-                if not any(r["id"] == post["id"] for r in angle["refs"]):
-                    angle["refs"].append(
-                        {
-                            "id": post["id"],
-                            "page": page,
-                            "platform": post["platform"],
-                            "source": post["source"]["key"],
-                            "interactions": post["interactions"],
-                            "views": post["views"],
-                            "postedAt": post["postedAt"],
-                            "quote": ref["quote"],
-                            "stance": ref.get("stance"),
-                        }
-                    )
+        _add_angles_to_state(state, answer, readable, page)
         mark_read(state, metas, kind)
-        for post in posts:
-            state["analyzed"][post["platform"]] = state["analyzed"].get(post["platform"], 0) + 1
-            if post["source"]["key"]:
-                sources = state["sources"].setdefault(post["platform"], [])
-                if post["source"]["key"] not in sources:
-                    sources.append(post["source"]["key"])
+        _count_analyzed_posts(state, posts)
         state["updatedAt"] = datetime.now(tz=UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
         state["failures"] = {}
         await write_json(f"{prefix}/state.json", state)
@@ -500,32 +644,38 @@ async def analyze_next_batch(movie_id: str) -> dict[str, Any]:
 
 
 async def _add_tokens(movie_id: str, tokens: int) -> int:
+    """Cộng token đã dùng cho phim vào bộ đếm Redis (tokens = 0 thì chỉ đọc). Trả về tổng token tới giờ."""
     if not tokens:
         return int(await get_redis_client().get(f"{_PREFIX}tokens:{movie_id}") or 0)
     return int(await get_redis_client().incrby(f"{_PREFIX}tokens:{movie_id}", tokens))
 
 
 async def _active_movies() -> list[str]:
+    """Id các phim đang bật có ngày mở trong ACTIVE_DAYS ngày gần đây (mới nhất trước), cache Redis 30 phút. Trả về list id."""
     redis = get_redis_client()
     cached = await redis.get(f"{_PREFIX}active")
     if cached:
         return json.loads(cached)
     today = vn_day()
     since = vn_day(datetime.now(tz=UTC) - timedelta(days=ACTIVE_DAYS))
-    opening = func.coalesce(_S.c.premiere_date, _M.c.released_at)
+    opening = func.coalesce(_SETTINGS.c.premiere_date, _MOVIE.c.released_at)
     rows = await d1_exec(
-        select(_M.c.id)
+        select(_MOVIE.c.id)
         .select_from(_MOVIE_DATES)
-        .where(_M.c.enabled == 1, func.substr(opening, 1, 10).between(since, today))
+        .where(_MOVIE.c.enabled == 1, func.substr(opening, 1, 10).between(since, today))
         .order_by(opening.desc())
     )
-    ids = [row["id"] for row in rows or []]
+    ids = []
+    for row in rows or []:
+        ids.append(row["id"])
     if rows is not None:
         await redis.set(f"{_PREFIX}active", json.dumps(ids), ex=1800)
     return ids
 
 
 async def run_focus(focus: dict[str, Any]) -> dict[str, Any]:
+    """Đọc liên tục các lô của phim ưu tiên tới FOCUS_TICK_SECONDS, dừng khi hết bài hoặc hết ngân sách token (khi đó xoá
+    khoá focus). Trả về dict {focus, used, batches, read} (có thêm "stopped" khi dừng hẳn)."""
     movie_id = focus["movieId"]
     budget = int(focus.get("tokenBudget") or 0)
     started = time.monotonic()
@@ -573,12 +723,24 @@ async def run_tick() -> dict[str, Any] | None:
             break
     if not done:
         return None
-    return {
-        "batches": sum(1 for r in done if r.get("ai_called")),
-        "read": sum(r.get("read", 0) for r in done),
-        "movies": sorted({r["movie_id"] for r in done if r.get("movie_id")}),
-        **({"skipped": done[-1]["skipped"]} if done[-1].get("skipped") else {}),
+
+    ai_batches = 0
+    read_total = 0
+    movie_ids = set()
+    for step_result in done:
+        if step_result.get("ai_called"):
+            ai_batches += 1
+        read_total += step_result.get("read", 0)
+        if step_result.get("movie_id"):
+            movie_ids.add(step_result["movie_id"])
+    summary: dict[str, Any] = {
+        "batches": ai_batches,
+        "read": read_total,
+        "movies": sorted(movie_ids),
     }
+    if done[-1].get("skipped"):
+        summary["skipped"] = done[-1]["skipped"]
+    return summary
 
 
 async def _one_rotation_step(redis: Any) -> dict[str, Any] | None:

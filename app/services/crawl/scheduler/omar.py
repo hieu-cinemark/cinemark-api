@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-from datetime import datetime
-
 from app.clients.redis import get_redis_client
 from app.core.config import settings
 from app.core.logging import get_logger
-from app.services.crawl.scheduler.core import KEY_PREFIX, TIMEZONE, spawn
+from app.core.time import now_vn
+from app.services.crawl.scheduler.core import KEY_PREFIX, spawn
 from app.services.omar import omar_comments, omar_hashtag_stats
 from app.services.omar.omar_pause import clear_pause as clear_omar_pause
 from app.services.omar.omar_pause import get_pause as get_omar_pause
@@ -49,7 +48,7 @@ async def omar_tick() -> None:
     """Mỗi giờ một lượt, từ phút settings.omar_round_minute. Lượt trước chưa xong (chế độ chạy liên tục: một lượt có thể kéo
     dài nhiều giờ tới khi hết hạn mức) thì không mở lượt chồng lên. Khoá theo giờ trong Redis để restart không chạy lặp. Tới
     mốc tuần thì xếp hàng bình luận - lượt kế tiếp xử lý hàng đợi trước phần hashtag."""
-    now = datetime.now(TIMEZONE)
+    now = now_vn()
     try:
         if await omar_comments.weekly_enqueue_due(now):
             spawn(_enqueue_weekly_comments(omar_comments.iso_week(now)))
@@ -89,5 +88,5 @@ async def _run_hashtag_stats() -> None:
 async def hashtag_stats_tick() -> None:
     """Mỗi ngày một lần (từ 06:00 giờ Việt Nam): chụp tổng video / lượt xem của các hashtag TikTok đang theo dõi cho biểu đồ
     tăng trưởng ở Social Topic. Chạy nền để không chiếm nhịp."""
-    if await omar_hashtag_stats.snapshot_due(datetime.now(TIMEZONE)):
+    if await omar_hashtag_stats.snapshot_due(now_vn()):
         spawn(_run_hashtag_stats())

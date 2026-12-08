@@ -74,12 +74,8 @@ def d1(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, list]]:
         calls.append((sql, params or []))
         return rows if sql.startswith("SELECT") else []
 
-    async def columns_ready() -> None:
-        return None
-
     monkeypatch.setattr(sentiment_sweep, "d1_query", fake_d1_query)
     monkeypatch.setattr(d1_sql, "d1_query", fake_d1_query)
-    monkeypatch.setattr(sentiment_sweep, "ensure_comment_insight_columns", columns_ready)
 
     async def fake_classify(messages, films=None, **_):
         return [{"sentiment": "positive", "aspects": [], "stage": "da_xem"} for _ in messages]
@@ -139,7 +135,8 @@ def test_fix_script_dry_run_only_counts(monkeypatch: pytest.MonkeyPatch, capsys:
     asyncio.run(fix.main(argparse.Namespace(dry_run=True, movie_id=None)))
     assert all(sql.startswith("SELECT") for sql, _ in calls) and len(calls) == 2
     assert calls[0][1] == ["m1", "2026-12-27T17:00:00+00:00"]  # phim không có ngày bị bỏ qua
-    assert "comments 77, posts 77" in capsys.readouterr().out
+    output = capsys.readouterr().out
+    assert "comments=77" in output and "posts=77" in output
 
     calls.clear()
     asyncio.run(fix.main(argparse.Namespace(dry_run=False, movie_id=None)))

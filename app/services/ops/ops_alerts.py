@@ -23,16 +23,15 @@ import time
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
-from zoneinfo import ZoneInfo
 
 from app.clients.redis import REDIS_KEY_PREFIX, get_redis_client
 from app.clients.telegram import send_telegram_message
 from app.core.config import settings
 from app.core.logging import get_logger
+from app.core.time import VN_TZ, vn_day
 
 logger = get_logger(__name__)
 
-TIMEZONE = ZoneInfo("Asia/Ho_Chi_Minh")
 _ALERT_PREFIX = f"{REDIS_KEY_PREFIX}ops_alert:"
 _WALLET_PREFIX = f"{REDIS_KEY_PREFIX}ops:ai_wallet_error:"
 _DAY_TTL_SECONDS = 26 * 3600
@@ -48,10 +47,6 @@ class Alert:
 
 def _repeat_ttl() -> int:
     return int(settings.ops_alert_repeat_hours * 3600)
-
-
-def vn_date(now: datetime) -> str:
-    return now.astimezone(TIMEZONE).date().isoformat()
 
 
 def parse_time(value: Any) -> datetime | None:
@@ -79,7 +74,7 @@ def omar_quota_alerts(usage: dict[str, Any] | None, now: datetime) -> list[Alert
     if not usage:
         return []
     alerts: list[Alert] = []
-    today = vn_date(now)
+    today = vn_day(now)
     day = usage.get("day") or {}
     try:
         limit = int(day.get("limit") or 0)
@@ -110,7 +105,7 @@ def omar_quota_alerts(usage: dict[str, Any] | None, now: datetime) -> list[Alert
     expires = parse_time(usage.get("expires_at"))
     if expires is not None:
         days_left = (expires - now).total_seconds() / 86400
-        when = expires.astimezone(TIMEZONE).strftime("%H:%M %d/%m/%Y")
+        when = expires.astimezone(VN_TZ).strftime("%H:%M %d/%m/%Y")
         if days_left <= 0:
             tier, text = "expired", f"🚨 Gói Omar ({usage.get('plan') or '?'}) ĐÃ HẾT HẠN lúc {when}. Gia hạn ngay."
         elif days_left <= 1:
@@ -152,7 +147,7 @@ def drought_alert(kind: str, label: str, last: Any, now: datetime, hours: float)
     last_at = parse_time(last)
     if last_at is not None and (now - last_at).total_seconds() < hours * 3600:
         return None
-    since = last_at.astimezone(TIMEZONE).strftime("%H:%M %d/%m") if last_at else "chưa từng"
+    since = last_at.astimezone(VN_TZ).strftime("%H:%M %d/%m") if last_at else "chưa từng"
     return Alert(
         f"drought:{kind}",
         _repeat_ttl(),

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Awaitable, Callable
-from datetime import datetime, timedelta
+from datetime import timedelta
 from functools import partial
 
 from app.clients.d1 import d1_strict
@@ -17,12 +17,13 @@ from app.clients.kafka import publish_crawl_request, publish_nurture_request
 from app.clients.redis import get_redis_client
 from app.core.config import settings
 from app.core.logging import get_logger
+from app.core.time import now_vn
 from app.repositories.d1.keywords import get_enabled_keywords
 from app.schemas.settings import parse_run_times
 from app.services.accounts.config_db.schedules import list_crawl_schedules, mark_crawl_schedule_triggered
 from app.services.crawl import crawl_lanes
 from app.services.crawl.keyword_yield import plan_crawl as plan_keyword_crawl
-from app.services.crawl.scheduler.core import KEY_PREFIX, TIMEZONE, is_due, spawn
+from app.services.crawl.scheduler.core import KEY_PREFIX, is_due, spawn
 from app.services.crawl.youtube_focus import prefer_hashtag_keywords
 
 logger = get_logger(__name__)
@@ -115,7 +116,7 @@ async def trigger_platform(
 
     # Facebook theo hai phần hạn mức (crawl_lanes): mỗi giờ chạy là một lượt bài mới nông; bài cũ do nhịp đào mỗi giờ lo.
     fresh_lane = platform == "facebook" and settings.facebook_crawl_lanes
-    today = datetime.now(TIMEZONE).date()
+    today = now_vn().date()
     if platform == "youtube":
         await ensure_youtube_keywords()
     keywords = (
@@ -283,12 +284,12 @@ async def run_crawl_slot(platform: str, today: str, slot: str, **kwargs) -> None
             await mark_crawl_schedule_triggered(platform, today)
         except Exception as exc:  # noqa: BLE001 - chỉ để hiển thị, cờ fired mới là thứ chống chạy lặp
             logger.warning("scheduled_crawl_mark_failed", platform=platform, error=exc)
-    elif not is_due(slot, datetime.now(TIMEZONE) + timedelta(seconds=RETRY_BACKOFF_SECONDS)):
+    elif not is_due(slot, now_vn() + timedelta(seconds=RETRY_BACKOFF_SECONDS)):
         logger.error("scheduled_crawl_incomplete", platform=platform, slot=slot, delivered=len(progress), telegram=True)
 
 
 async def crawl_tick() -> None:
-    now = datetime.now(TIMEZONE)
+    now = now_vn()
     today = now.date().isoformat()
     for sched in await list_crawl_schedules():
         if not sched["enabled"]:

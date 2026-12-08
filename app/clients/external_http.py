@@ -20,18 +20,32 @@ async def get_json(
         async with httpx.AsyncClient(timeout=httpx.Timeout(TIMEOUT_SECONDS)) as client:
             response = await client.get(url, params=params, headers=headers)
     except httpx.TimeoutException:
-        raise UpstreamError(f"{source} timed out") from None
+        raise UpstreamError(f"{source} timed out", error_code="external_timeout", params={"source": source}) from None
     except httpx.HTTPError:
-        raise UpstreamError(f"Could not reach {source}") from None
+        raise UpstreamError(
+            f"Could not reach {source}", error_code="external_unreachable", params={"source": source}
+        ) from None
     if response.status_code == 404:
         return None
     if response.status_code in (401, 403):
-        raise UpstreamError(f"{source} rejected the API key")
+        raise UpstreamError(
+            f"{source} rejected the API key", error_code="external_key_rejected", params={"source": source}
+        )
     if response.status_code == 429:
-        raise UpstreamError(f"{source} is rate limiting requests, try again shortly")
+        raise UpstreamError(
+            f"{source} is rate limiting requests, try again shortly",
+            error_code="external_rate_limited",
+            params={"source": source},
+        )
     if response.status_code >= 400:
-        raise UpstreamError(f"{source} returned HTTP {response.status_code}")
+        raise UpstreamError(
+            f"{source} returned HTTP {response.status_code}",
+            error_code="external_http_status",
+            params={"source": source, "status": response.status_code},
+        )
     try:
         return response.json()
     except ValueError:
-        raise UpstreamError(f"{source} returned an invalid response") from None
+        raise UpstreamError(
+            f"{source} returned an invalid response", error_code="external_invalid_response", params={"source": source}
+        ) from None

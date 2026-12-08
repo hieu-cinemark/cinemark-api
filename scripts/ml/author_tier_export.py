@@ -17,7 +17,10 @@ import json
 from collections import Counter
 from pathlib import Path
 
+from app.core.logging import get_logger
 from app.services.ai_jobs.author_model import group_authors, load_labels, load_posts, load_profiles
+
+logger = get_logger(__name__)
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT_DIR = ROOT / "data" / "author_tiers"
@@ -26,9 +29,9 @@ OUT_DIR = ROOT / "data" / "author_tiers"
 async def export(out_dir: Path = OUT_DIR) -> dict[str, int]:
     out_dir.mkdir(parents=True, exist_ok=True)
     labels = await load_labels(exclude_model_labels=True)
-    print(f"nhãn (không tính nhãn do mô hình gắn): {len(labels):,}", flush=True)
+    logger.info("author_tier_export_labels", labels=len(labels), excludes="nhãn do mô hình gắn")
     posts = await load_posts()
-    print(f"bài: {len(posts):,}", flush=True)
+    logger.info("author_tier_export_posts", posts=len(posts))
     authors = group_authors(posts, await load_profiles())
     labelled = unlabelled = 0
     tiers: Counter = Counter()
@@ -45,9 +48,9 @@ async def export(out_dir: Path = OUT_DIR) -> dict[str, int]:
             else:
                 rest.write(json.dumps(author, ensure_ascii=False) + "\n")
                 unlabelled += 1
-    print(f"đã ghi {labelled:,} tác giả có nhãn, {unlabelled:,} chưa nhãn -> {out_dir}")
+    logger.info("author_tier_export_written", labelled=labelled, unlabelled=unlabelled, path=str(out_dir))
     for (platform, tier), n in sorted(tiers.items()):
-        print(f"  {platform:9} {tier:9} {n:,}")
+        logger.info("author_tier_export_tier", platform=platform, tier=tier, authors=n)
     return {"labelled": labelled, "unlabelled": unlabelled}
 
 

@@ -14,6 +14,7 @@ import time
 from datetime import date, timedelta
 from typing import Any
 
+from app.core.time import add_days
 from app.repositories.d1 import post_rollup as repo
 from app.services.stats.rollup.helper import day_label
 from app.services.stats.rollup.prefix_sum import DailySeries
@@ -22,7 +23,9 @@ from app.services.stats.stats_cache import cached_rows
 
 async def _series(movie_id: str) -> tuple[DailySeries, DailySeries]:
     posts = await cached_rows(f"movie_post_days:{movie_id}", lambda: _rows(repo.load_movie_post_days(movie_id)))
-    comments = await cached_rows(f"movie_comment_days:{movie_id}", lambda: _rows(repo.load_movie_comment_days(movie_id)))
+    comments = await cached_rows(
+        f"movie_comment_days:{movie_id}", lambda: _rows(repo.load_movie_comment_days(movie_id))
+    )
     return DailySeries.from_rows(posts, repo.POST_METRICS), DailySeries.from_rows(comments, repo.COMMENT_METRICS)
 
 
@@ -54,8 +57,11 @@ async def movie_totals(movie_id: str, from_day: str, to_day: str, *, with_previo
 
     def block(start: str, end: str) -> dict[str, Any]:
         last = min(end, today)
-        wanted = {(date.fromisoformat(start) + timedelta(days=i)).isoformat()
-                  for i in range((date.fromisoformat(last) - date.fromisoformat(start)).days + 1)} if start <= last else set()
+        wanted = set()
+        if start <= last:
+            day_count = (date.fromisoformat(last) - date.fromisoformat(start)).days + 1
+            for offset in range(day_count):
+                wanted.add(add_days(start, offset))
         return {
             "from": start,
             "to": end,

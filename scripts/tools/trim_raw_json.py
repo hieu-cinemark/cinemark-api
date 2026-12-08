@@ -24,11 +24,14 @@ import boto3
 from sqlalchemy import Update, select
 
 from app.core.config import settings
+from app.core.logging import get_logger
 from app.repositories.d1.comments import trim_comment_raw
 from app.repositories.d1.post_raw import trim_post_raw
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import comments as comments_table
 from app.repositories.d1.tables import posts as posts_table
+
+logger = get_logger(__name__)
 
 BATCH_SIZE = 500
 UPDATE_CHUNK = 90  # D1 tối đa 100 tham số mỗi câu
@@ -103,7 +106,7 @@ async def main(args: argparse.Namespace) -> None:
         )
         rows = await d1_exec(stmt, timeout=60.0, quiet=True)
         if rows is None:
-            print(f"đọc lỗi (D1 có thể quá tải), nghỉ {OVERLOAD_PAUSE_SECONDS:.0f} giây", flush=True)
+            logger.warning("trim_raw_json_read_failed", pause_seconds=OVERLOAD_PAUSE_SECONDS)
             await asyncio.sleep(OVERLOAD_PAUSE_SECONDS)
             continue
         if not rows:
@@ -111,12 +114,17 @@ async def main(args: argparse.Namespace) -> None:
         bytes_seen += sum(len(row["raw_json"]) for row in rows)
         updates = build_updates(args.table, rows)
         if args.dry_run:
-            print(f"lô {len(rows)} dòng, {len(updates)} lệnh ghi, {bytes_seen / 1e6:.1f} MB raw_json", flush=True)
+            logger.info(
+                "trim_raw_json_dry_run",
+                rows=len(rows),
+                updates=len(updates),
+                megabytes=round(bytes_seen / 1e6, 1),
+            )
             return
         await archive(client, args.table, rows)
         for stmt in updates:
             while await d1_exec(stmt, timeout=60.0, quiet=True) is None:
-                print(f"ghi lỗi, nghỉ {OVERLOAD_PAUSE_SECONDS:.0f} giây", flush=True)
+                logger.warning("trim_raw_json_write_failed", pause_seconds=OVERLOAD_PAUSE_SECONDS)
                 await asyncio.sleep(OVERLOAD_PAUSE_SECONDS)
         last_id = rows[-1]["id"]
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -124,9 +132,9 @@ async def main(args: argparse.Namespace) -> None:
         batches += 1
         rows_done += len(rows)
         if batches % 20 == 0:
-            print(f"{rows_done} dòng, {bytes_seen / 1e6:.0f} MB", flush=True)
+            logger.info("trim_raw_json_progress", rows=rows_done, megabytes=round(bytes_seen / 1e6))
         await asyncio.sleep(PAUSE_SECONDS)
-    print(f"xong lượt này: {rows_done} dòng, {bytes_seen / 1e6:.0f} MB")
+    logger.info("trim_raw_json_finished", rows=rows_done, megabytes=round(bytes_seen / 1e6))
 
 
 if __name__ == "__main__":

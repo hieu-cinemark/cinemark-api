@@ -17,13 +17,13 @@ import unicodedata
 from collections.abc import Iterable
 from datetime import timedelta
 
+from app.core.time import parse_day
 from app.services.relevance.film_phrases import STRONG_FILM_PHRASES
 from app.services.relevance.release_window import (
     SHORT_TITLE_AFTER_DAYS,
     SHORT_TITLE_BEFORE_DAYS,
     in_release_window,
     short_title_names,
-    to_date,
 )
 from app.services.relevance.text_rules import contains_phrase, extract_hashtags, normalize_title, squash
 
@@ -128,7 +128,7 @@ def _film_specific_keyword_hashtag(tags: set[str], movie: dict) -> bool:
     return False
 
 
-# 19/11/2026 (đo trên 628 bài rà soát tay, scripts/tools/eval_relevance_rules.py): hai tín hiệu đặc trưng mà luật cũ bỏ sót.
+# 19/11/2026 (đo trên 628 bài rà soát tay, scripts/archive/eval_relevance_rules.py): hai tín hiệu đặc trưng mà luật cũ bỏ sót.
 # - Tên viết tắt của phim (#amxhh, #NHSNH, CCEE3): chỉ tin khi từ viết tắt đủ dài (ACRONYM_MIN_LEN) - viết tắt ngắn dễ trùng.
 #   Số phần phim là một "từ" của tên nên "Chị Chị Em Em 3" -> "ccee3" (khác "#CCEE" của hoạt hình Đám Cưới Mộng Mơ).
 # - Hashtag chiến dịch của agency "<tên phim>by<agency>" (#congtrunhanchiabymoli, #ngayconconmebymoli): chỉ khi tên phim không có
@@ -370,7 +370,7 @@ def mentions_short_title(content: str | None, movie: dict | None, posted_at: obj
     """Bài nhắc tên rút gọn của phim (chữ hoặc hashtag) và đăng trong [công chiếu - SHORT_TITLE_BEFORE_DAYS, công chiếu
     + SHORT_TITLE_AFTER_DAYS]. Không có ngày công chiếu / ngày đăng thì không nhận."""
     movie = movie or {}
-    released, posted = to_date(movie.get("released_at")), to_date(posted_at)
+    released, posted = parse_day(movie.get("released_at")), parse_day(posted_at)
     if not released or not posted:
         return False
     if (

@@ -23,8 +23,12 @@ from typing import Any
 from sqlalchemy import select
 
 from app.core.config import settings
+from app.core.jsonutil import read_jsonl
+from app.core.logging import get_logger
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import movies as movies_table
+
+logger = get_logger(__name__)
 
 ROOT = Path(__file__).resolve().parents[2]
 DATA_FILE = ROOT / "data" / "visobert" / "relevance.jsonl"
@@ -85,16 +89,16 @@ async def main(args: argparse.Namespace) -> None:
     """Điểm vào dòng lệnh: gán lại nhãn related / not_related cho các bài AI từng để "uncertain" trong dữ liệu huấn
     luyện, độ do dự nằm ở điểm số."""
     settings.ai_provider_concurrency = args.concurrency  # semaphore của app/ai/providers/client.py đọc lúc gọi đầu tiên
-    rows = [json.loads(line) for line in DATA_FILE.read_text(encoding="utf-8").split("\n") if line]
+    rows = read_jsonl(DATA_FILE)
     done = set()
     if OUT_FILE.exists():
-        done = {json.loads(line)["id"] for line in OUT_FILE.read_text(encoding="utf-8").split("\n") if line}
+        done = {item["id"] for item in read_jsonl(OUT_FILE)}
     todo = [r for r in rows if r["label"] == "uncertain" and r["id"] not in done]
     if args.limit:
         todo = todo[: args.limit]
     movies = await _load_movies(sorted({r["movie_id"] for r in rows}))
     titles = sorted({m["title"] for m in movies.values() if m.get("title")})
-    print(f"{len(todo)} bài cần gán lại ({len(done)} đã có) · {len(movies)} phim", flush=True)
+    logger.info("relevance_haiku_plan", todo=len(todo), done=len(done), movies=len(movies))
 
     sem = asyncio.Semaphore(args.concurrency)
     counts = {"related": 0, "not_related": 0, "uncertain": 0, "failed": 0}
@@ -108,7 +112,7 @@ async def main(args: argparse.Namespace) -> None:
             try:
                 verdicts = await _label_batch(chunk, movies, titles)
             except Exception as exc:  # noqa: BLE001 - lô lỗi thì lần chạy sau làm lại
-                print(f"  lô lỗi: {str(exc)[:160]}", flush=True)
+                logger.warning("relevance_haiku_batch_failed", error=exc)
                 verdicts = [None] * len(chunk)
         for row, verdict in zip(chunk, verdicts, strict=True):
             if verdict is None:
@@ -120,11 +124,15 @@ async def main(args: argparse.Namespace) -> None:
         finished += len(chunk)
         if finished % 500 < len(chunk):
             rate = finished / (time.monotonic() - started)
-            print(f"  {finished}/{len(todo)} · {rate:.1f} bài/giây · {counts}", flush=True)
+            logger.info(
+                "relevance_haiku_progress", finished=finished, total=len(todo), per_second=round(rate, 1), **counts
+            )
 
     await asyncio.gather(*(run(todo[i : i + BATCH_SIZE]) for i in range(0, len(todo), BATCH_SIZE)))
     out.close()
-    print(f"xong {finished} bài trong {(time.monotonic() - started) / 60:.1f} phút: {counts}")
+    logger.info(
+        "relevance_haiku_finished", finished=finished, minutes=round((time.monotonic() - started) / 60, 1), **counts
+    )
 
 
 if __name__ == "__main__":

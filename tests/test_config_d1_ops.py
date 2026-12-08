@@ -9,13 +9,15 @@ import pytest
 from app.core.errors import ConflictError, NotFoundError
 from app.repositories.d1.sql import compile_sql
 from app.schemas.settings import CommentScheduleOut
-from app.services.accounts.config_db import cleanup, d1_ops, d1_store, omar, schedules
+from app.services.accounts.config_db import cleanup, d1_store, omar, schedules
+from tests.d1_schema import create_config_schema
 
 
 @pytest.fixture
 def d1(monkeypatch):
     db = sqlite3.connect(":memory:")
     db.row_factory = sqlite3.Row
+    create_config_schema(db)
 
     async def fake_exec(stmt, **kwargs):
         sql, params = compile_sql(stmt)
@@ -26,7 +28,6 @@ def d1(monkeypatch):
 
     monkeypatch.setattr(d1_store, "d1_exec", fake_exec)
     d1_store.reset_for_tests()
-    d1_ops.reset_for_tests()
 
 
 def run(coro):
@@ -135,7 +136,7 @@ def test_discovery_and_omar(d1):
     assert run(omar.upsert_omar_api_key(None))["api_key"] == ""
 
 
-def test_tables_created_once(d1, monkeypatch):
+def test_no_ddl_is_sent_to_d1(d1, monkeypatch):
     seen: list[str] = []
     real = d1_store.d1_exec
 
@@ -147,5 +148,5 @@ def test_tables_created_once(d1, monkeypatch):
     monkeypatch.setattr(d1_store, "d1_exec", counting)
     run(schedules.list_crawl_schedules())
     run(schedules.list_crawl_schedules())
-    creates = [s for s in seen if s.lstrip().upper().startswith("CREATE")]
-    assert len(creates) == 9 and all("IF NOT EXISTS" in s for s in creates)  # 8 bảng + 1 index
+    assert seen
+    assert not [s for s in seen if s.lstrip().upper().startswith(("CREATE", "ALTER", "DROP"))]

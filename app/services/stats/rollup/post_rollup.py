@@ -28,8 +28,6 @@ _lock = asyncio.Lock()
 
 async def compute_and_write(mode: str, day: str, now_ms: int) -> int | None:
     """Tính lại một ngày đăng và ghi. Số dòng đã ghi, hoặc None khi D1 lỗi."""
-    if not await repo.ensure_schema(mode):
-        return None
     loaded = await repo.load_day(day)
     if loaded is None:
         logger.warning("post_rollup_day_failed", mode=mode, day=day, step="load")
@@ -50,8 +48,6 @@ async def process(mode: str, max_days: int = POST_DAYS_PER_TICK) -> dict[str, in
     if _lock.locked():
         return {"skipped": 1}
     async with _lock:
-        if not await repo.ensure_schema(mode):
-            return {"failed": 1}
         done = failed = 0
         first = None
         for i in range(max_days):

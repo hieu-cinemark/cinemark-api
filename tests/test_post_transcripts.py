@@ -32,7 +32,7 @@ def test_transcript_film_context_from_real_samples():
     assert not transcripts.transcript_has_film_context({"transcript": None}, CON_MAT)
 
 
-def test_save_transcript_upserts_once_table_ready(monkeypatch):
+def test_save_transcript_upserts_row(monkeypatch):
     calls = []
 
     async def fake_query(sql, params=None, **kwargs):
@@ -40,13 +40,12 @@ def test_save_transcript_upserts_once_table_ready(monkeypatch):
         return []
 
     monkeypatch.setattr("app.repositories.d1.sql.d1_query", fake_query)
-    monkeypatch.setattr(transcripts, "_ready", False)
     ok = asyncio.run(
         transcripts.save_transcript("youtube", "v1", {"language": "vi", "text": " abc ", "char_count": 90})
     )
     assert ok
-    assert [c[0] for c in calls] == ["CREATE", "INSERT"]
-    assert calls[1][1][:6] == ["youtube", "v1", "vi", 0, "abc", 90]
+    assert [c[0] for c in calls] == ["INSERT"]
+    assert calls[0][1][:6] == ["youtube", "v1", "vi", 0, "abc", 90]
     assert not asyncio.run(transcripts.save_transcript("youtube", "v1", {"text": "  "}))
 
 

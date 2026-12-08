@@ -6,9 +6,10 @@ Giúp AI nhận ra tên người, nhân vật và biết phim đã chiếu hay c
 
 from __future__ import annotations
 
-import json
 import re
 from typing import Any
+
+from app.core.jsonutil import loads_or_none
 
 _SPLIT = re.compile(r"[,;\n]+")
 
@@ -21,10 +22,7 @@ def cast_list(raw: Any) -> list[str]:
         items: list[Any] = raw
     else:
         text = str(raw).strip()
-        try:
-            parsed = json.loads(text) if text else []
-        except ValueError:
-            parsed = None
+        parsed = loads_or_none(text, source="movie_context.cast") if text else []
         items = parsed if isinstance(parsed, list) else _SPLIT.split(text)
     result: list[str] = []
     for item in items:

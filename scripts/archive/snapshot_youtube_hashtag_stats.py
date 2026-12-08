@@ -1,6 +1,6 @@
 """Chụp ngay quy mô YouTube (tổng video / số kênh) của mọi hashtag phim, không chờ job hằng ngày lúc 06:00.
 
-    python -m scripts.jobs.snapshot_youtube_hashtag_stats
+    python -m scripts.archive.snapshot_youtube_hashtag_stats
 
 Mỗi hashtag một GET trang youtube.com/hashtag/<tên>. Tạo bảng youtube_hashtag_stats nếu chưa có; chạy lại trong ngày thì ghi đè."""
 

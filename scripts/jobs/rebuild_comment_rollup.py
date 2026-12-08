@@ -10,16 +10,19 @@ from __future__ import annotations
 import argparse
 import asyncio
 
+from app.core.logging import get_logger
 from app.services.stats.rollup.comment_rollup import rebuild_days
 from app.services.stats.rollup.helper import vn_days
+
+logger = get_logger(__name__)
 
 
 async def main(args: argparse.Namespace) -> None:
     days = vn_days(args.days)
     if args.dry_run:
-        print(f"dry-run: sẽ tính lại {len(days)} ngày, từ {days[-1]} đến {days[0]}")
+        logger.info("comment_rollup_dry_run", days=len(days), from_day=days[-1], to_day=days[0])
         return
-    print(await rebuild_days(days), flush=True)
+    logger.info("comment_rollup_rebuilt", result=await rebuild_days(days))
 
 
 if __name__ == "__main__":

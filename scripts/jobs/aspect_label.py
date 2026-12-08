@@ -32,11 +32,22 @@ from sqlalchemy import and_, func, or_, select, text
 
 from app.ai.tasks.sentiment_rules import rule_sentiment, slang_positive, with_parent_context
 from app.clients.d1 import d1_query
+from app.core.jsonutil import read_json_file
 from app.core.logging import get_logger
 from app.repositories.d1.post_filters import relevant_post
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import comments as comments_table
 from app.repositories.d1.tables import posts as posts_table
+from scripts.common.labeling import (
+    add_batch_argument,
+    add_dry_run_argument,
+    chunked,
+    json_update_sql,
+    log_preview,
+    one_line,
+    since_iso,
+)
+from scripts.common.torch_runtime import load_tokenizer, pick_device
 
 logger = get_logger(__name__)
 
@@ -52,14 +63,13 @@ SAVE_CONCURRENCY = 4
 class AspectModel:
     def __init__(self, model_dir: Path, batch_size: int) -> None:
         import torch
-        from transformers import AutoModelForSequenceClassification, PreTrainedTokenizerFast
+        from transformers import AutoModelForSequenceClassification
 
         self._torch = torch
-        self.device = "cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu"
-        # AutoTokenizer của transformers 5 nạp hỏng tokenizer XLM-R của ViSoBERT (xem scripts/jobs/visobert_label.py).
-        self.tokenizer = PreTrainedTokenizerFast.from_pretrained(model_dir)
+        self.device = pick_device(torch)
+        self.tokenizer = load_tokenizer(model_dir)
         self.model = AutoModelForSequenceClassification.from_pretrained(model_dir).to(self.device).eval()
-        meta = json.loads((model_dir / "aspect_labels.json").read_text())
+        meta = read_json_file(model_dir / "aspect_labels.json")
         self.labels: list[str] = meta["labels"]
         thresholds = meta.get("count_thresholds") or meta["results"][-1]["thresholds"]
         self.thresholds = torch.tensor([thresholds[label] for label in self.labels])
@@ -81,13 +91,6 @@ class AspectModel:
         return [results[i] for i in range(len(texts))]
 
 
-async def _ensure_columns(table: str) -> None:
-    cols = {row.get("name") for row in await d1_query(f"PRAGMA table_info({table})") or []}
-    if "aspects_source" not in cols:
-        await d1_query(f"ALTER TABLE {table} ADD COLUMN aspects_source TEXT", quiet=True)
-        logger.info("aspect_column_added", table=table, column="aspects_source")
-
-
 def pending_sql(alias: str, reprocess_empty: bool | str) -> str:
     """Dòng cần gán. reprocess_empty: mọi dòng chưa qua model (05/11/2026: ~80% comment của Chị Chị Em Em 3 mang [] từ lượt AI cũ nên
     chưa có chủ đề; nhãn AI cũ cũng sai nhiều, vd. khen ngoại hình diễn viên thành "thông điệp"). Dấu "+" chặn planner dùng index
@@ -102,10 +105,7 @@ def pending_sql(alias: str, reprocess_empty: bool | str) -> str:
 # 02/12/2026: index một phần chỉ chứa dòng chưa qua model (D1 insights: câu chọn trang đọc tới 1,46 triệu dòng đã gán / 3-11 giây,
 # 659 triệu dòng đọc một ngày khi chạy bù - bình luận chưa gán đầu tiên nằm sau cả tháng 11 đã gán). Index tự co lại khi dòng được
 # gán. Câu chọn phải viết điều kiện KHÔNG có dấu "+" thì SQLite mới dùng được index một phần; câu UPDATE (_save) vẫn giữ "+".
-PENDING_INDEX_SQL = (
-    "CREATE INDEX IF NOT EXISTS idx_comments_aspect_pending ON comments (scraped_at DESC, id DESC) "
-    "WHERE aspects IS NULL OR aspects_source IS NULL"
-)
+# Index idx_comments_aspect_pending do Drizzle/migration của cinemark quản lý (Python không CREATE INDEX).
 
 
 def pending_select_sql(alias: str, reprocess_empty: bool | str) -> str:
@@ -211,9 +211,12 @@ async def _save(table: str, aspects: dict[str, list[str]], reprocess_empty: bool
         return 0
     payload = json.dumps([{"id": cid, "a": json.dumps(labels)} for cid, labels in aspects.items()])
     result = await d1_query(
-        f"UPDATE {table} SET aspects = j.a, aspects_source = '{SOURCE}' "
-        f"FROM (SELECT value ->> 'id' AS id, value ->> 'a' AS a FROM json_each(?1)) AS j "
-        f"WHERE {table}.id = j.id AND {pending_sql(table, reprocess_empty)}",
+        json_update_sql(
+            table,
+            f"aspects = j.a, aspects_source = '{SOURCE}'",
+            {"id": "id", "a": "a"},
+            pending_sql(table, reprocess_empty),
+        ),
         [payload],
         timeout=60.0,
     )
@@ -226,17 +229,11 @@ async def _save(table: str, aspects: dict[str, list[str]], reprocess_empty: bool
 async def run(args: argparse.Namespace) -> None:
     """Gán khía cạnh (`aspects` dạng "key:+/-") cho bình luận bằng model ViSoBERT nhiều nhãn, ghi lại các comment
     mới/thiếu nhãn theo lô."""
-    from datetime import UTC, datetime, timedelta
-
     if not args.model.exists():
         raise SystemExit(f"Chưa có model ở {args.model} - copy từ máy đã train (scripts/ml/aspect_finetune.py).")
     model = AspectModel(args.model, args.batch_size)
     logger.info("aspect_model", model=str(args.model), device=model.device, labels=len(model.labels))
-    if not args.dry_run:
-        await _ensure_columns(args.table)
-        if args.table == "comments" and args.reprocess_empty is True and not args.dry_run:
-            await d1_query(PENDING_INDEX_SQL, timeout=120.0, quiet=True)
-    since = (datetime.now(tz=UTC) - timedelta(days=args.days)).isoformat() if args.days else None
+    since = since_iso(args.days)
     totals: Counter[str] = Counter()
     cursor: tuple[str, str] | None = None
     sem = asyncio.Semaphore(SAVE_CONCURRENCY)
@@ -284,14 +281,15 @@ async def run(args: argparse.Namespace) -> None:
             for label in labels:
                 totals[label] += 1
         if args.dry_run:
-            for row in rows[:50]:
-                print(f"{', '.join(result[row['id']]) or '-':28s} {' '.join(str(row['message']).split())[:100]}")
+            log_preview(
+                "aspect_label",
+                [{"aspects": ", ".join(result[row["id"]]) or "-", "message": one_line(row["message"])} for row in rows],
+                limit=50,
+            )
             break
         items = list(result.items())
         # Ghi xong trang này rồi mới chọn trang sau (trang sau chọn lại aspects IS NULL theo con trỏ).
-        saved = await asyncio.gather(
-            *(save_chunk(dict(items[i : i + SAVE_CHUNK])) for i in range(0, len(items), SAVE_CHUNK))
-        )
+        saved = await asyncio.gather(*(save_chunk(dict(chunk)) for chunk in chunked(items, SAVE_CHUNK)))
         totals["saved"] += sum(saved)
         elapsed = max(time.monotonic() - started, 1)
         logger.info(
@@ -319,7 +317,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--table", choices=("comments", "posts"), default="comments")
     parser.add_argument("--model", type=Path, default=MODEL_DIR)
-    parser.add_argument("--batch-size", type=int, default=64)
+    add_batch_argument(parser, 64)
     parser.add_argument("--days", type=float, help="chỉ dòng thu thập trong N ngày gần nhất")
     parser.add_argument("--limit", type=int, help="tối đa ngần này dòng lượt này")
     parser.add_argument(
@@ -337,5 +335,5 @@ if __name__ == "__main__":
         help="như --reprocess-ai và gán lại cả dòng model đã gán (sau khi thay model), nên kèm --days hoặc --movie-id",
     )
     parser.add_argument("--movie-id", help="chỉ bình luận / bài của một phim")
-    parser.add_argument("--dry-run", action="store_true", help="gán một trang và in ra, không ghi")
+    add_dry_run_argument(parser, "gán một trang và log ra, không ghi")
     asyncio.run(run(parser.parse_args()))

@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import re
-from datetime import date, timedelta
+from datetime import timedelta
 
+from app.core.time import parse_day
 from app.services.relevance.film_phrases import STRONG_FILM_PHRASES
 from app.services.relevance.text_rules import contains_phrase, normalize_title, squash
 
@@ -49,18 +50,11 @@ def franchise_names(title: str | None) -> list[str]:
     return names
 
 
-def to_date(value: object) -> date | None:
-    try:
-        return date.fromisoformat(str(value)[:10]) if value else None
-    except ValueError:
-        return None
-
-
 def in_release_window(content: str | None, movie: dict | None, posted_at: object) -> bool:
     """Xem phần chú thích RELEASE_WINDOW_*: đăng trong [công chiếu - BEFORE, công chiếu + AFTER] ngày, nhắc tên loạt phim
     và có từ ngữ rạp chiếu."""
     movie = movie or {}
-    released, posted = to_date(movie.get("released_at")), to_date(posted_at)
+    released, posted = parse_day(movie.get("released_at")), parse_day(posted_at)
     if not released or not posted:
         return False
     if (

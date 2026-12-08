@@ -14,6 +14,7 @@ import httpx
 from app.clients import youtube
 from app.clients.redis import get_redis_client
 from app.core.logging import get_logger
+from app.core.time import VN_TZ
 from app.repositories.d1 import youtube_hashtag_stats
 from app.repositories.d1.keywords import get_enabled_keywords
 from app.services.omar.omar_hashtag_stats import clean_name
@@ -30,9 +31,7 @@ _DAY_KEY = "youtube_hashtag_stats:day"
 
 async def snapshot_all(now: datetime | None = None, pause_seconds: float = PAUSE_SECONDS) -> dict[str, int]:
     """Chụp tổng video / kênh YouTube của mọi hashtag phim. Hashtag YouTube không có trang (hoặc không đọc được số) thì bỏ qua."""
-    from app.services.crawl.scheduler.core import TIMEZONE
-
-    moment = (now or datetime.now(tz=UTC)).astimezone(TIMEZONE)
+    moment = (now or datetime.now(tz=UTC)).astimezone(VN_TZ)
     day, captured_at = moment.date().isoformat(), datetime.now(tz=UTC).isoformat()
     keywords = [k for k in await get_enabled_keywords(platform="tiktok") if str(k["keyword"]).startswith("#")]
     stats = {"hashtags": len(keywords), "saved": 0, "missing": 0, "failed": 0}

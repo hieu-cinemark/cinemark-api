@@ -27,6 +27,15 @@ import time
 from collections import Counter
 from pathlib import Path
 
+from app.core.jsonutil import read_jsonl
+from app.core.logging import get_logger
+from scripts.common.torch_runtime import load_tokenizer, pick_device, train_steps, warmup_linear_scheduler
+from scripts.common.training_log import log_data, log_progress, log_saved
+
+logger = get_logger(__name__)
+
+MODEL_NAME = "relevance_hand"
+
 ROOT = Path(__file__).resolve().parents[2]
 DATA_DIR = ROOT / "data" / "visobert"
 HAND_FILE = DATA_DIR / "relevance_hand.jsonl"
@@ -92,14 +101,18 @@ async def build(csv_path: Path) -> None:
             }
         )
     HAND_FILE.write_text("\n".join(json.dumps(x, ensure_ascii=False) for x in out), encoding="utf-8")
-    print(
-        f"đã dựng {len(out)}/{len(rows)} bài ({len(missing)} không tìm thấy): {dict(Counter(x['label'] for x in out))}"
+    logger.info(
+        "relevance_hand_built",
+        built=len(out),
+        total=len(rows),
+        missing=len(missing),
+        labels=dict(Counter(x["label"] for x in out)),
     )
 
 
 def load_base(per_class: int, rng: random.Random) -> list[dict]:
     """Dữ liệu cũ (2 nhãn) để trộn lại, áp cùng cách gán lại bài uncertain như lúc train model đang chạy."""
-    rows = [json.loads(line) for line in BASE_FILE.read_text(encoding="utf-8").split("\n") if line]
+    rows = read_jsonl(BASE_FILE)
     relabel = {}
     for line in RELABEL_FILE.read_text(encoding="utf-8").split("\n"):
         if line:
@@ -122,10 +135,10 @@ def run(args: argparse.Namespace) -> None:
     """Đo model đang chạy (baseline) trên phim giữ riêng của bộ rà soát, rồi tiếp tục huấn luyện từ nó với nhãn rà soát cộng dữ
     liệu cũ và đo lại sau từng epoch. Chỉ lưu model khi --final; không bao giờ đổi cấu hình chạy thật."""
     import torch
-    from transformers import AutoModelForSequenceClassification, PreTrainedTokenizerFast
+    from transformers import AutoModelForSequenceClassification
 
     rng = random.Random(7)
-    hand = [json.loads(line) for line in HAND_FILE.read_text(encoding="utf-8").split("\n") if line]
+    hand = read_jsonl(HAND_FILE)
     unsure = [r for r in hand if r["label"] == "uncertain"]
     labeled = [r for r in hand if r["label"] in LABELS]
     films = sorted({r["movie_id"] for r in labeled})
@@ -134,14 +147,18 @@ def run(args: argparse.Namespace) -> None:
     eval_rows = [r for r in labeled if r["movie_id"] in held]
     eval_unsure = [r for r in unsure if r["movie_id"] in held]
     train_hand = [r for r in labeled if r["movie_id"] not in held]
-    print(
-        f"nhãn rà soát: học {len(train_hand)} {dict(Counter(r['label'] for r in train_hand))} · "
-        f"kiểm tra {len(eval_rows)} {dict(Counter(r['label'] for r in eval_rows))} ({len(held)} phim giữ riêng) · "
-        f"uncertain để đo rủi ro {len(eval_unsure)}"
+    log_data(
+        MODEL_NAME,
+        train_hand=len(train_hand),
+        train_hand_labels=dict(Counter(r["label"] for r in train_hand)),
+        eval=len(eval_rows),
+        eval_labels=dict(Counter(r["label"] for r in eval_rows)),
+        held_out_films=len(held),
+        uncertain_for_risk=len(eval_unsure),
     )
 
-    device = "cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu"
-    tokenizer = PreTrainedTokenizerFast.from_pretrained(PROD_MODEL)
+    device = pick_device(torch)
+    tokenizer = load_tokenizer(PROD_MODEL)
     model = AutoModelForSequenceClassification.from_pretrained(PROD_MODEL).to(device)
     id2label = {int(k): v for k, v in model.config.id2label.items()}
     label_id = {v: k for k, v in id2label.items()}
@@ -174,7 +191,7 @@ def run(args: argparse.Namespace) -> None:
         gold = [label_id[r["label"]] for r in eval_rows]
         pred = [max(range(len(p)), key=p.__getitem__) for p in probs]
         acc = sum(a == b for a, b in zip(gold, pred, strict=True)) / len(gold)
-        print(f"\n[{title}] đúng {acc:.1%} trên {len(gold)} bài của phim giữ riêng")
+        logger.info("relevance_hand_eval", title=title, accuracy_percent=round(acc * 100, 1), eval_rows=len(gold))
         un = predict(eval_unsure) if eval_unsure else []
         for th_rel, th_not in ((0.9, 0.95), (0.8, 0.9), (0.7, 0.8)):
             decided = [
@@ -189,9 +206,14 @@ def run(args: argparse.Namespace) -> None:
                 if pr[max(range(len(pr)), key=pr.__getitem__)]
                 >= (th_rel if id2label[max(range(len(pr)), key=pr.__getitem__)] == "related" else th_not)
             )
-            print(
-                f"  ngưỡng related>={th_rel} not_related>={th_not}: tự quyết {len(decided) / len(gold):.0%}, đúng {ok:.1%}"
-                f" · bài uncertain bị tự quyết {risky}/{len(un)}"
+            logger.info(
+                "relevance_hand_eval_threshold",
+                related_threshold=th_rel,
+                not_related_threshold=th_not,
+                decided_percent=round(len(decided) / len(gold) * 100),
+                accuracy_percent=round(ok * 100, 1),
+                uncertain_decided=risky,
+                uncertain_total=len(un),
             )
 
     report("model đang chạy (baseline)")
@@ -201,18 +223,20 @@ def run(args: argparse.Namespace) -> None:
     train_rows = replay + train_hand * args.hand_weight
     rng.shuffle(train_rows)
     counts = Counter(r["label"] for r in train_rows)
-    print(
-        f"\nhuấn luyện {len(train_rows)} {dict(counts)} (nhãn rà soát nhân {args.hand_weight}, dữ liệu cũ {len(replay)})"
+    log_data(
+        MODEL_NAME,
+        train=len(train_rows),
+        train_labels=dict(counts),
+        hand_weight=args.hand_weight,
+        replay=len(replay),
     )
     weights = torch.tensor(
         [len(train_rows) / (len(LABELS) * max(1, counts[id2label[i]])) for i in range(len(id2label))], device=device
     )
     loss_fn = torch.nn.CrossEntropyLoss(weight=weights)
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=0.01)
-    steps = args.epochs * ((len(train_rows) + args.batch_size - 1) // args.batch_size)
-    scheduler = torch.optim.lr_scheduler.LambdaLR(
-        optimizer, lambda s: min(1.0, s / max(1, steps * 0.06)) * max(0.0, (steps - s) / steps)
-    )
+    steps = train_steps(args.epochs, len(train_rows), args.batch_size)
+    scheduler = warmup_linear_scheduler(torch, optimizer, steps)
     step, started = 0, time.monotonic()
     for epoch in range(args.epochs):
         model.train()
@@ -226,16 +250,13 @@ def run(args: argparse.Namespace) -> None:
             optimizer.zero_grad()
             step += 1
             if step % 50 == 0:
-                print(
-                    f"  epoch {epoch + 1} bước {step}/{steps} loss {loss.item():.3f} · còn ~{(steps - step) / (step / (time.monotonic() - started)) / 60:.0f} phút",
-                    flush=True,
-                )
+                log_progress(MODEL_NAME, epoch, step, steps, loss.item(), started)
         report(f"model mới sau epoch {epoch + 1}")
     if args.final:
         OUT_DIR.mkdir(parents=True, exist_ok=True)
         model.save_pretrained(OUT_DIR)
         tokenizer.save_pretrained(OUT_DIR)
-        print(f"\nđã lưu {OUT_DIR}")
+        log_saved(MODEL_NAME, OUT_DIR)
 
 
 if __name__ == "__main__":

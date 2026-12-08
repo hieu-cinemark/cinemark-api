@@ -166,8 +166,13 @@ def test_store_save_and_prune_on_sqlite(monkeypatch):
             conn.execute(stmt)
         return []
 
+    async def no_history(*args):
+        """Lịch sử gọn nằm ngoài phạm vi test này; bản thật gọi d1_exec thật qua HTTP client gắn với event loop đã đóng của test trước."""
+
     monkeypatch.setattr(store, "d1_exec", fake_exec)
-    monkeypatch.setattr(store, "_ready", False)
+    monkeypatch.setattr(store.history, "record", no_history)
+    monkeypatch.setattr(store.history, "prune", no_history)
+    store.attack_signals.create(engine)
     result = {
         "movie_id": "m1",
         "computed_at": "2026-11-17T08:00:00+00:00",

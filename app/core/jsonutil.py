@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from typing import Any
 
 from app.core.logging import get_logger
@@ -20,3 +21,19 @@ def loads_or_none(raw: str | bytes | None, *, source: str) -> Any | None:
     except (TypeError, ValueError) as exc:
         logger.debug("json_decode_skipped", source=source, error=exc)
         return None
+
+
+def read_json_file(path: str | Path) -> Any:
+    """Đọc một file .json (UTF-8) thành đối tượng Python. File không có hoặc hỏng thì để lỗi nổi lên cho script biết."""
+    return json.loads(Path(path).read_text(encoding="utf-8"))
+
+
+def read_jsonl(path: str | Path) -> list[Any]:
+    """Đọc một file .jsonl (UTF-8, mỗi dòng một JSON) thành danh sách, bỏ qua dòng trống. Dòng hỏng thì để lỗi nổi lên."""
+    items: list[Any] = []
+    with Path(path).open(encoding="utf-8") as handle:
+        for line in handle:
+            if not line.strip():
+                continue
+            items.append(json.loads(line))
+    return items

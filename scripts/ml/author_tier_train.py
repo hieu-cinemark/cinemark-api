@@ -30,7 +30,13 @@ from sklearn.model_selection import StratifiedGroupKFold
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))  # chạy bằng đường dẫn file vẫn import được app.ml
 
+from app.core.logging import get_logger
 from app.ml.author_tier import PLATFORMS, TIERS, Featurizer
+from scripts.common.training_log import log_confusion, log_data, log_saved
+
+logger = get_logger(__name__)
+
+MODEL_NAME = "author_tier"
 
 DATA = ROOT / "data" / "author_tiers" / "dataset.jsonl"
 MODEL_DIR = ROOT / "models" / "author_tier"
@@ -52,7 +58,6 @@ def coverage_table(y_true: list[str], proba: np.ndarray, classes: list[str]) -> 
     top = proba.max(axis=1)
     truth = np.asarray(y_true)
     rows = []
-    print("\nNgưỡng tự tin | % tác giả tự gắn | khớp nhãn (tổng) | khớp khi gắn tầng khác outsider (số ca)")
     for threshold in (0.5, 0.6, 0.75, 0.85, 0.9, 0.95):
         mask = top >= threshold
         if not mask.any():
@@ -66,43 +71,63 @@ def coverage_table(y_true: list[str], proba: np.ndarray, classes: list[str]) -> 
             "minority_cases": int(minority.sum()),
         }
         rows.append(row)
-        print(
-            f"  >= {threshold:.2f}      | {row['coverage']:6.1%}          | {row['agreement']:6.1%}           | "
-            f"{(row['minority_agreement'] or 0):6.1%} ({row['minority_cases']:,})"
+        # Ngưỡng tự tin -> % tác giả tự gắn, khớp nhãn (tổng) và khớp khi gắn tầng khác outsider (số ca).
+        logger.info(
+            "author_tier_coverage",
+            threshold=threshold,
+            coverage_percent=round(row["coverage"] * 100, 1),
+            agreement_percent=round(row["agreement"] * 100, 1),
+            minority_agreement_percent=round((row["minority_agreement"] or 0) * 100, 1),
+            minority_cases=row["minority_cases"],
         )
     return rows
 
 
 def evaluate(rows: list[dict], c: float) -> dict:
+    """Tách tập kiểm tra theo handle, train, rồi đo precision / recall / F1 từng tầng, ma trận nhầm và độ phủ theo ngưỡng tự tin."""
     labels = [r["tier"] for r in rows]
     splitter = StratifiedGroupKFold(n_splits=5, shuffle=True, random_state=SEED)
     train_idx, test_idx = next(splitter.split(rows, labels, [r["handle"] for r in rows]))
     train, test = [rows[i] for i in train_idx], [rows[i] for i in test_idx]
-    print(f"train {len(train):,} / test {len(test):,} (tách theo handle)", flush=True)
+    logger.info("author_tier_split", train=len(train), test=len(test), split_by="handle")
     started = time.monotonic()
     featurizer = Featurizer().fit(train)
     x_train, x_test = featurizer.transform(train), featurizer.transform(test)
-    print(f"đặc trưng: {x_train.shape[1]:,} cột; đang train...", flush=True)
+    logger.info("author_tier_training", features=x_train.shape[1])
     model = new_model(c).fit(x_train, [r["tier"] for r in train])
-    print(f"train xong ({time.monotonic() - started:.0f}s)", flush=True)
+    logger.info("author_tier_trained", seconds=round(time.monotonic() - started))
     y_test = [r["tier"] for r in test]
     proba = model.predict_proba(x_test)
     classes = list(model.classes_)
     pred = np.asarray(classes)[proba.argmax(axis=1)]
-    print("\n=== Kết quả trên tập kiểm tra ===")
-    print(classification_report(y_test, pred, labels=list(TIERS), digits=3, zero_division=0))
-    print("Ma trận nhầm (hàng = nhãn thật, cột = dự đoán):", list(TIERS))
-    print(confusion_matrix(y_test, pred, labels=list(TIERS)))
+    # Kết quả trên tập kiểm tra: precision / recall / F1 từng tầng, rồi ma trận nhầm (hàng = nhãn thật, cột = dự đoán).
+    tier_report = classification_report(y_test, pred, labels=list(TIERS), output_dict=True, zero_division=0)
+    for tier in TIERS:
+        logger.info(
+            "author_tier_eval_tier",
+            tier=tier,
+            precision=round(tier_report[tier]["precision"], 3),
+            recall=round(tier_report[tier]["recall"], 3),
+            f1=round(tier_report[tier]["f1-score"], 3),
+            support=int(tier_report[tier]["support"]),
+        )
+    matrix = confusion_matrix(y_test, pred, labels=list(TIERS))
+    log_confusion(
+        MODEL_NAME,
+        list(TIERS),
+        Counter({(gold, guess): int(matrix[i][j]) for i, gold in enumerate(TIERS) for j, guess in enumerate(TIERS)}),
+    )
     for platform in PLATFORMS:
         idx = [i for i, r in enumerate(test) if r["platform"] == platform]
         if len(idx) >= 50:
             sub_true, sub_pred = [y_test[i] for i in idx], [pred[i] for i in idx]
             macro = f1_score(sub_true, sub_pred, labels=list(TIERS), average="macro", zero_division=0)
-            print(f"  {platform:9} {len(idx):6,} tác giả  macro-F1 {macro:.3f}")
-    report = classification_report(y_test, pred, labels=list(TIERS), output_dict=True, zero_division=0)
+            logger.info("author_tier_eval_platform", platform=platform, authors=len(idx), macro_f1=round(macro, 3))
     return {
         "macro_f1": float(f1_score(y_test, pred, labels=list(TIERS), average="macro", zero_division=0)),
-        "per_tier": {tier: {k: float(report[tier][k]) for k in ("precision", "recall", "f1-score")} for tier in TIERS},
+        "per_tier": {
+            tier: {k: float(tier_report[tier][k]) for k in ("precision", "recall", "f1-score")} for tier in TIERS
+        },
         "coverage": coverage_table(y_test, proba, classes),
         "test_size": len(test),
     }
@@ -114,16 +139,21 @@ def current_metrics() -> dict | None:
 
 
 def main(args: argparse.Namespace) -> int:
+    """Đo model trên tập kiểm tra; với --save thì train lại trên toàn bộ dữ liệu và thay model nếu không tệ hơn. Trả mã thoát (2 = giữ model cũ)."""
     rows = load(DATA)
     counts = Counter(r["tier"] for r in rows)
-    print(f"{len(rows):,} tác giả có nhãn: {dict(counts)}", flush=True)
+    log_data(MODEL_NAME, labelled_authors=len(rows), labels=dict(counts))
     metrics = evaluate(rows, args.c)
-    print(f"\nmacro-F1: {metrics['macro_f1']:.3f}")
+    logger.info("author_tier_macro_f1", macro_f1=round(metrics["macro_f1"], 3))
     if not args.save:
         return 0
     previous = current_metrics()
     if previous and not args.force and metrics["macro_f1"] < previous["macro_f1"] - MAX_REGRESSION:
-        print(f"KHÔNG thay model: macro-F1 {metrics['macro_f1']:.3f} < model đang dùng {previous['macro_f1']:.3f}")
+        logger.warning(
+            "author_tier_model_kept",
+            macro_f1=round(metrics["macro_f1"], 3),
+            current_macro_f1=round(previous["macro_f1"], 3),
+        )
         return 2
     import joblib
     import sklearn
@@ -147,7 +177,7 @@ def main(args: argparse.Namespace) -> int:
             indent=1,
         )
     )
-    print(f"đã lưu model (train trên toàn bộ {len(rows):,} tác giả) -> {MODEL_DIR}")
+    log_saved(MODEL_NAME, MODEL_DIR, authors=len(rows))
     return 0
 
 

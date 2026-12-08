@@ -39,11 +39,17 @@ async def claim_unseen(video_ids: list[str], brand_new: set[str] | None = None) 
     except Exception as exc:  # noqa: BLE001
         logger.warning("omar_seen_check_failed", error=exc)
         return set(video_ids)
-    step = 2 if ttl > 0 else 1
+    if ttl > 0:
+        step = 2
+    else:
+        step = 1
     out = set()
-    for i, video_id in enumerate(video_ids):
-        is_new = bool(results[i * step])
-        refresh_due = bool(results[i * step + 1]) if ttl > 0 else True
+    for index, video_id in enumerate(video_ids):
+        is_new = bool(results[index * step])
+        if ttl > 0:
+            refresh_due = bool(results[index * step + 1])
+        else:
+            refresh_due = True
         if is_new or refresh_due:
             out.add(video_id)
         if is_new and brand_new is not None:
@@ -73,7 +79,11 @@ async def count_cooccur(keyword: str, keyword_id: str, videos: list[dict[str, An
     own = keyword.lstrip("#").strip().lower()
     counts: dict[str, int] = {}
     for video in videos:
-        for tag in {str(t).strip().lower() for t in video.get("hashtags") or [] if str(t).strip()}:
+        video_tags = set()
+        for raw_tag in video.get("hashtags") or []:
+            if str(raw_tag).strip():
+                video_tags.add(str(raw_tag).strip().lower())
+        for tag in video_tags:
             if tag != own and 3 <= len(tag) <= 60:
                 counts[tag] = counts.get(tag, 0) + 1
     if not counts:
@@ -81,8 +91,8 @@ async def count_cooccur(keyword: str, keyword_id: str, videos: list[dict[str, An
     key = OMAR_COOCCUR_KEY_TMPL.format(keyword_id=keyword_id)
     try:
         pipe = get_redis_client().pipeline()
-        for tag, n in counts.items():
-            pipe.hincrby(key, tag, n)
+        for tag, count in counts.items():
+            pipe.hincrby(key, tag, count)
         pipe.expire(key, _COOCCUR_TTL_SECONDS)
         await pipe.execute()
     except Exception as exc:  # noqa: BLE001 - thiếu số đếm chỉ làm BFS chậm hơn

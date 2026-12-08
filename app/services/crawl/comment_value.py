@@ -16,7 +16,6 @@ from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import select
-from sqlalchemy.schema import CreateTable
 
 from app.ai.runtime import call_llm, parse_json_response
 from app.core.logging import get_logger
@@ -42,22 +41,12 @@ Chỉ dựa vào nội dung được đưa. Không chắc thì cho điểm giữ
 Trả về JSON hợp lệ, không bọc code block:
 {"results":[{"i":<số thứ tự>,"score":0-100,"kind":"review|discussion|promo_content|announcement|giveaway|ad|off_topic","reason":"vài chữ tiếng Việt"}]}"""
 
-_table_ready = False
 # Điểm "đáng cào bình luận" AI chấm cho từng bài - bảng khai ở app/repositories/d1/tables.py
 # (dùng chung với module dọn bài không liên quan).
 comment_value = post_comment_value
 
 
-async def _ensure_table() -> None:
-    global _table_ready
-    if _table_ready:
-        return
-    await d1_exec(CreateTable(comment_value, if_not_exists=True), quiet=True)
-    _table_ready = True
-
-
 async def load_scores(post_ids: list[str]) -> dict[str, int]:
-    await _ensure_table()
     if not post_ids:
         return {}
     rows = await d1_exec(

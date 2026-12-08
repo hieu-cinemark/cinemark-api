@@ -4,10 +4,13 @@ from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock
 
 import pytest
+from sqlalchemy.schema import CreateTable
 
 from app.core.errors import ConflictError, UpstreamError, ValidationError
 from app.repositories.d1 import press_reviews
 from app.repositories.d1 import sql as d1_sql
+from app.repositories.d1.sql import compile_sql
+from app.repositories.d1.tables import movie_press_reviews
 from app.services import post_release_news as news
 
 
@@ -44,6 +47,8 @@ def setup(monkeypatch):
     cache = Cache()
     db = sqlite3.connect(":memory:")
     db.row_factory = sqlite3.Row
+    # Bảng do Drizzle/migration của cinemark tạo trên D1; test dựng bản SQLite tương đương từ bảng sinh ra.
+    db.execute(compile_sql(CreateTable(movie_press_reviews))[0])
     clock = {"now": datetime(2026, 11, 2, 10, tzinfo=UTC)}
     movie = {"id": "film", "title": "Út Lan 2", "released_at": "2026-10-30", "enabled": 1}
 

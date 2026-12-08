@@ -1,8 +1,8 @@
-"""Chọn phim cho job gom nhóm bình luận tự động (scripts/jobs/topic_clusters.py)."""
+"""Chọn phim cho job gom nhóm bình luận tự động (scripts/clusters/pipeline.py)."""
 
 from datetime import UTC, datetime
 
-from scripts.jobs.topic_clusters import pick_movies
+from scripts.clusters.pipeline import pick_movies
 
 NOW = datetime(2026, 11, 17, 12, 0, tzinfo=UTC)
 MOVIES = [{"id": "a", "title": "A"}, {"id": "b", "title": "B"}, {"id": "c", "title": "C"}]

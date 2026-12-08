@@ -1,6 +1,6 @@
 """Cài đặt khám phá tự động và Omar API (key, trần request/phút, request/ngày, số request đồng thời).
 
-API key của Omar nằm ở DB (không phải env); base URL có thể ghi đè bằng OMAR_API_BASE_URL (app/core/config.py).
+API key của Omar nằm ở DB (không phải env); base URL có thể ghi đè bằng OMAR_API_BASE_URL (app/core/config/).
 Dữ liệu ở D1, cài đặt chi tiết ở d1_ops.py."""
 
 from __future__ import annotations

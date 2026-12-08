@@ -18,10 +18,12 @@ import time
 from datetime import UTC, datetime
 
 from app.clients.d1 import d1_query
-from app.repositories.d1 import post_rollup as repo
+from app.core.logging import get_logger
 from app.repositories.d1.post_rollup import TABLES
 from app.services.stats.rollup.helper import DAY_MS, day_label
 from app.services.stats.rollup.post_rollup import compute_and_write
+
+logger = get_logger(__name__)
 
 FIELDS = ("posts", "discussions", "shares", "views")
 
@@ -56,9 +58,8 @@ async def main() -> None:
     args = parser.parse_args()
 
     if args.compute:
-        await repo.ensure_schema("shadow")
         written = await compute_and_write("shadow", args.compute, int(time.time() * 1000))
-        print(f"Đã tính {args.compute} vào bảng shadow: {written} dòng")
+        logger.info("post_rollup_compare_computed", day=args.compute, rows=written)
 
     now = int(time.time() * 1000)
     end = args.compute or day_label(now)
@@ -84,16 +85,30 @@ async def main() -> None:
         summary[kind] += 1
         bucket[kind] += 1
         if kind != "exact" and len(samples) < 15:
-            samples.append({"key": key, "python": {f: (a or {}).get(f) for f in FIELDS}, "worker": {f: (b or {}).get(f) for f in FIELDS}})
+            samples.append(
+                {
+                    "key": key,
+                    "python": {f: (a or {}).get(f) for f in FIELDS},
+                    "worker": {f: (b or {}).get(f) for f in FIELDS},
+                }
+            )
 
-    print(f"Khoảng ngày đăng {start} -> {end}" + (" (chỉ seen_age=-1)" if args.current_only else ""))
+    logger.info("post_rollup_compare_range", start=start, end=end, current_only=args.current_only)
     for day in sorted(per_day, reverse=True):
         counts = per_day[day]
-        print(f"  {day}  khớp={counts['exact']:4d}  lệch={counts['differ']:3d}  chỉ-Python={counts['only_python']:3d}  "
-              f"chỉ-Worker={counts['only_worker']:3d}  | tính lúc Python {_at(at_shadow.get(day))}, Worker {_at(at_live.get(day))}")
-    print("Tổng:", json.dumps(summary))
+        logger.info(
+            "post_rollup_compare_day",
+            day=day,
+            exact=counts["exact"],
+            differ=counts["differ"],
+            only_python=counts["only_python"],
+            only_worker=counts["only_worker"],
+            python_computed_at=_at(at_shadow.get(day)),
+            worker_computed_at=_at(at_live.get(day)),
+        )
+    logger.info("post_rollup_compare_total", **summary)
     for sample in samples:
-        print("  ví dụ lệch:", json.dumps(sample, ensure_ascii=False, default=str))
+        logger.info("post_rollup_compare_sample", sample=json.dumps(sample, ensure_ascii=False, default=str))
 
 
 if __name__ == "__main__":

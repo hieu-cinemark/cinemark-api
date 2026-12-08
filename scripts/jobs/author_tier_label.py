@@ -12,14 +12,23 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import json
 
+from app.core.logging import get_logger
 from app.services.ai_jobs.author_model import label_with_model
+from scripts.common.labeling import add_dry_run_argument
 
-if __name__ == "__main__":
+logger = get_logger(__name__)
+
+
+def main() -> None:
+    """Điểm vào dòng lệnh: gắn tầng cho tác giả chưa có nhãn bằng model local và log kết quả."""
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--dry-run", action="store_true", help="dự đoán và đếm, không ghi D1")
+    add_dry_run_argument(parser, "dự đoán và đếm, không ghi D1")
     parser.add_argument("--threshold", type=float, help="ghi đè ngưỡng xác suất (mặc định đọc proxy_settings)")
     args = parser.parse_args()
     result = asyncio.run(label_with_model(threshold=args.threshold, dry_run=args.dry_run))
-    print(json.dumps(result, ensure_ascii=False, indent=1))
+    logger.info("author_tier_label_finished", **result)
+
+
+if __name__ == "__main__":
+    main()

@@ -117,8 +117,12 @@ def plan_budget(day: dict[str, Any], *, daily_cap: int, reserve: int, hour_cap: 
     được /usage thì chỉ dùng một phần tư trần mỗi giờ (và không quá `daily_cap`)."""
     if day.get("remaining") is None:
         budget = hour_cap // 4
-        return (min(budget, daily_cap) if daily_cap > 0 else budget), None
-    remaining, resets_in = int(day["remaining"]), int(day.get("resets_in") or 0)
+        if daily_cap > 0:
+            budget = min(budget, daily_cap)
+        return budget, None
+
+    remaining = int(day["remaining"])
+    resets_in = int(day.get("resets_in") or 0)
     if daily_cap > 0 and day.get("used") is not None:
         remaining = min(remaining, max(0, daily_cap - int(day["used"])))
     return max(0, remaining - reserve), resets_in
@@ -128,19 +132,21 @@ async def _movie_priority() -> dict[str, float]:
     """movie_id -> số ngày lệch khỏi ngày chiếu (nhỏ = gần ngày chiếu, cào trước)."""
     rows = await d1_exec(select(movies.c.id, movies.c.released_at), quiet=True) or []
     today = datetime.now(tz=UTC).date()
-    out: dict[str, float] = {}
+    priority: dict[str, float] = {}
     for row in rows:
         try:
-            out[row["id"]] = abs((datetime.fromisoformat(str(row["released_at"])[:10]).date() - today).days)
+            release_date = datetime.fromisoformat(str(row["released_at"])[:10]).date()
+            priority[row["id"]] = abs((release_date - today).days)
         except TypeError, ValueError:
-            out[row["id"]] = 365.0
-    return out
+            priority[row["id"]] = 365.0
+    return priority
 
 
 _stop_requested = False
 
 
 def round_status() -> dict[str, Any]:
+    """Trạng thái lượt Omar trong tiến trình này kèm cờ stop_requested, cho dashboard. Trả về dict."""
     return {**_round, "stop_requested": _stop_requested}
 
 
@@ -149,10 +155,15 @@ async def round_status_full() -> dict[str, Any]:
     if _round["running"] or _round["started_at"]:
         return round_status()
     saved = await last_round()
-    return {**(saved or _round), "running": False, "stop_requested": False}
+    if saved:
+        status = saved
+    else:
+        status = _round
+    return {**status, "running": False, "stop_requested": False}
 
 
 def is_running() -> bool:
+    """Có lượt Omar đang chạy trong tiến trình này không. Trả về True/False."""
     return bool(_round["running"])
 
 
@@ -212,8 +223,14 @@ class _OmarRound:
         spend: Budget,
         now: datetime,
     ) -> None:
-        self.client, self.api_key, self.redis = client, api_key, redis
-        self.state, self.stats, self.pacer, self.spend, self.now = state, stats, pacer, spend, now
+        self.client = client
+        self.api_key = api_key
+        self.redis = redis
+        self.state = state
+        self.stats = stats
+        self.pacer = pacer
+        self.spend = spend
+        self.now = now
         self.halted = False
         self.entries: dict[str, dict[str, Any]] = {}  # con trỏ đang cào trong lượt này (crawl_page)
         self.failures: dict[str, int] = {}
@@ -226,6 +243,7 @@ class _OmarRound:
     # --- trạng thái chung -------------------------------------------------------------------------------------------
 
     def should_stop(self) -> bool:
+        """Lượt cần dừng chưa: có lệnh dừng từ dashboard hoặc đã bị halt (hết hạn mức, key sai). Trả về True/False."""
         return _stop_requested or self.halted
 
     def halt(self, exc: OmarStop) -> None:
@@ -235,88 +253,109 @@ class _OmarRound:
             self.stats["stopped"] = str(exc)[:100]
             log_stop(exc)
 
-    def entry_of(self, kw: dict[str, Any]) -> dict[str, Any]:
-        return self.state.get(kw["id"]) or {}
+    def entry_of(self, keyword: dict[str, Any]) -> dict[str, Any]:
+        """Con trỏ/thông tin đã lưu của hashtag (dict rỗng nếu chưa có). Trả về dict."""
+        return self.state.get(keyword["id"]) or {}
 
-    async def save(self, kw_id: str, entry: dict[str, Any]) -> None:
-        self.state[kw_id] = entry
+    async def save(self, keyword_id: str, entry: dict[str, Any]) -> None:
+        """Lưu con trỏ của hashtag vào bộ nhớ lượt và Redis (lỗi Redis chỉ cảnh báo). Không trả gì."""
+        self.state[keyword_id] = entry
         try:
-            await self.redis.hset(STATE_KEY, kw_id, json.dumps(entry))
+            await self.redis.hset(STATE_KEY, keyword_id, json.dumps(entry))
         except Exception as exc:  # noqa: BLE001 - mất con trỏ chỉ làm lần sau cào lại từ đầu
             logger.warning("omar_state_save_failed", error=exc)
 
     # --- chọn hashtag -----------------------------------------------------------------------------------------------
 
-    def missing(self, kw: dict[str, Any]) -> bool:
-        return (self.entry_of(kw).get("missing_at") or "") >= self.missing_before
+    def missing(self, keyword: dict[str, Any]) -> bool:
+        """Hashtag bị đánh dấu không có trên TikTok gần đây (chưa tới lúc kiểm tra lại) không. Trả về True/False."""
+        return (self.entry_of(keyword).get("missing_at") or "") >= self.missing_before
 
-    def todo(self, kw: dict[str, Any]) -> bool:
-        entry = self.entry_of(kw)
-        return not self.missing(kw) and (not entry.get("done_at") or entry["done_at"] < self.recrawl_before)
+    def todo(self, keyword: dict[str, Any]) -> bool:
+        """Hashtag cần cào ở lượt này không: không bị missing, và chưa cào xong hoặc đã tới hạn cào lại. Trả về True/False."""
+        entry = self.entry_of(keyword)
+        if self.missing(keyword):
+            return False
+        if not entry.get("done_at"):
+            return True
+        return entry["done_at"] < self.recrawl_before
 
     def plan_keywords(
         self, keywords: list[dict[str, Any]], priority: dict[str, float]
     ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
         """(cần cào, cào lại, cần làm mới hashtag_info). Hashtag chưa cào trang nào trước (hashtag mới thêm), rồi phim gần ngày
         chiếu trước; cào lại thì hashtag xong lâu nhất trước."""
-        deep = sorted(
-            (kw for kw in keywords if self.todo(kw)),
-            key=lambda kw: (
-                int(self.entry_of(kw).get("pages") or 0) > 0,
-                priority.get(kw["movie_id"], 365.0),
-                kw["id"],
-            ),
-        )
-        fresh = sorted(
-            (
-                kw
-                for kw in keywords
-                if not self.todo(kw)
-                and not self.missing(kw)
-                and (self.entry_of(kw).get("done_at") or "") < self.recrawl_gap_before
-            ),
-            key=lambda kw: self.entry_of(kw).get("done_at") or "",
-        )
-        stale_info = [kw for kw in keywords if (self.entry_of(kw).get("info_at") or "") < self.info_before]
+
+        def deep_order(keyword: dict[str, Any]) -> tuple[bool, float, str]:
+            """Khoá sắp xếp hàng cần cào: chưa cào trang nào trước, rồi phim gần ngày chiếu, rồi theo id."""
+            started = int(self.entry_of(keyword).get("pages") or 0) > 0
+            return started, priority.get(keyword["movie_id"], 365.0), keyword["id"]
+
+        def fresh_order(keyword: dict[str, Any]) -> str:
+            """Khoá sắp xếp hàng cào lại: hashtag xong lâu nhất trước."""
+            return self.entry_of(keyword).get("done_at") or ""
+
+        deep_candidates = []
+        for keyword in keywords:
+            if self.todo(keyword):
+                deep_candidates.append(keyword)
+        deep = sorted(deep_candidates, key=deep_order)
+
+        fresh_candidates = []
+        for keyword in keywords:
+            if self.todo(keyword) or self.missing(keyword):
+                continue
+            if (self.entry_of(keyword).get("done_at") or "") < self.recrawl_gap_before:
+                fresh_candidates.append(keyword)
+        fresh = sorted(fresh_candidates, key=fresh_order)
+
+        stale_info = []
+        for keyword in keywords:
+            if (self.entry_of(keyword).get("info_at") or "") < self.info_before:
+                stale_info.append(keyword)
         return deep, fresh, stale_info
 
     # --- gọi Omar ---------------------------------------------------------------------------------------------------
 
-    async def refresh_info(self, kw: dict[str, Any]) -> None:
+    async def refresh_info(self, keyword: dict[str, Any]) -> None:
         """Tổng video / lượt xem của một hashtag (hashtag_info), làm mới mỗi settings.omar_hashtag_info_days ngày."""
         if self.should_stop() or not self.spend.take():
             return
         self.stats["requests"] += 1
         try:
-            info = await fetch_hashtag_info(self.client, self.pacer, self.api_key, str(kw["keyword"]).lstrip("#"))
+            info = await fetch_hashtag_info(self.client, self.pacer, self.api_key, str(keyword["keyword"]).lstrip("#"))
         except OmarStop:
             raise
         except Exception as exc:  # noqa: BLE001 - thử lại sau một ngày (lùi info_at), không phải mỗi lượt
-            logger.warning("omar_hashtag_info_failed", hashtag=kw["keyword"], error=exc)
+            logger.warning("omar_hashtag_info_failed", hashtag=keyword["keyword"], error=exc)
             retry_at = datetime.now(tz=UTC) - timedelta(days=settings.omar_hashtag_info_days - 1)
-            await self.save(kw["id"], {**self.entry_of(kw), "info_at": retry_at.isoformat()})
+            await self.save(keyword["id"], {**self.entry_of(keyword), "info_at": retry_at.isoformat()})
             return
-        await self.save(kw["id"], {**self.entry_of(kw), **info, "info_at": datetime.now(tz=UTC).isoformat()})
+        await self.save(keyword["id"], {**self.entry_of(keyword), **info, "info_at": datetime.now(tz=UTC).isoformat()})
 
     async def fetch(
-        self, kw: dict[str, Any], cursor: str, hashtag_id: str | None = None
+        self, keyword: dict[str, Any], cursor: str, hashtag_id: str | None = None
     ) -> tuple[list[dict[str, Any]], str | None, str | None] | None:
         """Một trang video của hashtag, đã map và publish lên Kafka; None khi trang lỗi (lượt sau thử lại đúng trang đó)."""
         try:
             videos, next_cursor, hashtag_id = await fetch_page(
-                self.client, self.pacer, self.api_key, str(kw["keyword"]).lstrip("#"), cursor, hashtag_id
+                self.client, self.pacer, self.api_key, str(keyword["keyword"]).lstrip("#"), cursor, hashtag_id
             )
         except OmarStop:
             raise
         except Exception as exc:  # noqa: BLE001 - một trang lỗi: để lượt sau thử lại đúng trang đó
             self.stats["failed"] += 1
-            logger.warning("omar_page_failed", hashtag=kw["keyword"], cursor=cursor, error=exc)
+            logger.warning("omar_page_failed", hashtag=keyword["keyword"], cursor=cursor, error=exc)
             return None
         self.stats["requests"] += 1
-        mapped = [video for video in (map_video(raw) for raw in videos) if video is not None]
+        mapped = []
+        for raw_video in videos:
+            video = map_video(raw_video)
+            if video is not None:
+                mapped.append(video)
         self.stats["videos"] += len(mapped)
-        await count_cooccur(str(kw["keyword"]), kw["id"], mapped)
-        await publish_videos(mapped, kw["id"], self.stats)
+        await count_cooccur(str(keyword["keyword"]), keyword["id"], mapped)
+        await publish_videos(mapped, keyword["id"], self.stats)
         return videos, next_cursor, hashtag_id
 
     async def run_comments(self, comment_budget: Budget, workers: int) -> None:
@@ -332,86 +371,95 @@ class _OmarRound:
 
     # --- cào từng trang ---------------------------------------------------------------------------------------------
 
-    def _entry_for_crawl(self, kw_id: str) -> dict[str, Any]:
+    def _entry_for_crawl(self, keyword_id: str) -> dict[str, Any]:
         """Con trỏ của hashtag trong lượt này; hashtag đã xong và đến hạn cào lại thì bắt đầu từ đầu (giữ số liệu hashtag_info)."""
-        entry = self.entries.get(kw_id)
+        entry = self.entries.get(keyword_id)
         if entry is None:
-            entry = self.state.get(kw_id) or {}
+            entry = self.state.get(keyword_id) or {}
             if entry.get("done_at"):
-                entry = {k: entry[k] for k in RESET_KEEP if k in entry}
+                kept_entry = {}
+                for field_name in RESET_KEEP:
+                    if field_name in entry:
+                        kept_entry[field_name] = entry[field_name]
+                entry = kept_entry
             entry.setdefault("started_at", self.now.isoformat())
-            self.entries[kw_id] = entry
+            self.entries[keyword_id] = entry
         return entry
 
-    async def crawl_page(self, kw: dict[str, Any]) -> float | None:
-        """MỘT trang của hashtag `kw` (cào tới hết bằng nhiều lần gọi xen kẽ với hashtag khác - run_round_robin). Trả về
+    async def crawl_page(self, keyword: dict[str, Any]) -> float | None:
+        """MỘT trang của hashtag `keyword` (cào tới hết bằng nhiều lần gọi xen kẽ với hashtag khác - run_round_robin). Trả về
         số giây chờ trước trang kế, hoặc None khi hashtag xong / để đó tới lượt sau / hết ngân sách. Con trỏ lưu sau mỗi
         trang nên lượt sau đi tiếp."""
-        kw_id = kw["id"]
-        if kw_id in manual_running:
+        keyword_id = keyword["id"]
+        if keyword_id in manual_running:
             return None  # đang được cào riêng (crawl_hashtag_now)
-        entry = self._entry_for_crawl(kw_id)
+        entry = self._entry_for_crawl(keyword_id)
         if self.should_stop() or not self.spend.take():
             return None
         cursor = entry.get("cursor") or "0"
         try:
-            result = await self.fetch(kw, cursor, entry.get("hashtag_id"))
+            result = await self.fetch(keyword, cursor, entry.get("hashtag_id"))
         except OmarStop as exc:
             self.halt(exc)
             return None
-        ever_done = bool(self.entry_of(kw).get("done_at"))  # đã từng cào xong: có thật, chỉ lỗi tạm
+        ever_done = bool(self.entry_of(keyword).get("done_at"))  # đã từng cào xong: có thật, chỉ lỗi tạm
         if result is None and cursor == "0" and not entry.get("pages") and not ever_done:
             # Trang 1 lỗi (sau các lần thử lại trong omar_get) ở hashtag chưa từng lấy được trang nào: hashtag không
             # có trên TikTok (Omar trả 424 - biến thể AI tự đặt như #ChiChiEmEm32026). Bỏ qua, kiểm tra lại sau
             # settings.omar_missing_recheck_hours giờ (phim sắp chiếu có thể có hashtag sau).
             entry["missing_at"] = datetime.now(tz=UTC).isoformat()
             self.stats["missing"] = int(self.stats.get("missing") or 0) + 1
-            await self.save(kw_id, entry)
+            await self.save(keyword_id, entry)
             return None
         if result is None:
             # Trang lỗi (sau các lần thử lại trong omar_get): thử lại đúng trang đó sau một lúc, xen các hashtag khác.
-            self.failures[kw_id] = self.failures.get(kw_id, 0) + 1
-            return None if self.failures[kw_id] >= MAX_PAGE_FAILURES else 30.0 * self.failures[kw_id]
-        self.failures[kw_id] = 0
+            self.failures[keyword_id] = self.failures.get(keyword_id, 0) + 1
+            if self.failures[keyword_id] >= MAX_PAGE_FAILURES:
+                return None
+            return 30.0 * self.failures[keyword_id]
+        self.failures[keyword_id] = 0
         entry.pop("missing_at", None)
         videos, next_cursor, hashtag_id = result
         if hashtag_id:
             entry["hashtag_id"] = hashtag_id
         if not videos and cursor != "0":
-            wait = await self._handle_empty_page(kw, kw_id, entry, cursor, next_cursor)
+            wait = await self._handle_empty_page(keyword, keyword_id, entry, cursor, next_cursor)
             if wait is not _CONTINUE:
                 return wait
-        self.empty_tries[kw_id] = 0
+        self.empty_tries[keyword_id] = 0
         entry["pages"] = int(entry.get("pages") or 0) + 1
         if videos:
             entry.pop("stalls", None)
-        empty = 0 if videos else int(entry.get("empty") or 0) + 1
+        if videos:
+            empty = 0
+        else:
+            empty = int(entry.get("empty") or 0) + 1
         if next_cursor is None or empty >= _MAX_EMPTY_PAGES:
             entry.update(cursor=None, empty=0, stalls=0, done_at=datetime.now(tz=UTC).isoformat(), fresh_at=None)
             self.stats["finished"] += 1
-            logger.info("omar_hashtag_finished", hashtag=kw["keyword"], pages=entry["pages"])
-            await self.save(kw_id, entry)
+            logger.info("omar_hashtag_finished", hashtag=keyword["keyword"], pages=entry["pages"])
+            await self.save(keyword_id, entry)
             return None
         entry.update(cursor=next_cursor, empty=empty)
-        await self.save(kw_id, entry)
+        await self.save(keyword_id, entry)
         return _KEYWORD_GAP_SECONDS
 
     async def _handle_empty_page(
-        self, kw: dict[str, Any], kw_id: str, entry: dict[str, Any], cursor: str, next_cursor: str | None
+        self, keyword: dict[str, Any], keyword_id: str, entry: dict[str, Any], cursor: str, next_cursor: str | None
     ) -> Any:
         """Trang rỗng giữa chừng: thường chỉ bị giới hạn tạm thời - chờ vài phút rồi gọi lại đúng cursor. Trả về số giây chờ,
         None (để đó tới lượt sau) hoặc _CONTINUE (coi như trang bình thường)."""
-        self.empty_tries[kw_id] = self.empty_tries.get(kw_id, 0) + 1
-        if self.empty_tries[kw_id] <= _EMPTY_RETRIES:
+        self.empty_tries[keyword_id] = self.empty_tries.get(keyword_id, 0) + 1
+        if self.empty_tries[keyword_id] <= _EMPTY_RETRIES:
             self.stats["empty_retries"] = int(self.stats.get("empty_retries") or 0) + 1
-            return _EMPTY_RETRY_SECONDS * self.empty_tries[kw_id]
+            return _EMPTY_RETRY_SECONDS * self.empty_tries[keyword_id]
         if next_cursor is None:
             # Vẫn rỗng: để đó (giữ cursor, lượt sau gọi lại); _MAX_STALL_ROUNDS lượt liền thì coi là đã hết.
             entry["stalls"] = int(entry.get("stalls") or 0) + 1
             if entry["stalls"] < _MAX_STALL_ROUNDS:
                 self.stats["stalled"] = int(self.stats.get("stalled") or 0) + 1
-                logger.info("omar_hashtag_stalled", hashtag=kw["keyword"], cursor=cursor, stalls=entry["stalls"])
-                await self.save(kw_id, entry)
+                logger.info("omar_hashtag_stalled", hashtag=keyword["keyword"], cursor=cursor, stalls=entry["stalls"])
+                await self.save(keyword_id, entry)
                 return None
         return _CONTINUE
 
@@ -420,14 +468,14 @@ class _OmarRound:
     async def refresh_stale_info(self, stale_info: list[dict[str, Any]]) -> None:
         """Làm mới hashtag_info trên tối đa settings.omar_concurrency worker song song - mỗi hashtag chỉ ở một worker."""
         queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
-        for kw in stale_info:
-            queue.put_nowait(kw)
+        for keyword in stale_info:
+            queue.put_nowait(keyword)
 
         async def worker() -> None:
             while not queue.empty() and not self.should_stop() and not self.spend.exhausted:
-                kw = queue.get_nowait()
+                keyword = queue.get_nowait()
                 try:
-                    await self.refresh_info(kw)
+                    await self.refresh_info(keyword)
                 except OmarStop as exc:
                     self.halt(exc)
 
@@ -473,9 +521,60 @@ async def _load_state(redis: Any) -> dict[str, dict[str, Any]]:
     state: dict[str, dict[str, Any]] = {}
     for key, value in (await redis.hgetall(STATE_KEY) or {}).items():
         parsed = loads_or_none(value, source="omar_hashtag_state")
-        if parsed is not None:
-            state[key.decode() if isinstance(key, bytes) else key] = parsed
+        if parsed is None:
+            continue
+        if isinstance(key, bytes):
+            state[key.decode()] = parsed
+        else:
+            state[key] = parsed
     return state
+
+
+class _BudgetPlan:
+    """Kết quả lập ngân sách của một lượt: số request được dùng, mốc reset hạn mức ngày, nhịp mỗi phút, số worker."""
+
+    def __init__(
+        self, budget: int, reset_at: datetime | None, per_minute: int, workers: int, day_remaining: Any
+    ) -> None:
+        self.budget = budget
+        self.reset_at = reset_at
+        self.per_minute = per_minute
+        self.workers = workers
+        self.day_remaining = day_remaining
+
+
+async def _enabled_hashtags() -> list[dict[str, Any]]:
+    """Từ khoá TikTok đang bật dạng hashtag (bắt đầu bằng "#") - chỉ những từ khoá này cào được bằng Omar hashtag."""
+    keywords = []
+    for enabled_keyword in await get_enabled_keywords(platform="tiktok"):
+        if str(enabled_keyword["keyword"]).startswith("#"):
+            keywords.append(enabled_keyword)
+    return keywords
+
+
+async def _plan_budget_for_round(api_key: str, client: httpx.AsyncClient, stats: dict[str, Any]) -> _BudgetPlan:
+    """Đọc hạn mức Omar còn lại và các giới hạn người dùng đặt, rồi tính ngân sách của lượt (ghi budget và per_minute vào stats)."""
+    usage = await fetch_usage(api_key, client)
+    # Tổng request mỗi ngày và số request đồng thời người dùng đặt ở tab Omar (0 = theo gói / settings.omar_concurrency).
+    limits = await omar_limits()
+    daily_cap = limits["daily_requests"]
+    workers = limits["concurrency"] or settings.omar_concurrency
+    day = (usage or {}).get("day") or {}
+    per_minute = int(((usage or {}).get("minute") or {}).get("limit") or 0) or settings.omar_requests_per_minute
+    hour_cap = per_minute * 55
+    if settings.omar_requests_per_hour > 0:
+        hour_cap = min(hour_cap, settings.omar_requests_per_hour)
+    budget, resets_in = plan_budget(day, daily_cap=daily_cap, reserve=settings.omar_daily_reserve, hour_cap=hour_cap)
+    reset_at = None
+    if resets_in is not None:
+        reset_at = datetime.now(tz=UTC) + timedelta(seconds=resets_in)
+    stats["budget"] = budget
+    cap = await omar_requests_cap()
+    if cap > 0:
+        stats["per_minute"] = min(per_minute, cap)
+    else:
+        stats["per_minute"] = per_minute
+    return _BudgetPlan(budget, reset_at, per_minute, workers, day.get("remaining"))
 
 
 async def run_omar_round(live: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -488,14 +587,17 @@ async def run_omar_round(live: dict[str, Any] | None = None) -> dict[str, Any]:
     Ngân sách: CHẠY LIÊN TỤC - toàn bộ hạn mức ngày tự đặt còn lại (omar_daily_requests, trừ settings.omar_daily_reserve) dùng
     ngay trong lượt, hết thì chờ reset / key mới (key đọc lại từ D1 mỗi lượt).
     Nhịp gọi cũng theo giới hạn mỗi phút của gói - nâng gói Omar thì tự chạy nhanh/nhiều hơn."""
-    row = await get_omar_api_settings()
-    api_key = ((row or {}).get("api_key") or "").strip()
-    stats: dict[str, Any] = live if live is not None else {}
+    api_settings = await get_omar_api_settings()
+    api_key = ((api_settings or {}).get("api_key") or "").strip()
+    if live is not None:
+        stats: dict[str, Any] = live
+    else:
+        stats = {}
     stats.update(keywords=0, requests=0, videos=0, published=0, skipped_seen=0, failed=0, finished=0)
     if not api_key:
         logger.info("omar_round_skipped_no_key")
         return {**stats, "skipped": "no_key"}
-    keywords = [k for k in await get_enabled_keywords(platform="tiktok") if str(k["keyword"]).startswith("#")]
+    keywords = await _enabled_hashtags()
     if not keywords:
         return {**stats, "skipped": "no_keywords"}
 
@@ -504,51 +606,39 @@ async def run_omar_round(live: dict[str, Any] | None = None) -> dict[str, Any]:
     now = datetime.now(tz=UTC)
 
     async with httpx.AsyncClient(timeout=httpx.Timeout(60.0)) as client:
-        usage = await fetch_usage(api_key, client)
-        # Tổng request mỗi ngày và số request đồng thời người dùng đặt ở tab Omar (0 = theo gói / settings.omar_concurrency).
-        limits = await omar_limits()
-        daily_cap, workers = limits["daily_requests"], limits["concurrency"] or settings.omar_concurrency
-        day = (usage or {}).get("day") or {}
-        per_minute = int(((usage or {}).get("minute") or {}).get("limit") or 0) or settings.omar_requests_per_minute
-        hour_cap = per_minute * 55
-        if settings.omar_requests_per_hour > 0:
-            hour_cap = min(hour_cap, settings.omar_requests_per_hour)
-        budget, resets_in = plan_budget(
-            day, daily_cap=daily_cap, reserve=settings.omar_daily_reserve, hour_cap=hour_cap
-        )
-        reset_at = datetime.now(tz=UTC) + timedelta(seconds=resets_in) if resets_in is not None else None
-        stats["budget"] = budget
-        cap = await omar_requests_cap()
-        stats["per_minute"] = min(per_minute, cap) if cap > 0 else per_minute
-        if budget <= 0:
-            logger.info("omar_round_no_budget", remaining=day.get("remaining"))
-            if reset_at is not None:
-                await set_pause("quota", reset_at + timedelta(seconds=RESUME_SLACK_SECONDS))
+        plan = await _plan_budget_for_round(api_key, client, stats)
+        if plan.budget <= 0:
+            logger.info("omar_round_no_budget", remaining=plan.day_remaining)
+            if plan.reset_at is not None:
+                await set_pause("quota", plan.reset_at + timedelta(seconds=RESUME_SLACK_SECONDS))
             return {**stats, "skipped": "no_budget"}
-        spend = Budget(budget)
+        spend = Budget(plan.budget)
         # Bình luận chạy SONG SONG với phần hashtag cần cào, tối đa settings.omar_comments_budget_share ngân sách, và TRƯỚC phần
         # cào lại bằng ngân sách dư (phần đó dùng hết hạn mức còn lại nên đặt sau thì bình luận không bao giờ tới lượt).
-        comment_budget = Budget(int(budget * settings.omar_comments_budget_share), parent=spend)
+        comment_budget = Budget(int(plan.budget * settings.omar_comments_budget_share), parent=spend)
         omar_round = _OmarRound(
             client=client,
             api_key=api_key,
             redis=redis,
             state=state,
             stats=stats,
-            pacer=Pacer(per_minute),
+            pacer=Pacer(plan.per_minute),
             spend=spend,
             now=now,
         )
         deep, fresh, stale_info = omar_round.plan_keywords(keywords, await _movie_priority())
         await omar_round.run(
-            deep=deep, fresh=fresh, stale_info=stale_info, workers=workers, comment_budget=comment_budget
+            deep=deep, fresh=fresh, stale_info=stale_info, workers=plan.workers, comment_budget=comment_budget
         )
 
-    pending = sum(1 for kw in keywords if omar_round.todo(kw))
+    pending = 0
+    for keyword in keywords:
+        if omar_round.todo(keyword):
+            pending += 1
     stats["pending_keywords"] = pending
     if not _stop_requested:
         try:
-            await pause_after_round(stats, api_key, reset_at, spend.exhausted)
+            await pause_after_round(stats, api_key, plan.reset_at, spend.exhausted)
         except Exception as exc:  # noqa: BLE001 - không ghi được thì lượt sau tự kiểm tra hạn mức như trước
             logger.warning("omar_pause_save_failed", error=exc)
     if _stop_requested:

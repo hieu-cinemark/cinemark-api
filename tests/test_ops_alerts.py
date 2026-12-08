@@ -81,7 +81,7 @@ def test_wallet_error_detection():
 
 
 def test_vn_date_rolls_at_vn_midnight():
-    assert ops_alerts.vn_date(datetime(2026, 10, 13, 17, 30, tzinfo=UTC)) == "2026-10-14"
+    assert ops_alerts.vn_day(datetime(2026, 10, 13, 17, 30, tzinfo=UTC)) == "2026-10-14"
 
 
 @pytest.mark.asyncio

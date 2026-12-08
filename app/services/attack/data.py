@@ -11,7 +11,8 @@ from typing import Any
 import numpy as np
 from sqlalchemy import func, literal_column, select, text
 
-from app.repositories.d1.comment_hourly import movie_comment_hourly, vn_hour
+from app.core.time import vn_hour
+from app.repositories.d1.comment_hourly import movie_comment_hourly
 from app.repositories.d1.post_filters import relevant_post
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import comments as comments_table
@@ -68,17 +69,14 @@ async def load_events(movie_id: str) -> list[str]:
 # 02/12/2026: index một phần theo giờ chỉ chứa bình luận chê. Đi từ bình luận chê trong khung giờ rồi mới nối sang bài của phim:
 # đo Trại Buôn Người 10-12/10, cùng 2.000 kết quả: 5.920 dòng đọc / 225 ms thay vì 107.687 dòng / 1,9 giây (bản cũ duyệt mọi bài
 # của phim qua idx_comments_post_time_all). Planner tự chọn idx_comments_sentiment_scraped_at (255 nghìn dòng / 23 giây) nên phải
-# INDEXED BY, và điều kiện phải là chữ 'negative' (không phải tham số) để khớp WHERE của index.
-NEGATIVE_TIME_INDEX_SQL = (
-    "CREATE INDEX IF NOT EXISTS idx_comments_negative_time ON comments (COALESCE(posted_at, scraped_at)) "
-    "WHERE sentiment = 'negative'"
-)
+# INDEXED BY, và điều kiện phải là chữ 'negative' (không phải tham số) để khớp WHERE của index. Index idx_comments_negative_time
+# (COALESCE(posted_at, scraped_at)) WHERE sentiment = 'negative' do Drizzle/migration của cinemark quản lý.
 
 
 async def load_negative_comments(movie_id: str, now: datetime, hours: int = 48) -> list[dict[str, Any]]:
     """Bình luận chê có nội dung (bỏ nhãn 'rule') của bài liên quan tới phim, đăng trong `hours` giờ trước `now`.
 
-    Đi qua idx_comments_negative_time (xem NEGATIVE_TIME_INDEX_SQL); database chưa có index đó thì chạy bản cũ đi từ bài của phim
+    Đi qua idx_comments_negative_time (xem comment ở trên); database chưa có index đó thì chạy bản cũ đi từ bài của phim
     (30/11/2026: lọc giờ theo COALESCE(posted_at, scraped_at) khớp idx_comments_post_time_all, "+c.sentiment" chặn index sentiment)."""
     c, p = comments_table.alias("c"), posts_table.alias("p")
     since = (now - timedelta(hours=hours)).astimezone(UTC).isoformat(timespec="seconds")

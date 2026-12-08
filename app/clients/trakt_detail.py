@@ -122,7 +122,7 @@ async def detail(movie_id: str) -> dict[str, Any]:
     """Gộp mọi phần của trang chi tiết; thiếu phim thì NotFoundError, phần phụ Trakt lỗi thì rỗng."""
     summary = await trakt.movie(movie_id)
     if not summary:
-        raise NotFoundError("Trakt has no movie with this id")
+        raise NotFoundError("Trakt has no movie with this id", error_code="trakt_movie_not_found")
 
     async def optional(path: str, params: dict[str, Any] | None = None) -> Any:
         try:

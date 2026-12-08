@@ -12,8 +12,8 @@ Từ 23/11/2026 toàn bộ bảng cấu hình nằm ở D1 `cinemark-config-db`;
 
 - cinemark-api dựng query bằng SQLAlchemy Core (dialect SQLite) rồi gửi qua `d1_exec(..., database="config")`. Các file `config_db/accounts.py`,
   `schedules.py`, `ai_config.py`, `cleanup.py`, `omar.py`, `proxy_settings.py` là lớp mỏng giữ tên hàm cũ cho nơi gọi.
-- cinemark-api là nơi TẠO bảng (`ensure_tables`, `IF NOT EXISTS`, chạy ở lần dùng đầu và khi khởi động). spider-hub chỉ đọc/ghi dữ liệu, nên
-  deploy cinemark-api trước khi chạy spider-hub trên một database trống.
+- Bảng do Drizzle + migration của cinemark tạo (từ 07/12/2026 cinemark-api không còn `ensure_tables` / CREATE). cinemark-api và spider-hub chỉ
+  đọc/ghi dữ liệu; database trống thì áp migration của cinemark trước.
 - spider-hub không dùng SQLAlchemy: `db/d1.py` là client httpx đồng bộ, `db/d1_pool.py` viết SQL SQLite trực tiếp (thời gian tính ở Python).
   Script trong `scripts/` dùng `db/script_connect.py`.
 - Định dạng thời gian trong D1: chuỗi ISO-8601 UTC độ rộng cố định (`2026-11-23T02:17:34.025795+00:00`) để so sánh chuỗi đúng thứ tự.

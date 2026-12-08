@@ -31,10 +31,15 @@ async def import_parse(payload: ImportParseRequest) -> ImportParseResponse:
     except Exception as exc:
         raise ValidationError(
             f"Could not parse the pasted content ({exc}) - try describing the format more precisely, "
-            "or pasting a smaller batch."
+            "or pasting a smaller batch.",
+            error_code="import_parse_failed",
+            params={"detail": str(exc)},
         ) from exc
     if not rows:
-        raise ValidationError("No rows could be extracted from the pasted content - check the format description.")
+        raise ValidationError(
+            "No rows could be extracted from the pasted content - check the format description.",
+            error_code="import_no_rows",
+        )
     return ImportParseResponse(rows=rows)
 
 

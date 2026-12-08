@@ -48,7 +48,11 @@ async def _crawl_hashtag_now(keyword: dict[str, Any]) -> None:
     raw = await redis.hget(STATE_KEY, kw_id)
     entry = json.loads(raw) if raw else {}
     if entry.get("done_at"):
-        entry = {k: entry[k] for k in RESET_KEEP if k in entry}
+        kept_entry = {}
+        for field_name in RESET_KEEP:
+            if field_name in entry:
+                kept_entry[field_name] = entry[field_name]
+        entry = kept_entry
     entry.pop("missing_at", None)
     entry.setdefault("started_at", datetime.now(tz=UTC).isoformat())
     cursor = entry.get("cursor") or "0"
@@ -104,11 +108,14 @@ async def recrawl_hashtag_now(keyword: dict[str, Any]) -> bool:
         return False
     redis = get_redis_client()
     raw = await redis.hget(STATE_KEY, kw_id)
-    try:
-        entry = json.loads(raw) if raw else {}
-    except TypeError, ValueError:
+    entry = loads_or_none(raw, source="omar_hashtag.state")
+    if not isinstance(entry, dict):
         entry = {}
-    await redis.hset(STATE_KEY, kw_id, json.dumps({k: entry[k] for k in RESET_KEEP if k in entry}))
+    kept_entry = {}
+    for field_name in RESET_KEEP:
+        if field_name in entry:
+            kept_entry[field_name] = entry[field_name]
+    await redis.hset(STATE_KEY, kw_id, json.dumps(kept_entry))
     return crawl_hashtag_now(keyword)
 
 
@@ -160,24 +167,33 @@ async def _latest_scale() -> dict[str, dict[str, Any]]:
 
 async def hashtag_progress() -> list[dict[str, Any]]:
     """Mỗi hashtag TikTok đang bật: tên, phim, số trang đã lấy, cursor, đã cào xong lúc nào (từ Redis omar:hashtag_state)."""
-    keywords = [k for k in await get_enabled_keywords(platform="tiktok") if str(k["keyword"]).startswith("#")]
-    titles = {row["id"]: row["title"] for row in await d1_exec(select(movies.c.id, movies.c.title), quiet=True) or []}
+    keywords = []
+    for enabled_keyword in await get_enabled_keywords(platform="tiktok"):
+        if str(enabled_keyword["keyword"]).startswith("#"):
+            keywords.append(enabled_keyword)
+    titles = {}
+    for movie_row in await d1_exec(select(movies.c.id, movies.c.title), quiet=True) or []:
+        titles[movie_row["id"]] = movie_row["title"]
     raw = await get_redis_client().hgetall(STATE_KEY) or {}
     state = {}
     for key, value in raw.items():
         parsed = loads_or_none(value, source="omar_hashtag_state")
         if parsed is not None:
-            state[key.decode() if isinstance(key, bytes) else key] = parsed
-    crawled, scale = await _crawled_posts(), await _latest_scale()
+            if isinstance(key, bytes):
+                state[key.decode()] = parsed
+            else:
+                state[key] = parsed
+    crawled = await _crawled_posts()
+    scale = await _latest_scale()
     out = []
-    for kw in keywords:
-        entry = state.get(kw["id"]) or {}
-        snap = scale.get(kw["id"]) or {}
+    for keyword in keywords:
+        entry = state.get(keyword["id"]) or {}
+        snap = scale.get(keyword["id"]) or {}
         out.append(
             {
-                "keyword_id": kw["id"],
-                "hashtag": kw["keyword"],
-                "movie": titles.get(kw["movie_id"]),
+                "keyword_id": keyword["id"],
+                "hashtag": keyword["keyword"],
+                "movie": titles.get(keyword["movie_id"]),
                 "pages": int(entry.get("pages") or 0),
                 "cursor": entry.get("cursor"),
                 "done_at": entry.get("done_at"),
@@ -186,7 +202,7 @@ async def hashtag_progress() -> list[dict[str, Any]]:
                 "video_count": snap.get("video_count") or entry.get("video_count"),
                 "view_count": snap.get("view_count") or entry.get("view_count"),
                 "scale_day": snap.get("day"),
-                "crawled_posts": crawled.get(kw["id"], 0),
+                "crawled_posts": crawled.get(keyword["id"], 0),
                 "info_at": entry.get("info_at"),
                 "missing_at": entry.get("missing_at"),
             }

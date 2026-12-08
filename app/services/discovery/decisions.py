@@ -8,38 +8,17 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import Column, Integer, Table, Text, select, text
-from sqlalchemy.schema import CreateTable
+from sqlalchemy import select
 
-from app.clients.d1 import d1_query
 from app.core.logging import get_logger
-from app.repositories.d1.sql import d1_exec, d1_insert_many, metadata
+from app.repositories.d1.sql import d1_insert_many
+from app.repositories.d1.tables import hashtag_ai_decisions as decisions_table
 from app.repositories.d1.tables import keywords, movies
 
 logger = get_logger(__name__)
 
 
 RECHECK_REJECTED_DAYS = 14
-
-# Quyết định của AI cho từng tag/câu tìm (source: hashtag/query); dùng chung với query_discovery.py.
-decisions_table = Table(
-    "hashtag_ai_decisions",
-    metadata,
-    Column("movie_id", Text, primary_key=True),
-    Column("tag", Text, primary_key=True),
-    Column("display", Text, nullable=False),
-    Column("source", Text, nullable=False),
-    Column("seen", Integer, nullable=False, server_default=text("0")),
-    Column("verdict", Text),
-    Column("confidence", Integer),
-    Column("reason", Text),
-    Column("status", Text, nullable=False),
-    Column("keyword_id", Text),
-    Column("decided_at", Text, nullable=False),
-    # Cột BFS (thêm sau): tag được sinh từ từ khoá nào và ở tầng mấy.
-    Column("parent_keyword_id", Text),
-    Column("depth", Integer, nullable=False, server_default=text("0")),
-)
 
 # Thông tin phim đưa vào prompt.
 ALL_KEYWORDS = select(*(keywords.c[name] for name in ("id", "movie_id", "platform", "keyword", "enabled")))
@@ -51,13 +30,6 @@ ENABLED_MOVIES = select(
         for name in ("id", "title", "slug", "director", "cast", "distributor", "released_at", "description")
     )
 ).where(movies.c.enabled == 1)
-
-
-async def _ensure_table() -> None:
-    await d1_exec(CreateTable(decisions_table, if_not_exists=True), quiet=True)
-    # Bảng cũ thiếu cột BFS: ALTER (lỗi khi cột đã có - bỏ qua).
-    for column in ("parent_keyword_id TEXT", "depth INTEGER NOT NULL DEFAULT 0"):
-        await d1_query(f"ALTER TABLE hashtag_ai_decisions ADD COLUMN {column}", quiet=True)
 
 
 async def record_decision(

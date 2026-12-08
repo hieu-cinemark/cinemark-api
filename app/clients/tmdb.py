@@ -36,7 +36,9 @@ async def configured() -> bool:
 async def _get(path: str, params: dict[str, Any] | None = None) -> Any:
     token = await external_keys.get_key(KEY_NAME)
     if not token:
-        raise TmdbNotConfigured("TMDB token is not configured (external_api_keys in cinemark-config-db)")
+        raise TmdbNotConfigured(
+            "TMDB token is not configured (external_api_keys in cinemark-config-db)", error_code="tmdb_token_missing"
+        )
     return await get_json("TMDB", f"{BASE_URL}{path}", params=params, headers={"Authorization": f"Bearer {token}"})
 
 
@@ -53,7 +55,11 @@ def _page(data: Any) -> dict[str, Any]:
 async def movie_list(kind: str, *, region: str = "VN", language: str = "vi-VN", page: int = 1) -> dict[str, Any]:
     """now_playing / upcoming / popular / top_rated, lọc theo vùng phát hành."""
     if kind not in LISTS:
-        raise NotFoundError(f"TMDB list must be one of {', '.join(LISTS)}")
+        raise NotFoundError(
+            f"TMDB list must be one of {', '.join(LISTS)}",
+            error_code="tmdb_list_invalid",
+            params={"lists": ", ".join(LISTS)},
+        )
     return _page(await _get(f"/movie/{kind}", {"region": region, "language": language, "page": page}))
 
 
@@ -102,7 +108,7 @@ async def release_dates(movie_id: int, region: str = "VN") -> list[dict[str, Any
 async def trending(window: str = "week", *, language: str = "vi-VN", page: int = 1) -> dict[str, Any]:
     """Phim đang được quan tâm nhất trên TMDB trong ngày (day) hoặc tuần (week)."""
     if window not in ("day", "week"):
-        raise NotFoundError("TMDB trending window must be day or week")
+        raise NotFoundError("TMDB trending window must be day or week", error_code="tmdb_window_invalid")
     return _page(await _get(f"/trending/movie/{window}", {"language": language, "page": page}))
 
 
@@ -203,7 +209,7 @@ async def movie(movie_id: str, *, language: str = "vi-VN") -> dict[str, Any] | N
             return None
         movie_id = str(hits[0]["id"])
     if not movie_id.isdigit():
-        raise NotFoundError("TMDB id must be a number or an IMDb id")
+        raise NotFoundError("TMDB id must be a number or an IMDb id", error_code="tmdb_id_invalid")
     detail, reviews = await asyncio.gather(
         _get(
             f"/movie/{movie_id}",

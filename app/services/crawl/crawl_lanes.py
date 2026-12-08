@@ -16,7 +16,6 @@ Trần request mỗi giờ của tài khoản (spider-hub FACEBOOK_HOURLY_REQUES
 
 from __future__ import annotations
 
-import json
 import math
 import time
 import zlib
@@ -28,6 +27,7 @@ from sqlalchemy import select
 from app.clients.kafka import publish_crawl_request
 from app.clients.redis import REDIS_KEY_PREFIX, get_redis_client
 from app.core.config import settings
+from app.core.jsonutil import loads_or_none
 from app.core.logging import get_logger
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import keywords as keywords_table
@@ -167,9 +167,8 @@ async def run_deep_tick(now: datetime) -> int:
         queued_at = float(last_queued.get(keyword_id) or 0)
         if queued_at > cutoff:
             continue
-        try:
-            state = json.loads(raw) if raw else {}
-        except ValueError:
+        state = loads_or_none(raw, source="crawl_lanes.state")
+        if not isinstance(state, dict):
             state = {}
         if state.get("done") and not _resweep_due(state, keyword_id, today):
             continue

@@ -9,13 +9,16 @@ Chỉ in 4 ký tự cuối của key."""
 import asyncio
 import sys
 
+from app.core.logging import get_logger
 from app.services.accounts.config_db.d1_ops import get_external_api_key, set_external_api_key
+
+logger = get_logger(__name__)
 
 
 async def main(name: str, key: str) -> None:
     await set_external_api_key(name, key.strip())
     saved = await get_external_api_key(name) or ""
-    print(f"{name}: {'đã lưu ...' + saved[-4:] if saved else 'đã để trống (chưa cấu hình)'}")
+    logger.info("external_api_key_saved", name=name, configured=bool(saved), last_chars=saved[-4:] if saved else None)
 
 
 if __name__ == "__main__":

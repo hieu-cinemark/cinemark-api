@@ -26,45 +26,27 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import urlparse
 
-from sqlalchemy import Column, Integer, Table, Text, delete, func, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.sqlite import insert
 
 from app.ai.runtime import call_llm, parse_json_response
 from app.clients import crawl_queues as queues
-from app.clients.d1 import d1_query
 from app.clients.redis import REDIS_KEY_PREFIX, get_redis_client
 from app.core.config import settings
 from app.core.errors import NotFoundError, ValidationError
 from app.core.logging import get_logger
 from app.repositories.d1.keywords import get_or_create_keyword
 from app.repositories.d1.post_filters import relevant_post
-from app.repositories.d1.sql import d1_exec, metadata
-from app.repositories.d1.tables import movies
+from app.repositories.d1.sql import d1_exec
+from app.repositories.d1.tables import movies, source_pages
 from app.repositories.d1.tables import posts as posts_table
+from app.repositories.d1.tables import source_page_decisions as decisions
 from app.services.accounts.config_db.proxy_settings import crawl_setting
 from app.services.crawl.task_queue import enqueue_published
 from app.services.relevance.text_rules import normalize_title
 
 logger = get_logger(__name__)
 
-# Schema tạo/bổ sung ở _ensure_table.
-source_pages = Table(
-    "source_pages",
-    metadata,
-    Column("id", Text, primary_key=True),
-    *(Column(name, Text) for name in ("platform", "url", "page_id", "name", "movie_id")),
-    Column("enabled", Integer),
-    *(Column(name, Text) for name in ("last_queued_at", "created_at", "added_by", "ai_reason")),
-    Column("quiet_runs", Integer),
-)
-decisions = Table(
-    "source_page_decisions",
-    metadata,
-    Column("url", Text, primary_key=True),
-    *(Column(name, Text) for name in ("verdict", "movie_id")),
-    Column("confidence", Integer),
-    *(Column(name, Text) for name in ("reason", "decided_at")),
-)
 _ENABLED_SOURCES = (
     select(source_pages)
     .select_from(source_pages.outerjoin(movies, movies.c.id == source_pages.c.movie_id))
@@ -110,7 +92,6 @@ SUGGEST_PER_MOVIE = 5
 SUGGEST_MIN_POSTS = 5
 SUGGEST_SHARED = 30
 
-_TABLE_READY = False
 # Đường dẫn không phải trang (facebook.com/groups/..., /watch, /reel...) - không gợi ý.
 _NOT_A_PAGE = {
     "groups",
@@ -127,30 +108,6 @@ _NOT_A_PAGE = {
 }
 
 
-async def _ensure_table() -> None:
-    global _TABLE_READY
-    if _TABLE_READY:
-        return
-    await d1_query(
-        """CREATE TABLE IF NOT EXISTS source_pages (
-            id TEXT PRIMARY KEY, platform TEXT NOT NULL, url TEXT NOT NULL, page_id TEXT, name TEXT,
-            movie_id TEXT, enabled INTEGER NOT NULL DEFAULT 1, last_queued_at TEXT, created_at TEXT NOT NULL
-        )""",
-        quiet=True,
-    )
-    cols = {row.get("name") for row in await d1_query("PRAGMA table_info(source_pages)", quiet=True) or []}
-    for column, kind in (("added_by", "TEXT"), ("ai_reason", "TEXT"), ("quiet_runs", "INTEGER NOT NULL DEFAULT 0")):
-        if column not in cols:
-            await d1_query(f"ALTER TABLE source_pages ADD COLUMN {column} {kind}", quiet=True)
-    await d1_query(
-        """CREATE TABLE IF NOT EXISTS source_page_decisions (
-            url TEXT PRIMARY KEY, verdict TEXT NOT NULL, movie_id TEXT, confidence INTEGER, reason TEXT, decided_at TEXT NOT NULL
-        )""",
-        quiet=True,
-    )
-    _TABLE_READY = True
-
-
 _THREADS_HANDLE = re.compile(r"threads\.(?:com|net)/@([A-Za-z0-9._]{1,30})", re.IGNORECASE)
 
 
@@ -162,7 +119,9 @@ def normalize_threads_url(url: str) -> str:
     """https://www.threads.com/@<handle> (chữ thường, bỏ /post/... và query)."""
     match = _THREADS_HANDLE.search(url or "")
     if not match:
-        raise ValidationError("Threads channel URL must look like threads.com/@channel_name")
+        raise ValidationError(
+            "Threads channel URL must look like threads.com/@channel_name", error_code="threads_channel_url_invalid"
+        )
     return f"https://www.threads.com/@{match.group(1).lower()}"
 
 
@@ -170,25 +129,24 @@ def normalize_page_url(url: str) -> str:
     """https://www.facebook.com/<trang> (bỏ query/đường dẫn con, giữ profile.php?id=...)."""
     raw = url.strip()
     if not raw:
-        raise ValidationError("Page URL is required")
+        raise ValidationError("Page URL is required", error_code="page_url_required")
     if not raw.startswith("http"):
         raw = f"https://www.facebook.com/{raw.lstrip('@/')}"
     parsed = urlparse(raw)
     if "facebook.com" not in parsed.netloc:
-        raise ValidationError("Only Facebook pages are accepted (facebook.com/...)")
+        raise ValidationError("Only Facebook pages are accepted (facebook.com/...)", error_code="facebook_pages_only")
     if parsed.path.rstrip("/") == "/profile.php":
         match = re.search(r"(?:^|&)id=(\d+)", parsed.query)
         if not match:
-            raise ValidationError("profile.php URL is missing the id")
+            raise ValidationError("profile.php URL is missing the id", error_code="profile_url_id_missing")
         return f"https://www.facebook.com/profile.php?id={match.group(1)}"
     slug = parsed.path.strip("/").split("/")[0]
     if not slug or slug in _NOT_A_PAGE:
-        raise ValidationError("URL is not a page or profile")
+        raise ValidationError("URL is not a page or profile", error_code="page_url_invalid")
     return f"https://www.facebook.com/{slug}"
 
 
 async def list_sources() -> list[dict[str, Any]]:
-    await _ensure_table()
     rows = await d1_exec(
         select(source_pages, movies.c.title.label("movie_title"))
         .select_from(source_pages.outerjoin(movies, movies.c.id == source_pages.c.movie_id))
@@ -207,12 +165,11 @@ async def add_source(
     reason: str | None = None,
 ) -> dict[str, Any]:
     """movie_id None = trang chung (nhiều phim). Đường dẫn threads.com/@... là kênh Threads (đọc không đăng nhập)."""
-    await _ensure_table()
     platform = "threads" if is_threads_url(url) else "facebook"
     page_url = normalize_threads_url(url) if platform == "threads" else normalize_page_url(url)
     movie_id = (movie_id or "").strip() or None
     if movie_id and await _movie_title(movie_id) is None:
-        raise NotFoundError("Movie not found")
+        raise NotFoundError("Movie not found", error_code="movie_not_found")
     existing = await d1_exec(
         select(source_pages.c.id).where(
             source_pages.c.platform == platform,
@@ -221,7 +178,7 @@ async def add_source(
         )
     )
     if existing:
-        raise ValidationError("This page is already in the list")
+        raise ValidationError("This page is already in the list", error_code="source_page_duplicate")
     source_id = f"src_{uuid.uuid4()}"
     await d1_exec(
         insert(source_pages).values(
@@ -239,17 +196,19 @@ async def add_source(
     logger.info("source_page_added", platform=platform, url=page_url, movie_id=movie_id)
     row = await _get_source(source_id)
     if not row:
-        raise NotFoundError(f"Source page {source_id} not found after insert")
+        raise NotFoundError(
+            f"Source page {source_id} not found after insert",
+            error_code="source_page_not_found_after_insert",
+            params={"source_id": source_id},
+        )
     return row
 
 
 async def set_enabled(source_id: str, enabled: bool) -> None:
-    await _ensure_table()
     await set_source(source_id, enabled=1 if enabled else 0)
 
 
 async def delete_source(source_id: str) -> None:
-    await _ensure_table()
     await d1_exec(delete(source_pages).where(source_pages.c.id == source_id))
 
 
@@ -297,7 +256,6 @@ async def _refresh_public_plan(now: datetime) -> None:
     global _public_plan, _public_plan_at
     if _public_plan or (_public_plan_at and now - _public_plan_at < _PUBLIC_PLAN_REFRESH):
         return
-    await _ensure_table()
     rows = await d1_exec(_ENABLED_SOURCES, quiet=True)
     min_gap = timedelta(minutes=settings.facebook_public_pages_min_gap_minutes)
     plan = []
@@ -380,10 +338,9 @@ async def fill_public_pages_queue(now: datetime | None = None) -> int:
 
 
 async def run_source(source_id: str) -> bool:
-    await _ensure_table()
     source = await _get_source(source_id)
     if not source:
-        raise NotFoundError("Source page not found")
+        raise NotFoundError("Source page not found", error_code="source_page_not_found")
     if source.get("platform") == "threads":
         from app.services.crawl.threads_channels import queue_channel
 
@@ -417,7 +374,6 @@ def _page_from_post_url(url: str | None) -> str | None:
 
 async def suggestions() -> list[dict[str, Any]]:
     """Trang Facebook có nhiều bài liên quan nhất của từng phim trong SUGGEST_WINDOW_DAYS ngày, chưa có trong danh sách."""
-    await _ensure_table()
     since = (datetime.now(tz=UTC) - timedelta(days=SUGGEST_WINDOW_DAYS)).isoformat()
     p, count = posts_table.alias("p"), func.count()
     rows = (
@@ -548,14 +504,12 @@ async def _decided_urls() -> set[str]:
 
 async def pending_suggestions() -> list[dict[str, Any]]:
     """Gợi ý mà AI chưa quyết định (cho dashboard)."""
-    await _ensure_table()
     decided = await _decided_urls()
     return [s for s in await suggestions() if s["url"] not in decided]
 
 
 async def review_suggestions(*, dry_run: bool = False, limit: int | None = None) -> dict[str, int]:
     """AI duyệt các trang gợi ý chưa quyết định; trang film/shared đủ tin cậy tự thêm vào danh sách (xem docstring)."""
-    await _ensure_table()
     decided = await _decided_urls()
     candidates = [s for s in await suggestions() if s["url"] not in decided][:limit]
     stats = {"candidates": len(candidates), "asked": 0, "added": 0, "rejected": 0, "failed": 0}

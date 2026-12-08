@@ -29,8 +29,6 @@ def _run_persist(monkeypatch, platform, draft, existing):
 
     monkeypatch.setattr(posts_repo, "d1_exec", fake_exec)
     monkeypatch.setattr(posts_repo, "_configured", lambda: True)
-    monkeypatch.setattr(posts_repo, "ensure_post_indexes", noop)
-    monkeypatch.setattr(posts_repo, "ensure_post_voice_columns", noop)
     monkeypatch.setattr(posts_repo, "_snapshot", noop)
     monkeypatch.setattr(posts_repo, "_save_transcript", noop)
     monkeypatch.setattr(posts_repo, "registered_platforms", lambda: {platform})

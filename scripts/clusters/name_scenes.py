@@ -3,8 +3,8 @@ media/covers/...), chú thích các bài dùng cảnh đó và bình luận nhi�
 "Chưa rõ cảnh" chứ không đoán. Nhãn gắn theo bài đại diện của cảnh (rep_post_id) ở bảng movie_scene_labels - bảng
 movie_scenes được job post_visuals viết lại mỗi giờ nên không lưu chung. Cảnh đã có nhãn thì bỏ qua (trừ --force).
 
-    python -m scripts.tools.name_scenes --movie-id <id> --dry-run
-    python -m scripts.tools.name_scenes --movie-id <id>
+    python -m scripts.clusters.name_scenes --movie-id <id> --dry-run
+    python -m scripts.clusters.name_scenes --movie-id <id>
 """
 
 from __future__ import annotations
@@ -13,21 +13,22 @@ import argparse
 import asyncio
 import base64
 import json
-import re
 from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.dialects.sqlite import insert
 
-from app.ai.providers.client import client_for, load_provider
-from app.clients.d1 import d1_query
+from app.ai.providers.client import client_for, load_provider, parse_json_response
 from app.clients.lake import get_object
+from app.core.logging import get_logger
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import comments as comments_table
 from app.repositories.d1.tables import movie_scene_labels as movie_scene_labels_table
 from app.repositories.d1.tables import movie_scenes as movie_scenes_table
 from app.repositories.d1.tables import movies as movies_table
+
+logger = get_logger(__name__)
 
 MAX_SCENES = 8
 
@@ -103,6 +104,17 @@ def build_text(movie: dict[str, Any], scene: dict[str, Any], comments: list[str]
     return "\n".join(lines)
 
 
+def parse_scene_reply(raw: str) -> dict[str, Any] | None:
+    """Lấy object JSON từ câu trả lời của AI (có thể kèm chữ thừa quanh); không đọc được thì trả None."""
+    try:
+        parsed = parse_json_response(raw)
+    except json.JSONDecodeError:
+        return None
+    if isinstance(parsed, dict):
+        return parsed
+    return None
+
+
 async def ask(text: str, image: bytes | None) -> dict[str, Any] | None:
     cfg = await load_provider()
     client = client_for(cfg)
@@ -126,13 +138,9 @@ async def ask(text: str, image: bytes | None) -> dict[str, Any] | None:
     except Exception as exc:
         if not image:
             raise
-        print(f"  gửi ảnh lỗi ({str(exc)[:120]}), thử chỉ chữ")
+        logger.warning("scene_image_failed", error=exc, fallback="chỉ chữ")
         raw = await asyncio.to_thread(call, text)
-    match = re.search(r"\{.*\}", raw, re.DOTALL)
-    try:
-        return json.loads(match.group(0)) if match else None
-    except json.JSONDecodeError:
-        return None
+    return parse_scene_reply(raw)
 
 
 async def run(args: argparse.Namespace) -> None:
@@ -140,14 +148,6 @@ async def run(args: argparse.Namespace) -> None:
     bình luận nhiều like; không đủ căn cứ thì ghi "Chưa rõ cảnh". Nhãn lưu ở `movie_scene_labels` theo bài đại
     diện."""
     movie, scenes = await scene_context(args.movie_id)
-    if not args.dry_run:
-        # Giữ SQL thuần: CREATE TABLE IF NOT EXISTS là DDL.
-        await d1_query(
-            """CREATE TABLE IF NOT EXISTS movie_scene_labels (
-                movie_id TEXT NOT NULL, rep_post_id TEXT NOT NULL, label TEXT NOT NULL, description TEXT, confident INTEGER,
-                created_at TEXT NOT NULL, PRIMARY KEY (movie_id, rep_post_id))""",
-            timeout=60.0,
-        )
     done = set()
     if not args.force and not args.dry_run:
         rows = await d1_exec(
@@ -163,10 +163,16 @@ async def run(args: argparse.Namespace) -> None:
         image = await get_object(scene["r2_key"]) if scene.get("r2_key") else None
         result = await ask(build_text(movie, scene, comments), image)
         if not result:
-            print(f"cảnh {scene['rank']}: AI không trả JSON")
+            logger.warning("scene_name_no_json", rank=scene["rank"])
             continue
-        print(
-            f"cảnh {scene['rank']} ({scene['posts']} bài, {scene['discussions']} thảo luận) [{result.get('chac_chan')}] {result.get('ten')} - {result.get('mo_ta')}"
+        logger.info(
+            "scene_named",
+            rank=scene["rank"],
+            posts=scene["posts"],
+            discussions=scene["discussions"],
+            confidence=result.get("chac_chan"),
+            name=result.get("ten"),
+            description=result.get("mo_ta"),
         )
         if args.dry_run:
             continue

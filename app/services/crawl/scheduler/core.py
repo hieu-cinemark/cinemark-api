@@ -4,13 +4,11 @@ from __future__ import annotations
 
 import asyncio
 from datetime import datetime
-from zoneinfo import ZoneInfo
 
 from app.clients.redis import REDIS_KEY_PREFIX, get_redis_client
 from app.core.config import settings
 from app.services.accounts.config_db.schedules import list_crawl_schedules
 
-TIMEZONE = ZoneInfo("Asia/Ho_Chi_Minh")
 POLL_INTERVAL_SECONDS = 30
 # Một lượt bị lỡ vì vòng lặp bị kẹt hoặc máy đang ngủ vẫn được bắn nếu vòng lặp hồi phục trong khoảng này sau run_time.
 CATCH_UP_MINUTES = 30

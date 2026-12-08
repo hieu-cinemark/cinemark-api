@@ -3,7 +3,6 @@
 import asyncio
 import uuid
 from datetime import UTC, date, datetime, timedelta
-from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 
@@ -12,6 +11,7 @@ from app.clients.redis import REDIS_KEY_PREFIX, get_redis_client
 from app.core.config import settings
 from app.core.errors import ConflictError, NotFoundError, UpstreamError, ValidationError
 from app.core.logging import get_logger
+from app.core.time import VN_TZ
 from app.repositories.d1 import press_reviews
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import movies
@@ -32,7 +32,7 @@ def now() -> datetime:
 
 def released(value: str | None) -> bool:
     try:
-        return bool(value) and date.fromisoformat(value[:10]) <= now().astimezone(ZoneInfo("Asia/Ho_Chi_Minh")).date()
+        return bool(value) and date.fromisoformat(value[:10]) <= now().astimezone(VN_TZ).date()
     except ValueError, TypeError:
         return False
 
@@ -45,10 +45,12 @@ async def movie_for_news(movie_id: str) -> dict:
             .limit(1)
         )
     if not rows:
-        raise NotFoundError("Movie not found")
+        raise NotFoundError("Movie not found", error_code="movie_not_found")
     movie = rows[0]
     if not movie.get("enabled") or not released(movie.get("released_at")):
-        raise ValidationError("News is only available for released movies that are being tracked")
+        raise ValidationError(
+            "News is only available for released movies that are being tracked", error_code="news_not_released"
+        )
     return movie
 
 
@@ -58,7 +60,6 @@ async def cached(movie_id: str) -> dict | None:
 
 async def read_news(movie_id: str) -> dict | None:
     await movie_for_news(movie_id)
-    await press_reviews.ensure_table()
     return await cached(movie_id)
 
 
@@ -68,7 +69,6 @@ async def refresh_news(movie_id: str, *, force: bool = False) -> dict:
     cache (bổ sung trích nội dung bài nếu bản cũ chưa có); `force=True` hoặc hết hạn thì tải lại, nhóm bài và lưu
     snapshot mới."""
     movie = await movie_for_news(movie_id)
-    await press_reviews.ensure_table()
     cache = get_redis_client()
     owner = uuid.uuid4().hex
     lock = PREFIX + movie_id + ":lock"
@@ -76,7 +76,9 @@ async def refresh_news(movie_id: str, *, force: bool = False) -> dict:
         old = await cached(movie_id)
         if old:
             return old
-        raise ConflictError("News for this movie is already loading; try again later")
+        raise ConflictError(
+            "News for this movie is already loading; try again later", error_code="news_already_loading"
+        )
     old = None
     try:
         old = await cached(movie_id)
@@ -103,7 +105,9 @@ async def refresh_news(movie_id: str, *, force: bool = False) -> dict:
         if not force and await cache.get(PREFIX + movie_id + ":retry"):
             if old:
                 return old
-            raise UpstreamError("The previous news fetch did not succeed; try again later")
+            raise UpstreamError(
+                "The previous news fetch did not succeed; try again later", error_code="news_fetch_failed"
+            )
         # Giãn retry khi quota/mạng lỗi, không gọi lại ở mỗi nhịp scheduler.
         await cache.set(PREFIX + movie_id + ":retry", "1", ex=3600)
         name = press_relevance.search_title(movie["title"])

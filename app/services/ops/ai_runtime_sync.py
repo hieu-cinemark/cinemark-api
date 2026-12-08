@@ -10,12 +10,12 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from sqlalchemy import Column, Integer, Table, Text, delete, text
-from sqlalchemy.schema import CreateTable
+from sqlalchemy import delete
 
 from app.ai.providers.client import active_provider_key
 from app.core.logging import get_logger
-from app.repositories.d1.sql import d1_exec, d1_insert_many, metadata
+from app.repositories.d1.sql import d1_exec, d1_insert_many
+from app.repositories.d1.tables import ai_runtime
 from app.services.accounts.config_db.ai_config import list_ai_providers
 
 logger = get_logger(__name__)
@@ -32,14 +32,6 @@ _LEGACY_FIXED = {
     "comment_model": "",
     "post_model": "",
 }
-ai_runtime = Table(
-    "ai_runtime",
-    metadata,
-    Column("key", Text, primary_key=True),
-    *(Column(name, Text, nullable=False) for name in _TEXT_COLUMNS),
-    Column("active", Integer, nullable=False, server_default=text("0")),
-    Column("updated_at", Text, nullable=False),
-)
 
 
 async def sync_ai_runtime() -> int:
@@ -47,8 +39,6 @@ async def sync_ai_runtime() -> int:
     try:
         active = await active_provider_key()
         rows = [row for row in await list_ai_providers() if row.get("base_url")]
-        if await d1_exec(CreateTable(ai_runtime, if_not_exists=True), quiet=True) is None:
-            raise RuntimeError("ai_runtime_create_failed")
         now = datetime.now(tz=UTC).isoformat(timespec="seconds")
         await d1_insert_many(
             ai_runtime,

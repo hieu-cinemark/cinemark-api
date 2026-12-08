@@ -82,7 +82,7 @@ async def ratings(imdb_id: str) -> dict[str, Any]:
     """Điểm của một phim theo IMDb ID; giữ trong Redis 24 giờ (kể cả khi OMDb chưa có điểm)."""
     imdb_id = imdb_id.strip().lower()
     if not IMDB_ID.match(imdb_id):
-        raise NotFoundError("IMDb id must look like tt1234567")
+        raise NotFoundError("IMDb id must look like tt1234567", error_code="omdb_imdb_id_invalid")
     cache_key = _CACHE_PREFIX + imdb_id
     redis = get_redis_client()
     try:
@@ -93,17 +93,19 @@ async def ratings(imdb_id: str) -> dict[str, Any]:
         logger.warning("omdb_cache_read_failed", error=exc)
     key = await external_keys.get_key(KEY_NAME)
     if not key:
-        raise OmdbNotConfigured("OMDb API key is not configured (external_api_keys in cinemark-config-db)")
+        raise OmdbNotConfigured(
+            "OMDb API key is not configured (external_api_keys in cinemark-config-db)", error_code="omdb_key_missing"
+        )
     data = await get_json("OMDb", BASE_URL, params={"apikey": key, "i": imdb_id})
     if not isinstance(data, dict):
-        raise UpstreamError("OMDb returned an invalid response")
+        raise UpstreamError("OMDb returned an invalid response", error_code="omdb_invalid_response")
     if data.get("Response") != "True":
         error = str(data.get("Error") or "")
         if "limit" in error.lower():
-            raise UpstreamError("OMDb daily request limit reached, try again tomorrow")
+            raise UpstreamError("OMDb daily request limit reached, try again tomorrow", error_code="omdb_daily_limit")
         if "key" in error.lower():
-            raise UpstreamError("OMDb rejected the API key")
-        raise NotFoundError("Movie not found on OMDb")
+            raise UpstreamError("OMDb rejected the API key", error_code="omdb_key_rejected")
+        raise NotFoundError("Movie not found on OMDb", error_code="omdb_movie_not_found")
     result = normalize(data)
     try:
         await redis.set(cache_key, json.dumps(result, ensure_ascii=False), ex=OMDB_CACHE_SECONDS)

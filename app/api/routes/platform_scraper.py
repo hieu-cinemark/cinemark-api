@@ -14,13 +14,13 @@ from __future__ import annotations
 
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Query
 
 from app.clients.kafka import DEFAULT_COMMENTS_MAX_PAGES, publish_comments_crawl_request, publish_crawl_request
-from app.core.errors import NotFoundError, UpstreamError
+from app.core.errors import NotFoundError, UnprocessableError, UpstreamError
 from app.core.logging import get_logger
 from app.repositories.d1.keywords import get_enabled_keywords, get_keyword
-from app.repositories.d1.posts import get_post
+from app.repositories.d1.posts import post_repo
 from app.schemas.scraper import (
     JobStatus,
     RunCommentsResponse,
@@ -43,7 +43,11 @@ def build_run_route(router: APIRouter, platform: str) -> None:
         if payload.keyword_id is not None:
             keyword = await get_keyword(payload.keyword_id, platform=platform)
             if keyword is None:
-                raise NotFoundError(f"No enabled {platform} keyword {payload.keyword_id}")
+                raise NotFoundError(
+                    f"No enabled {platform} keyword {payload.keyword_id}",
+                    error_code="enabled_keyword_not_found",
+                    params={"platform": platform, "keyword_id": payload.keyword_id},
+                )
             keywords = [keyword]
         else:
             keywords = await get_enabled_keywords(platform=platform, movie_id=payload.movie_id)
@@ -133,18 +137,28 @@ def build_comments_run_route(router: APIRouter, platform: str) -> None:
         ),
     ) -> RunCommentsResponse:
         if platform != "facebook" and (access_mode is not None or max_pages == 0):
-            raise HTTPException(
-                status_code=422, detail="Anonymous access/unlimited comment pages apply only to Facebook"
+            raise UnprocessableError(
+                "Anonymous access/unlimited comment pages apply only to Facebook", error_code="comments_facebook_only"
             )
         if platform == "facebook" and access_mode == "authenticated" and max_pages == 0:
-            raise HTTPException(status_code=422, detail="Authenticated comments require a positive page limit")
-        post = await get_post(post_id)
+            raise UnprocessableError(
+                "Authenticated comments require a positive page limit", error_code="comments_page_limit_required"
+            )
+        post = await post_repo.get_post(post_id)
         if post is None:
-            raise NotFoundError(f"No post {post_id}")
+            raise NotFoundError(f"No post {post_id}", error_code="post_not_found", params={"post_id": post_id})
         if post["platform"] != platform:
-            raise UpstreamError(f"Post {post_id} is not a {platform} post")
+            raise UpstreamError(
+                f"Post {post_id} is not a {platform} post",
+                error_code="post_platform_mismatch",
+                params={"post_id": post_id, "platform": platform},
+            )
         if not post.get("url"):
-            raise UpstreamError(f"Post {post_id} has no stored url - can't bootstrap a comments crawl without one")
+            raise UpstreamError(
+                f"Post {post_id} has no stored url - can't bootstrap a comments crawl without one",
+                error_code="post_url_missing",
+                params={"post_id": post_id},
+            )
         # Trước đây bỏ qua lời gọi này khi reply_count đang lưu bằng 0 - đã bỏ vì mọi mapper
         # nền tảng (app/services/crawl/platforms.py) đều quy số đếm bị thiếu/không lấy được về 0
         # giống như số 0 thật (`payload.get(...) or 0`), nên số 0 ở đây không đáng tin là

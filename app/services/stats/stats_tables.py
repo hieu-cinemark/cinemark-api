@@ -1,31 +1,19 @@
-"""Bảng thống kê theo ngày (platform_daily, keyword_daily) và các hàm dùng chung: tạo bảng, truy vấn, cảnh báo khi rollup lỗi liên tiếp."""
+"""Bảng thống kê theo ngày (platform_daily, keyword_daily) và các hàm dùng chung: truy vấn, cảnh báo khi rollup lỗi liên tiếp."""
 
 from __future__ import annotations
 
-import asyncio
 from typing import Any
 
-from sqlalchemy import (
-    Column,
-    Integer,
-    Table,
-    Text,
-    func,
-    text,
-)
-from sqlalchemy.schema import CreateTable
+from sqlalchemy import func
 from sqlalchemy.sql import ClauseElement
 
 from app.clients.redis import REDIS_KEY_PREFIX, get_redis_client
 from app.clients.telegram import send_telegram_message
 from app.core.logging import get_logger
-from app.repositories.d1.sql import compile_sql, metadata
+from app.repositories.d1.sql import compile_sql
+from app.repositories.d1.tables import stats_keyword_daily, stats_platform_daily
 
 logger = get_logger(__name__)
-
-_ready = False
-
-_ready_lock = asyncio.Lock()
 
 # Lượt đối soát lỗi (D1 quá tải) để số liệu trên trang Overview đứng yên - báo Telegram một lần khi lỗi lặp lại trong cửa
 # sổ trượt, để D1 sập kéo dài không spam kênh sau khi đã báo một lần.
@@ -73,38 +61,11 @@ async def run_stats_query(
     return await d1_query(sql, params, quiet=quiet, timeout=timeout)
 
 
-def _stats_table(name: str, key: str) -> Table:
-    key_columns = [Column("day", Text, primary_key=True), Column(key, Text, primary_key=True)]
-    if key == "keyword_id":
-        key_columns.append(Column("platform", Text, nullable=False))
-    return Table(
-        name,
-        metadata,
-        *key_columns,
-        Column("posts", Integer, nullable=False, server_default=text("0")),
-        Column("comments", Integer, nullable=False, server_default=text("0")),
-        Column("last_scraped_at", Text),
-    )
+# Bảng tổng hợp theo ngày (UTC) cho dashboard: theo nền tảng và theo từ khoá (khai ở generated_tables, Drizzle quản lý).
+platform_daily = stats_platform_daily
 
-
-# Bảng tổng hợp theo ngày (UTC) cho dashboard: theo nền tảng và theo từ khoá.
-platform_daily = _stats_table("stats_platform_daily", "platform")
-
-keyword_daily = _stats_table("stats_keyword_daily", "keyword_id")
+keyword_daily = stats_keyword_daily
 
 SQL_TODAY = func.date("now")
 
 SQL_YESTERDAY = func.date("now", "-1 day")
-
-
-async def ensure_stats_tables() -> None:
-    """Tạo các bảng tổng hợp một lần mỗi tiến trình nếu còn thiếu."""
-    global _ready
-    if _ready:
-        return
-    async with _ready_lock:
-        if _ready:
-            return
-        for table in (platform_daily, keyword_daily):
-            await run_stats_query(CreateTable(table, if_not_exists=True), quiet=True)
-        _ready = True

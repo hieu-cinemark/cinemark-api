@@ -86,7 +86,9 @@ async def update_account(account_id: int, payload: AccountUpdate) -> AccountOut:
     if user_agent or "cookie" in changes:
         current = await accounts_db.get_account(account_id)
         if current is None:
-            raise NotFoundError(f"Account {account_id} not found.")
+            raise NotFoundError(
+                f"Account {account_id} not found.", error_code="account_not_found", params={"account_id": account_id}
+            )
         stored_cookie = current.get("cookie") or ""
         cookie = changes.get("cookie", stored_cookie)
         user_agent = user_agent or split_user_agent(cookie)[1] or split_user_agent(stored_cookie)[1]
@@ -100,7 +102,9 @@ async def update_account(account_id: int, payload: AccountUpdate) -> AccountOut:
     if not changes:
         row = await accounts_db.get_account(account_id)
         if row is None:
-            raise NotFoundError(f"Account {account_id} not found.")
+            raise NotFoundError(
+                f"Account {account_id} not found.", error_code="account_not_found", params={"account_id": account_id}
+            )
         return AccountOut.masked(row)
     row = await accounts_db.update_account(account_id, changes)
     if "cookie" in changes:
@@ -112,7 +116,9 @@ async def update_account(account_id: int, payload: AccountUpdate) -> AccountOut:
 async def get_account_credentials(account_id: int) -> AccountCredentialsOut:
     row = await accounts_db.get_account(account_id)
     if row is None:
-        raise NotFoundError(f"Account {account_id} not found.")
+        raise NotFoundError(
+            f"Account {account_id} not found.", error_code="account_not_found", params={"account_id": account_id}
+        )
     logger.info("account_credentials_viewed", account_id=account_id)
     secrets = {name: row.get(name) or "" for name in ACCOUNT_SECRET_FIELDS}
     secrets["cookie"], user_agent = split_user_agent(secrets["cookie"])
@@ -151,10 +157,16 @@ async def nurture_accounts(payload: NurtureRequest) -> NurtureResponse:
     if payload.account_id is not None:
         account = await accounts_db.get_account(payload.account_id)
         if account is None:
-            raise NotFoundError(f"Account {payload.account_id} not found")
+            raise NotFoundError(
+                f"Account {payload.account_id} not found",
+                error_code="account_not_found",
+                params={"account_id": payload.account_id},
+            )
         platform = account["platform"]
         if platform not in _NURTURE_PLATFORMS:
-            raise ValidationError("Session warm-up is only supported for Threads accounts")
+            raise ValidationError(
+                "Session warm-up is only supported for Threads accounts", error_code="warmup_threads_only"
+            )
         needle = _account_key(account)
         targets.append((platform, needle))
     else:
@@ -171,7 +183,7 @@ async def nurture_accounts(payload: NurtureRequest) -> NurtureResponse:
         if ok:
             queued += 1
     if queued == 0:
-        raise UpstreamError("Could not queue session warm-up")
+        raise UpstreamError("Could not queue session warm-up", error_code="warmup_queue_failed")
     return NurtureResponse(ok=True, queued=queued)
 
 
@@ -182,7 +194,9 @@ async def check_account(account_id: int) -> AccountOut:
     app/services/accounts/account_health.py."""
     account = await accounts_db.get_account(account_id)
     if account is None:
-        raise NotFoundError(f"Account {account_id} not found")
+        raise NotFoundError(
+            f"Account {account_id} not found", error_code="account_not_found", params={"account_id": account_id}
+        )
     status = await evaluate_account_health(account)
     row = await accounts_db.update_account_check_result(account_id, status=status)
     return AccountOut.masked(row)
@@ -196,17 +210,27 @@ async def get_totp_code(account_id: int) -> TotpCodeResponse:
     này chỉ đỡ cho họ phải chạy `pyotp.TOTP(secret).now()` trong terminal."""
     account = await accounts_db.get_account(account_id)
     if account is None:
-        raise NotFoundError(f"Account {account_id} not found")
+        raise NotFoundError(
+            f"Account {account_id} not found", error_code="account_not_found", params={"account_id": account_id}
+        )
     # App/người bán thường cho secret dạng "ABCD EFGH ...", pyotp từ chối khoảng trắng.
     secret = "".join((account.get("totp_secret") or "").split())
     if not secret:
-        raise ValidationError(f"Account {account_id} has no 2FA secret configured")
+        raise ValidationError(
+            f"Account {account_id} has no 2FA secret configured",
+            error_code="account_totp_missing",
+            params={"account_id": account_id},
+        )
     totp = TOTP(secret)
     expires_in = totp.interval - (int(time.time()) % totp.interval)
     try:
         code = totp.now()
     except (binascii.Error, ValueError) as exc:
-        raise ValidationError(f"Account {account_id} has an invalid 2FA secret") from exc
+        raise ValidationError(
+            f"Account {account_id} has an invalid 2FA secret",
+            error_code="account_totp_invalid",
+            params={"account_id": account_id},
+        ) from exc
     return TotpCodeResponse(code=code, expires_in_seconds=expires_in)
 
 
@@ -228,9 +252,13 @@ async def reset_tiktok_cookies(account_id: int) -> dict[str, bool]:
     bootstrap trình duyệt bằng mật khẩu/2FA của riêng chúng thay vì nhắm một dòng."""
     account = await accounts_db.get_account(account_id)
     if account is None:
-        raise NotFoundError(f"Account {account_id} not found")
+        raise NotFoundError(
+            f"Account {account_id} not found", error_code="account_not_found", params={"account_id": account_id}
+        )
     if account["platform"] != "tiktok":
-        raise ValidationError("Cookie reset is only supported for tiktok accounts")
+        raise ValidationError(
+            "Cookie reset is only supported for tiktok accounts", error_code="cookie_reset_tiktok_only"
+        )
     ok = await publish_tiktok_identity_reset(account_id)
     return {"ok": ok}
 
@@ -276,9 +304,14 @@ async def get_proxy_settings() -> ProxySettingsOut:
 @router.put("/proxy", response_model=ProxySettingsOut)
 async def set_proxy_settings(payload: ProxySettings) -> ProxySettingsOut:
     if payload.cooldown_base_minutes > payload.cooldown_max_minutes:
-        raise ValidationError("cooldown_base_minutes must not exceed cooldown_max_minutes")
+        raise ValidationError(
+            "cooldown_base_minutes must not exceed cooldown_max_minutes", error_code="cooldown_range_invalid"
+        )
     if payload.exhausted_backoff_base_seconds > payload.exhausted_backoff_max_seconds:
-        raise ValidationError("exhausted_backoff_base_seconds must not exceed exhausted_backoff_max_seconds")
+        raise ValidationError(
+            "exhausted_backoff_base_seconds must not exceed exhausted_backoff_max_seconds",
+            error_code="backoff_range_invalid",
+        )
     row = await proxy_settings_db.upsert_proxy_settings(payload.model_dump())
     logger.info("proxy_settings_updated", **payload.model_dump())
     return _proxy_settings_out(row)
@@ -312,7 +345,7 @@ async def set_proxy_provider(key: str, payload: ProxyProviderUpdate) -> ProxyPro
     Mỗi nguồn chỉ gồm 1 link reset + 1 key: link reset được gọi để xoay IP của cổng
     đã ghim, key đi trong placeholder {token}."""
     if not re.fullmatch(r"[a-z0-9_]{1,64}", key):
-        raise ValidationError("provider key must be 1-64 chars of a-z, 0-9, _")
+        raise ValidationError("provider key must be 1-64 chars of a-z, 0-9, _", error_code="provider_key_invalid")
     token = payload.token.strip() if payload.token and payload.token.strip() else None
     row = await proxy_settings_db.upsert_proxy_provider(key, api_url=payload.api_url.strip(), token=token)
     logger.info("proxy_provider_updated", key=key, api_url=payload.api_url.strip(), token_changed=token is not None)

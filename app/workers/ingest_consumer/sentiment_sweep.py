@@ -32,9 +32,7 @@ from app.ai.tasks.sentiment import BATCH_SIZE, CommentLabel, classify_comments
 from app.clients.d1 import d1_query
 from app.clients.redis import REDIS_KEY_PREFIX, get_redis_client
 from app.core.logging import get_logger
-from app.repositories.d1.comments import ensure_comment_insight_columns
 from app.repositories.d1.post_filters import MIN_CONTENT_LENGTH, relevant_post
-from app.repositories.d1.post_schema import ensure_post_voice_columns
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import comments, movie_measure_settings, movies, posts
 
@@ -141,9 +139,8 @@ async def classify_pending(
     của từng comment.
 
     insights_only=True: thay vào đó lấy comment ĐÃ có sentiment nhưng chưa có khía cạnh/giai đoạn
-    (insights_classified_at NULL - mọi comment trước 2026-10-07) và chỉ ghi khía cạnh/giai đoạn - xem
-    scripts/backfill_comment_insights.py. movie_id giới hạn vào comment dưới bài của một phim."""
-    await ensure_comment_insight_columns()
+    (insights_classified_at NULL - mọi comment trước 2026-10-07) và chỉ ghi khía cạnh/giai đoạn.
+    movie_id giới hạn vào comment dưới bài của một phim."""
     c, p, m, s = comments.alias("c"), posts.alias("p"), movies.alias("m"), movie_measure_settings.alias("s")
     pending = (
         (c.c.sentiment.is_not(None), c.c.insights_classified_at.is_(None))
@@ -213,7 +210,6 @@ async def classify_pending_posts(
 ) -> dict[str, Any]:
     """Như classify_pending nhưng cho NỘI DUNG BÀI liên quan tới phim (RELEVANT_POST_SQL) chưa có nhãn - cùng bộ
     phân loại, cùng nhãn (sentiment/khía cạnh/giai đoạn), ghi vào các cột tương ứng của bảng posts."""
-    await ensure_post_voice_columns()
     p, m, s = posts.alias("p"), movies.alias("m"), movie_measure_settings.alias("s")
     query = (
         select(

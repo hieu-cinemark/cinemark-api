@@ -24,15 +24,21 @@ from pathlib import Path
 
 from sqlalchemy import func, select
 
-from app.clients.d1 import d1_query
+from app.core.jsonutil import read_jsonl
+from app.core.logging import get_logger
 from app.repositories.d1.post_filters import MIN_CONTENT_LENGTH
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import comments as comments_table
+from scripts.common.torch_runtime import load_tokenizer, pick_device, text_batches, train_steps, warmup_linear_scheduler
+from scripts.common.training_log import log_accuracy, log_confusion, log_data, log_progress, log_saved
+
+logger = get_logger(__name__)
 
 ROOT = Path(__file__).resolve().parents[2]
 DATA_FILE = ROOT / "data" / "visobert" / "labeled.jsonl"
 OUT_DIR = ROOT / "models" / "visobert-cinemark"
 BASE_MODEL = "5CD-AI/Vietnamese-Sentiment-visobert"
+MODEL_NAME = "sentiment"
 LABELS = ("negative", "positive", "neutral")  # đúng thứ tự id2label của BASE_MODEL (NEG, POS, NEU)
 MAX_TOKENS = 128
 FETCH_PAGE = 10000
@@ -65,25 +71,17 @@ async def download() -> list[dict[str, str]]:
             break
         rows.extend({"id": r["id"], "text": r["message"], "label": r["sentiment"]} for r in page)
         last_id = page[-1]["id"]
-        print(f"  tải {len(rows)} dòng…", flush=True)
+        logger.info("finetune_download_progress", model=MODEL_NAME, rows=len(rows))
     DATA_FILE.parent.mkdir(parents=True, exist_ok=True)
     DATA_FILE.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in rows), encoding="utf-8")
     return rows
-
-
-async def ensure_source_column() -> None:
-    # Giữ SQL thuần: PRAGMA/ALTER TABLE là DDL.
-    cols = {row.get("name") for row in await d1_query("PRAGMA table_info(comments)") or []}
-    if "sentiment_source" not in cols:
-        await d1_query("ALTER TABLE comments ADD COLUMN sentiment_source TEXT", quiet=True)
-        await d1_query("ALTER TABLE comments ADD COLUMN sentiment_confidence REAL", quiet=True)
 
 
 def train(rows: list[dict[str, str]], args: argparse.Namespace, unseen_ids: set[str] | None = None) -> None:
     """Fine-tune ViSoBERT cảm xúc bằng nhãn AI đã có trong D1, đánh giá trên tập giữ riêng và lưu model ở
     models/visobert-cinemark/."""
     import torch
-    from transformers import AutoModelForSequenceClassification, PreTrainedTokenizerFast
+    from transformers import AutoModelForSequenceClassification
 
     rng = random.Random(42)
     rng.shuffle(rows)
@@ -101,24 +99,20 @@ def train(rows: list[dict[str, str]], args: argparse.Namespace, unseen_ids: set[
         by_label[row["label"]].append(row)
     train_rows = [r for label in LABELS for r in by_label[label][: args.per_class]]
     rng.shuffle(train_rows)
-    print(f"huấn luyện {len(train_rows)} ({dict(Counter(r['label'] for r in train_rows))}) · kiểm tra {len(eval_rows)}")
+    log_data(
+        MODEL_NAME,
+        train=len(train_rows),
+        train_labels=dict(Counter(r["label"] for r in train_rows)),
+        eval=len(eval_rows),
+    )
 
-    device = "cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu"
-    tokenizer = PreTrainedTokenizerFast.from_pretrained(BASE_MODEL)
+    device = pick_device(torch)
+    tokenizer = load_tokenizer(BASE_MODEL)
     model = AutoModelForSequenceClassification.from_pretrained(BASE_MODEL).to(device)
     label_id = {label: i for i, label in enumerate(LABELS)}
 
     def batches(data: list[dict[str, str]], size: int):
-        for i in range(0, len(data), size):
-            chunk = data[i : i + size]
-            enc = tokenizer(
-                [" ".join(r["text"].split()) for r in chunk],
-                padding=True,
-                truncation=True,
-                max_length=MAX_TOKENS,
-                return_tensors="pt",
-            ).to(device)
-            yield enc, torch.tensor([label_id[r["label"]] for r in chunk], device=device)
+        return text_batches(torch, tokenizer, device, label_id, data, size, MAX_TOKENS)
 
     def evaluate(model=model) -> float:
         model.eval()
@@ -129,26 +123,21 @@ def train(rows: list[dict[str, str]], args: argparse.Namespace, unseen_ids: set[
         gold = [label_id[r["label"]] for r in eval_rows]
         acc = sum(p == g for p, g in zip(preds, gold, strict=True)) / len(gold)
         matrix = Counter((LABELS[g], LABELS[p]) for p, g in zip(preds, gold, strict=True))
-        print(f"  khớp {acc:.1%}")
-        order = ("positive", "neutral", "negative")
-        print(" " * 12 + "".join(f"{s:>10}" for s in order))
-        for a in order:
-            print(f"  {a:<10}" + "".join(f"{matrix[(a, b)]:>10}" for b in order))
+        log_accuracy(MODEL_NAME, acc)
+        log_confusion(MODEL_NAME, ("positive", "neutral", "negative"), matrix)
         model.train()
         return acc
 
     if OUT_DIR.exists() and args.out != OUT_DIR:
-        print(f"model hiện tại ({OUT_DIR.name}) trên cùng bộ kiểm tra:")
+        logger.info("finetune_current_model_eval", model=MODEL_NAME, current=OUT_DIR.name)
         current = AutoModelForSequenceClassification.from_pretrained(OUT_DIR).to(device)
         evaluate(current)
         del current
-    print("trước fine-tune:")
+    logger.info("finetune_before_training", model=MODEL_NAME)
     evaluate()
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=0.01)
-    steps = args.epochs * ((len(train_rows) + args.batch_size - 1) // args.batch_size)
-    scheduler = torch.optim.lr_scheduler.LambdaLR(
-        optimizer, lambda s: min(1.0, s / max(1, steps * 0.06)) * max(0.0, (steps - s) / steps)
-    )
+    steps = train_steps(args.epochs, len(train_rows), args.batch_size)
+    scheduler = warmup_linear_scheduler(torch, optimizer, steps)
     model.train()
     step, started = 0, time.monotonic()
     for epoch in range(args.epochs):
@@ -162,32 +151,27 @@ def train(rows: list[dict[str, str]], args: argparse.Namespace, unseen_ids: set[
             optimizer.zero_grad()
             step += 1
             if step % 100 == 0:
-                rate = step / (time.monotonic() - started)
-                print(
-                    f"  epoch {epoch + 1} bước {step}/{steps} loss {loss.item():.3f} · còn ~{(steps - step) / rate / 60:.0f} phút",
-                    flush=True,
-                )
-        print(f"sau epoch {epoch + 1}:")
+                log_progress(MODEL_NAME, epoch, step, steps, loss.item(), started)
+        logger.info("finetune_epoch_done", model=MODEL_NAME, epoch=epoch + 1)
         evaluate()
     args.out.mkdir(parents=True, exist_ok=True)
     model.save_pretrained(args.out)
     tokenizer.save_pretrained(args.out)
-    print(f"đã lưu {args.out}")
+    log_saved(MODEL_NAME, args.out)
 
 
 async def main(args: argparse.Namespace) -> None:
-    await ensure_source_column()
     previous_ids: set[str] = set()
     if DATA_FILE.exists():
-        previous_ids = {json.loads(line)["id"] for line in DATA_FILE.read_text(encoding="utf-8").split("\n") if line}
+        previous_ids = {item["id"] for item in read_jsonl(DATA_FILE)}
     if args.refresh_data or not DATA_FILE.exists():
         rows = await download()
     else:
-        rows = [json.loads(line) for line in DATA_FILE.read_text(encoding="utf-8").split("\n") if line]
-    print(f"{len(rows)} bình luận có nhãn: {dict(Counter(r['label'] for r in rows))}")
+        rows = read_jsonl(DATA_FILE)
+    log_data(MODEL_NAME, labelled=len(rows), labels=dict(Counter(r["label"] for r in rows)))
     unseen = {r["id"] for r in rows} - previous_ids if args.refresh_data and previous_ids else None
     if unseen is not None:
-        print(f"{len(unseen)} bình luận mới gắn nhãn sau lần tải trước (bộ kiểm tra lấy từ đây)")
+        logger.info("finetune_unseen_eval", model=MODEL_NAME, unseen=len(unseen))
     await asyncio.to_thread(train, rows, args, unseen)
 
 

@@ -10,42 +10,17 @@ này; bài cũ lấy bù bằng scripts/tools/backfill_youtube_transcripts.py.
 
 from __future__ import annotations
 
-import asyncio
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import Column, Integer, Table, Text, func, select
+from sqlalchemy import func, select
 from sqlalchemy.dialects.sqlite import insert
-from sqlalchemy.schema import CreateTable
 
 from app.core.logging import get_logger
-from app.repositories.d1.sql import d1_exec, json_values, metadata
+from app.repositories.d1.sql import d1_exec, json_values
+from app.repositories.d1.tables import post_transcripts
 
 logger = get_logger(__name__)
-
-post_transcripts = Table(
-    "post_transcripts",
-    metadata,
-    Column("platform", Text, primary_key=True),
-    Column("external_id", Text, primary_key=True),
-    Column("language", Text),
-    Column("generated", Integer),
-    Column("text", Text, nullable=False),
-    Column("char_count", Integer),
-    Column("fetched_at", Text, nullable=False),
-)
-
-_ready = False
-_lock = asyncio.Lock()
-
-
-async def ensure_table() -> None:
-    global _ready
-    if _ready:
-        return
-    async with _lock:
-        if not _ready and await d1_exec(CreateTable(post_transcripts, if_not_exists=True), quiet=True) is not None:
-            _ready = True
 
 
 def transcript_text(value: Any) -> str:
@@ -69,7 +44,6 @@ async def save_transcript(platform: str, external_id: str, transcript: dict[str,
     text = transcript_text(transcript)
     if not text or not external_id:
         return False
-    await ensure_table()
     stmt = insert(post_transcripts).values(
         platform=platform,
         external_id=str(external_id),

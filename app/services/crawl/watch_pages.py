@@ -19,13 +19,13 @@ import json
 import uuid
 from datetime import datetime
 from typing import Any
-from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select
 
 from app.clients.redis import get_redis_client
 from app.core.config import settings
 from app.core.logging import get_logger
+from app.core.time import vn_day
 from app.repositories.d1.keywords import get_or_create_keyword
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import movie_measure_settings, movies
@@ -35,7 +35,6 @@ from app.services.crawl.task_queue import enqueue_published
 
 logger = get_logger(__name__)
 
-TIMEZONE = ZoneInfo("Asia/Ho_Chi_Minh")
 SHOWING_DAYS_AFTER_RELEASE = 30
 # Hàng đợi public_page còn chừng này job thì lượt này không xếp thêm (spider-hub đọc chậm / proxy đang bị chặn).
 MAX_PENDING_PUBLIC_PAGES = 20
@@ -49,7 +48,7 @@ def pick_pages(rows: list[dict[str, Any]], showing_ids: set[str], limit: int) ->
 
 
 async def showing_movie_ids(now: datetime) -> set[str]:
-    today = now.astimezone(TIMEZONE).date().isoformat()
+    today = vn_day(now)
     m, s = movies.alias("m"), movie_measure_settings.alias("s")
     opening = func.coalesce(func.nullif(s.c.premiere_date, ""), m.c.released_at)
     rows = await d1_exec(

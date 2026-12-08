@@ -293,7 +293,7 @@ def _write_local_backup(directory: Path, backup: dict[str, list[dict[str, Any]]]
 
 async def resolve_cleanup_settings() -> dict[str, Any]:
     """Các tham số dọn dẹp đang có hiệu lực: dòng cleanup_settings lưu trên dashboard cho
-    những key nó có, còn lại lấy giá trị dự phòng từ env trong app/core/config.py. Luôn
+    những key nó có, còn lại lấy giá trị dự phòng từ env trong app/core/config/. Luôn
     cùng một dạng, nên chỗ gọi không cần rẽ nhánh."""
     row = await get_cleanup_settings()
     stored = value if isinstance(value := row.get("settings"), dict) else {}
@@ -305,6 +305,125 @@ async def resolve_cleanup_settings() -> dict[str, Any]:
         "grace_hours": int(grace if grace is not None else settings.irrelevant_post_grace_hours),
         "updated_at": row.get("updated_at"),
     }
+
+
+async def _dry_run_report(grace: str, grace_value: int) -> dict[str, Any]:
+    """Xem trước lượt dọn: đếm bài đủ điều kiện theo nhóm và số dòng bảng con sẽ bị xoá cùng, không xoá gì."""
+    not_related = await _run_stmt(_count_eligible(grace))
+    uncertain_rows = await _run_stmt(_count_eligible_uncertain(grace))
+    uncertain = {row["platform"]: row["n"] for row in uncertain_rows}
+    children = await _children_counts(grace)
+    result = {
+        "dry_run": True,
+        "grace_hours": grace_value,
+        "posts": not_related[0]["n"] + sum(uncertain.values()),
+        "posts_not_related": not_related[0]["n"],
+        "posts_uncertain": uncertain,
+        "comments": children["comments"],
+        "children": children,
+    }
+    logger.info("irrelevant_purge_dry_run", **result)
+    return result
+
+
+async def _hold_back_named_posts(
+    window: list[str], chosen: dict[str, tuple[str, str]], totals: dict[str, Any]
+) -> set[str]:
+    """Trong lô `window`, bài nhắc tên diễn viên/đạo diễn của chính phim đó thì KHÔNG xoá dù bộ phân loại nói không liên
+    quan: chuyển về 'uncertain' (not_related) hoặc đóng dấu lại mốc gắn nhãn (uncertain) rồi cộng vào totals["kept_named"].
+    Trả về tập id được giữ lại."""
+    p, m = posts_table.alias("p"), movies.alias("m")
+    # Nội dung + phim chỉ lấy theo từng lô (không kéo 1500 ký tự x hàng chục nghìn bài trong một câu).
+    candidates = await _run_stmt(
+        select(
+            p.c.id,
+            func.substr(p.c.content, 1, 1500).label("content"),
+            m.c.title,
+            m.c.director,
+            m.c.cast.label("cast"),
+        )
+        .select_from(p.outerjoin(m, m.c.id == p.c.movie_id))
+        .where(p.c.id.in_(json_values(window)))
+    )
+    named = {
+        row["id"]
+        for row in candidates
+        if film_context_reason(row.get("content"), row, allow_title_hashtag=False) in ("cast", "director")
+    }
+    if not named:
+        return named
+    named_not_related = [i for i in named if chosen[i][0] == "not_related"]
+    named_uncertain = [i for i in named if chosen[i][0] == "uncertain"]
+    if named_not_related:
+        # Chuyển về 'uncertain' (vẫn ẩn, gán lại được) để không bị chọn lại mỗi đêm.
+        await _run_stmt(
+            update(posts_table)
+            .where(posts_table.c.id.in_(json_values(named_not_related)))
+            .values(relevance_label="uncertain", keyword_match=0)
+        )
+    if named_uncertain:
+        # Đã là uncertain: đóng dấu lại mốc gắn nhãn để bị coi là mới, hết ân hạn mới xét lại (khỏi chọn lại mỗi đêm).
+        await _run_stmt(
+            update(posts_table)
+            .where(posts_table.c.id.in_(json_values(named_uncertain)))
+            .values(relevance_labeled_at=datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S"))
+        )
+    totals["kept_named"] += len(named)
+    return named
+
+
+async def _back_up_batch(
+    batch: list[str], run_key: str, batch_number: int, local_dir: Path | None, deleted_ids: list[str]
+) -> dict[str, list[dict[str, Any]]]:
+    """Sao lưu lô lên R2 (và thư mục cục bộ nếu có) TRƯỚC khi xoá: bài + mọi bảng con, mỗi bảng một file jsonl.gz.
+    Trả về các dòng đã sao lưu theo bảng."""
+    backup: dict[str, list[dict[str, Any]]] = {}
+    for table, column in _BACKUP_TABLES:
+        table_object = _BACKUP_TABLE_OBJECTS[table]
+        backup[table] = await _run_stmt(
+            select(literal_column("*")).select_from(table_object).where(_batch_condition(table, column, batch))
+        )
+        if lake_configured():
+            body = gzip.compress("\n".join(json.dumps(r, ensure_ascii=False) for r in backup[table]).encode())
+            await put_object(f"{run_key}/{batch_number:03d}-{table}.jsonl.gz", body)
+    if local_dir is not None:
+        _write_local_backup(local_dir, backup)
+        deleted_ids.extend(batch)
+        (local_dir / "ids.json").write_text(json.dumps(deleted_ids))
+    return backup
+
+
+async def _delete_batch(batch: list[str], totals: dict[str, Any]) -> None:
+    """Xoá lô: bảng con trước, posts sau cùng (transcripts nối qua posts nên cũng phải xoá trước posts), cộng số dòng vào totals."""
+    for table, column in reversed(_BACKUP_TABLES[1:]):
+        table_object = _BACKUP_TABLE_OBJECTS[table]
+        deleted = len(
+            await _run_stmt(
+                delete(table_object)
+                .where(_batch_condition(table, column, batch))
+                .returning(literal_column("1").label("x"))
+            )
+        )
+        if table == "comments":
+            totals["comments"] += deleted
+        elif table == "post_engagement_snapshots":
+            totals["snapshots"] += deleted
+        elif table == "post_transcripts":
+            totals["transcripts"] += deleted
+    totals["posts"] += len(
+        await _run_stmt(delete(posts_table).where(posts_table.c.id.in_(json_values(batch))).returning(posts_table.c.id))
+    )
+    totals["batches"] += 1
+
+
+def _count_deleted_groups(batch: list[str], chosen: dict[str, tuple[str, str]], totals: dict[str, Any]) -> None:
+    """Cộng số bài đã xoá của lô vào totals["by_group"] (not_related một số, uncertain theo nền tảng)."""
+    for post_id in batch:
+        group, platform = chosen[post_id]
+        if group == "not_related":
+            totals["by_group"]["not_related"] += 1
+        else:
+            totals["by_group"]["uncertain"][platform] = totals["by_group"]["uncertain"].get(platform, 0) + 1
 
 
 async def purge_irrelevant_posts(
@@ -323,21 +442,7 @@ async def purge_irrelevant_posts(
     grace = f"-{grace_value} hours"
 
     if dry_run:
-        not_related = await _run_stmt(_count_eligible(grace))
-        uncertain_rows = await _run_stmt(_count_eligible_uncertain(grace))
-        uncertain = {row["platform"]: row["n"] for row in uncertain_rows}
-        children = await _children_counts(grace)
-        result = {
-            "dry_run": True,
-            "grace_hours": grace_value,
-            "posts": not_related[0]["n"] + sum(uncertain.values()),
-            "posts_not_related": not_related[0]["n"],
-            "posts_uncertain": uncertain,
-            "comments": children["comments"],
-            "children": children,
-        }
-        logger.info("irrelevant_purge_dry_run", **result)
-        return result
+        return await _dry_run_report(grace, grace_value)
 
     limit = BATCH_SIZE * (max_batches if max_batches is not None else MAX_BATCHES)
     pause = BATCH_PAUSE_SECONDS if batch_pause is None else batch_pause
@@ -360,90 +465,16 @@ async def purge_irrelevant_posts(
         "by_group": {"not_related": 0, "uncertain": {}},
     }
     deleted_ids: list[str] = []
-    p, m = posts_table.alias("p"), movies.alias("m")
     for start in range(0, len(all_ids), BATCH_SIZE):
         window = all_ids[start : start + BATCH_SIZE]
-        # Nội dung + phim chỉ lấy theo từng lô (không kéo 1500 ký tự x hàng chục nghìn bài trong một câu).
-        candidates = await _run_stmt(
-            select(
-                p.c.id,
-                func.substr(p.c.content, 1, 1500).label("content"),
-                m.c.title,
-                m.c.director,
-                m.c.cast.label("cast"),
-            )
-            .select_from(p.outerjoin(m, m.c.id == p.c.movie_id))
-            .where(p.c.id.in_(json_values(window)))
-        )
-        # bài nhắc tên diễn viên/đạo diễn của chính phim đó thì KHÔNG xoá dù bộ phân loại nói không liên quan.
-        named = {
-            row["id"]
-            for row in candidates
-            if film_context_reason(row.get("content"), row, allow_title_hashtag=False) in ("cast", "director")
-        }
-        if named:
-            named_not_related = [i for i in named if chosen[i][0] == "not_related"]
-            named_uncertain = [i for i in named if chosen[i][0] == "uncertain"]
-            if named_not_related:
-                # Chuyển về 'uncertain' (vẫn ẩn, gán lại được) để không bị chọn lại mỗi đêm.
-                await _run_stmt(
-                    update(posts_table)
-                    .where(posts_table.c.id.in_(json_values(named_not_related)))
-                    .values(relevance_label="uncertain", keyword_match=0)
-                )
-            if named_uncertain:
-                # Đã là uncertain: đóng dấu lại mốc gắn nhãn để bị coi là mới, hết ân hạn mới xét lại (khỏi chọn lại mỗi đêm).
-                await _run_stmt(
-                    update(posts_table)
-                    .where(posts_table.c.id.in_(json_values(named_uncertain)))
-                    .values(relevance_labeled_at=datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S"))
-                )
-            totals["kept_named"] += len(named)
+        named = await _hold_back_named_posts(window, chosen, totals)
         batch = [i for i in window if i not in named]
         if not batch:
             continue
 
-        # Sao lưu lô lên R2 (và thư mục cục bộ nếu có) TRƯỚC khi xoá: bài + mọi bảng con, mỗi bảng một file jsonl.gz.
-        backup: dict[str, list[dict[str, Any]]] = {}
-        for table, column in _BACKUP_TABLES:
-            obj = _BACKUP_TABLE_OBJECTS[table]
-            backup[table] = await _run_stmt(
-                select(literal_column("*")).select_from(obj).where(_batch_condition(table, column, batch))
-            )
-            if lake_configured():
-                body = gzip.compress("\n".join(json.dumps(r, ensure_ascii=False) for r in backup[table]).encode())
-                await put_object(f"{run_key}/{totals['batches']:03d}-{table}.jsonl.gz", body)
-        if local_dir is not None:
-            _write_local_backup(local_dir, backup)
-            deleted_ids.extend(batch)
-            (local_dir / "ids.json").write_text(json.dumps(deleted_ids))
-
-        # Bảng con trước, posts sau cùng (transcripts nối qua posts nên cũng phải xoá trước posts).
-        for table, column in reversed(_BACKUP_TABLES[1:]):
-            obj = _BACKUP_TABLE_OBJECTS[table]
-            deleted = len(
-                await _run_stmt(
-                    delete(obj).where(_batch_condition(table, column, batch)).returning(literal_column("1").label("x"))
-                )
-            )
-            if table == "comments":
-                totals["comments"] += deleted
-            elif table == "post_engagement_snapshots":
-                totals["snapshots"] += deleted
-            elif table == "post_transcripts":
-                totals["transcripts"] += deleted
-        totals["posts"] += len(
-            await _run_stmt(
-                delete(posts_table).where(posts_table.c.id.in_(json_values(batch))).returning(posts_table.c.id)
-            )
-        )
-        totals["batches"] += 1
-        for post_id in batch:
-            group, platform = chosen[post_id]
-            if group == "not_related":
-                totals["by_group"]["not_related"] += 1
-            else:
-                totals["by_group"]["uncertain"][platform] = totals["by_group"]["uncertain"].get(platform, 0) + 1
+        backup = await _back_up_batch(batch, run_key, totals["batches"], local_dir, deleted_ids)
+        await _delete_batch(batch, totals)
+        _count_deleted_groups(batch, chosen, totals)
         # Trừ đúng phần đã xoá khỏi bảng thống kê ngày (trước 30/10/2026 là dựng lại toàn bộ - quét 2 triệu bình luận).
         try:
             await subtract_deleted(backup["posts"], backup["comments"])

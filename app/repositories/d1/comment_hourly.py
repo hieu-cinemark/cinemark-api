@@ -15,40 +15,17 @@ không còn xuất hiện (đánh dấu bằng `run`) - không có lúc nào kho
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
-from sqlalchemy import Column, Integer, Table, Text, and_, case, delete, func, select
+from sqlalchemy import Text, and_, case, delete, func, select
 from sqlalchemy.dialects.sqlite import insert
-from sqlalchemy.schema import CreateTable
 
+from app.core.time import vn_hour
 from app.repositories.d1.post_filters import relevant_post
-from app.repositories.d1.sql import d1_exec, metadata
+from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import comments as comments_table
+from app.repositories.d1.tables import movie_comment_hourly
 from app.repositories.d1.tables import posts as posts_table
-
-movie_comment_hourly = Table(
-    "movie_comment_hourly",
-    metadata,
-    Column("movie_id", Text, primary_key=True),
-    Column("hour", Text, primary_key=True),
-    Column("total", Integer, nullable=False),
-    Column("negative", Integer, nullable=False),
-    Column("run", Text, nullable=False),
-)
-
-_ready = False
-
-
-async def ensure_schema() -> bool:
-    global _ready
-    if not _ready:
-        _ready = await d1_exec(CreateTable(movie_comment_hourly, if_not_exists=True), timeout=60.0) is not None
-    return _ready
-
-
-def vn_hour(at: datetime) -> str:
-    """'YYYY-MM-DDTHH' giờ Việt Nam - cùng dạng cột hour."""
-    return (at.astimezone(UTC) + timedelta(hours=7)).strftime("%Y-%m-%dT%H")
 
 
 def upsert_statement(start: datetime, end: datetime, run: str):
@@ -84,8 +61,6 @@ def cleanup_statement(start: datetime, end: datetime, run: str):
 
 async def rebuild_hours(start: datetime, end: datetime) -> bool:
     """Tính lại các giờ trong [start, end) (UTC) cho mọi phim. False khi D1 lỗi (giữ số cũ của khoảng đó)."""
-    if not await ensure_schema():
-        return False
     run = uuid.uuid4().hex[:12]
     if await d1_exec(upsert_statement(start, end, run), timeout=120.0) is None:
         return False

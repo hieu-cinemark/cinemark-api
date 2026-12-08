@@ -15,41 +15,18 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import Column, Index, Integer, Table, Text, delete, insert, select
-from sqlalchemy.schema import CreateIndex, CreateTable
+from sqlalchemy import delete, insert, select
 
-from app.repositories.d1.sql import d1_exec, metadata
+from app.repositories.d1.sql import d1_exec
+from app.repositories.d1.tables import attack_history
 
 KEEP_DAYS = 90
 ALERT_STATUSES = ("suspicious", "coordinated")
 ALERT_GAP_HOURS = 6
 DAILY_GAP_HOURS = 24
 
-attack_history = Table(
-    "attack_history",
-    metadata,
-    Column("id", Text, primary_key=True),
-    Column("movie_id", Text, nullable=False),
-    Column("computed_at", Text, nullable=False),
-    Column("status", Text, nullable=False),
-    Column("confidence", Text, nullable=False),
-    Column("fired_json", Text, nullable=False),  # [{"key", "strong", "score"}, ...] chỉ dấu hiệu đã kích hoạt
-    Column("negatives", Integer, nullable=False),  # số bình luận chê đã xét trong khung 48 giờ
-    Column("accounts", Integer, nullable=False),  # số tài khoản trong dấu hiệu nhóm tài khoản (C), 0 nếu không có
-    Column("payload_gz", Text, nullable=False),  # base64(gzip(JSON kết quả đầy đủ))
-)
-_index = Index("idx_attack_history_movie", attack_history.c.movie_id, attack_history.c.computed_at)
-
-_ready = False
-
-
-async def ensure_table() -> bool:
-    global _ready
-    if not _ready:
-        ok = await d1_exec(CreateTable(attack_history, if_not_exists=True), quiet=True) is not None
-        ok = ok and await d1_exec(CreateIndex(_index, if_not_exists=True), quiet=True) is not None
-        _ready = ok
-    return _ready
+# Cột bảng attack_history: fired_json = [{"key", "strong", "score"}, ...] chỉ dấu hiệu đã kích hoạt; negatives = số bình luận chê
+# đã xét trong khung 48 giờ; accounts = số tài khoản trong dấu hiệu nhóm tài khoản (C), 0 nếu không có; payload_gz = base64(gzip(JSON)).
 
 
 def pack(result: dict[str, Any]) -> str:
@@ -100,8 +77,6 @@ def history_row(result: dict[str, Any]) -> dict[str, Any]:
 
 async def record(result: dict[str, Any]) -> bool:
     """Ghi vào lịch sử nếu đáng ghi. Trả True khi đã ghi dòng mới."""
-    if not await ensure_table():
-        return False
     t = attack_history
     rows = await d1_exec(
         select(t.c.computed_at, t.c.status)

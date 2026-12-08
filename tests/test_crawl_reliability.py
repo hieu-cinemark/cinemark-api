@@ -248,12 +248,8 @@ def _completions(monkeypatch, *items, d1_result=lambda sql: []):
         queries.append((sql, params))
         return d1_result(sql)
 
-    async def ready():
-        return None
-
     monkeypatch.setattr(cp, "get_redis_client", lambda: redis)
     monkeypatch.setattr(d1_sql, "d1_query", fake_d1)
-    monkeypatch.setattr(cp, "ensure_post_voice_columns", ready)
     return redis, queries
 
 

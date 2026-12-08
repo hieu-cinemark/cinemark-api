@@ -8,14 +8,16 @@ import pytest
 
 from app.core.errors import ConflictError, NotFoundError
 from app.repositories.d1.sql import compile_sql
-from app.services.accounts.config_db import accounts, d1_accounts, d1_store
+from app.services.accounts.config_db import accounts, d1_store
 from app.services.accounts.config_db import proxy_settings as proxy_config
+from tests.d1_schema import create_config_schema
 
 
 @pytest.fixture
 def d1(monkeypatch):
     db = sqlite3.connect(":memory:")
     db.row_factory = sqlite3.Row
+    create_config_schema(db)
 
     async def fake_exec(stmt, **kwargs):
         sql, params = compile_sql(stmt)
@@ -26,7 +28,6 @@ def d1(monkeypatch):
 
     monkeypatch.setattr(d1_store, "d1_exec", fake_exec)
     d1_store.reset_for_tests()
-    d1_accounts.reset_for_tests()
     return db
 
 

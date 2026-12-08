@@ -249,6 +249,116 @@ def _invoke(
     return SimpleNamespace(choices=[SimpleNamespace(message=message, finish_reason=finish_reason)], usage=usage)
 
 
+def _usage_of(completion: Any) -> AIUsage | None:
+    """Số token của một completion, hoặc None khi provider không trả usage."""
+    raw_usage = getattr(completion, "usage", None)
+    if raw_usage is None:
+        return None
+    return AIUsage(
+        prompt_tokens=getattr(raw_usage, "prompt_tokens", None),
+        completion_tokens=getattr(raw_usage, "completion_tokens", None),
+        total_tokens=getattr(raw_usage, "total_tokens", None),
+    )
+
+
+async def _call_once(
+    cfg: ProviderConfig,
+    *,
+    provider: str,
+    task: str,
+    model: str,
+    system_prompt: str,
+    user_prompt: str,
+    temperature: float,
+    max_tokens: int | None,
+    platform: str | None,
+) -> str:
+    """Một lần gọi model (chạy _invoke trong thread), log kết quả, ghi last_call_usage và trả về nội dung. Lỗi của provider
+    được ném thẳng lên cho vòng retry của call_ai."""
+    started = time.perf_counter()
+    completion = await asyncio.to_thread(
+        _invoke,
+        cfg,
+        model=model,
+        system_prompt=system_prompt or "",
+        user_prompt=user_prompt,
+        temperature=temperature,
+        max_tokens=max_tokens,
+    )
+    latency_ms = int((time.perf_counter() - started) * 1000)
+
+    choice = completion.choices[0] if completion.choices else None
+    content = (choice.message.content if choice and choice.message else None) or ""
+    finish_reason = getattr(choice, "finish_reason", None) if choice else None
+    usage = _usage_of(completion)
+    result = AIResponse(
+        ok=bool(content),
+        provider=provider,
+        task=task,
+        model=model,
+        content=content,
+        finish_reason=str(finish_reason) if finish_reason else None,
+        usage=usage,
+        latency_ms=latency_ms,
+        platform=platform,
+    )
+    logger.info("ai_call_finished", **result.as_log_fields())
+    if not content and str(finish_reason) == "length":
+        # Model suy luận dùng hết max_tokens để nghĩ: tăng max_tokens của tác vụ hoặc hạ reasoning_effort.
+        logger.warning(
+            "ai_call_truncated_empty",
+            provider=provider,
+            task=task,
+            model=model,
+            max_tokens=max_tokens,
+            reasoning_effort=cfg.reasoning_effort or None,
+        )
+    last_call_usage.set(usage)
+    return content
+
+
+async def _fail_rate_limited(
+    provider: str, task: str, model: str, platform: str | None, exc: Exception, attempt: int
+) -> None:
+    """Hết lượt retry vì 429: ghi mốc ví AI (insufficient_quota đi kèm 429) rồi log lỗi."""
+    await note_ai_wallet_error(provider, exc)
+    logger.error(
+        "ai_call_failed",
+        provider=provider,
+        task=task,
+        model=model,
+        platform=platform,
+        error="rate_limited",
+        attempts=attempt,
+    )
+
+
+async def _wait_before_retry(provider: str, task: str, attempt: int) -> None:
+    """Log rồi ngủ (backoff tăng dần + nhiễu) trước lần retry sau lỗi 429."""
+    delay = _RETRY_BASE_SECONDS * attempt + random.uniform(0, 1)
+    logger.warning(
+        "ai_rate_limited_retrying",
+        provider=provider,
+        attempt=attempt,
+        delay_seconds=round(delay, 1),
+        task=task,
+    )
+    await asyncio.sleep(delay)
+
+
+async def _fail_call(provider: str, task: str, model: str, platform: str | None, exc: Exception) -> None:
+    """Lỗi khác 429: ghi mốc ví hết tiền (402) cho cảnh báo Telegram (app.services.ops.ops_alerts) rồi log lỗi."""
+    await note_ai_wallet_error(provider, exc)
+    logger.error(
+        "ai_call_failed",
+        provider=provider,
+        task=task,
+        model=model,
+        platform=platform,
+        error=exc,
+    )
+
+
 async def call_ai(
     *,
     provider: str | None = None,
@@ -288,86 +398,24 @@ async def call_ai(
     async with _concurrency_for(provider):
         for attempt in range(1, _MAX_RATE_LIMIT_RETRIES + 1):
             try:
-                started = time.perf_counter()
-                completion = await asyncio.to_thread(
-                    _invoke,
+                return await _call_once(
                     cfg,
+                    provider=provider,
+                    task=task,
                     model=resolved_model,
-                    system_prompt=system_prompt or "",
+                    system_prompt=system_prompt,
                     user_prompt=user_prompt,
                     temperature=temperature,
                     max_tokens=max_tokens,
-                )
-                latency_ms = int((time.perf_counter() - started) * 1000)
-
-                choice = completion.choices[0] if completion.choices else None
-                content = (choice.message.content if choice and choice.message else None) or ""
-                finish_reason = getattr(choice, "finish_reason", None) if choice else None
-                raw_usage = getattr(completion, "usage", None)
-                usage = None
-                if raw_usage is not None:
-                    usage = AIUsage(
-                        prompt_tokens=getattr(raw_usage, "prompt_tokens", None),
-                        completion_tokens=getattr(raw_usage, "completion_tokens", None),
-                        total_tokens=getattr(raw_usage, "total_tokens", None),
-                    )
-                result = AIResponse(
-                    ok=bool(content),
-                    provider=provider,
-                    task=task,
-                    model=resolved_model,
-                    content=content,
-                    finish_reason=str(finish_reason) if finish_reason else None,
-                    usage=usage,
-                    latency_ms=latency_ms,
                     platform=platform,
                 )
-                logger.info("ai_call_finished", **result.as_log_fields())
-                if not content and str(finish_reason) == "length":
-                    # Model suy luận dùng hết max_tokens để nghĩ: tăng max_tokens của tác vụ hoặc hạ reasoning_effort.
-                    logger.warning(
-                        "ai_call_truncated_empty",
-                        provider=provider,
-                        task=task,
-                        model=resolved_model,
-                        max_tokens=max_tokens,
-                        reasoning_effort=cfg.reasoning_effort or None,
-                    )
-                last_call_usage.set(usage)
-                return content
             except openai.RateLimitError as exc:
                 if attempt == _MAX_RATE_LIMIT_RETRIES:
-                    await note_ai_wallet_error(provider, exc)  # insufficient_quota đi kèm 429
-                    logger.error(
-                        "ai_call_failed",
-                        provider=provider,
-                        task=task,
-                        model=resolved_model,
-                        platform=platform,
-                        error="rate_limited",
-                        attempts=attempt,
-                    )
+                    await _fail_rate_limited(provider, task, resolved_model, platform, exc, attempt)
                     raise
-                delay = _RETRY_BASE_SECONDS * attempt + random.uniform(0, 1)
-                logger.warning(
-                    "ai_rate_limited_retrying",
-                    provider=provider,
-                    attempt=attempt,
-                    delay_seconds=round(delay, 1),
-                    task=task,
-                )
-                await asyncio.sleep(delay)
+                await _wait_before_retry(provider, task, attempt)
             except Exception as exc:
-                # Ví hết tiền (402): ghi mốc cho cảnh báo Telegram (app.services.ops.ops_alerts).
-                await note_ai_wallet_error(provider, exc)
-                logger.error(
-                    "ai_call_failed",
-                    provider=provider,
-                    task=task,
-                    model=resolved_model,
-                    platform=platform,
-                    error=exc,
-                )
+                await _fail_call(provider, task, resolved_model, platform, exc)
                 raise
     raise AssertionError("unreachable: retry loop always returns or raises")
 

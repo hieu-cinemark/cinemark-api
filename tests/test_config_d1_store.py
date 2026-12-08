@@ -10,12 +10,14 @@ import pytest
 from app.repositories.d1.sql import compile_sql
 from app.services.accounts.config_db import ai_config, d1_store
 from app.services.accounts.config_db import proxy_settings as proxy_config
+from tests.d1_schema import create_config_schema
 
 
 @pytest.fixture
 def d1(monkeypatch):
     db = sqlite3.connect(":memory:")
     db.row_factory = sqlite3.Row
+    create_config_schema(db)
     calls: list[str] = []
 
     async def fake_exec(stmt, **kwargs):
@@ -84,8 +86,9 @@ def test_accuracy_runs_latest_wins(d1):
     assert latest["labeled_at"].isoformat() == "2026-11-10"
 
 
-def test_tables_created_once(d1):
+def test_no_ddl_is_sent_and_default_row_seeded_once(d1):
     run(ai_config.get_ai_settings())
     run(ai_config.get_ai_settings())
-    creates = [sql for sql in d1 if sql.lstrip().upper().startswith("CREATE TABLE")]
-    assert len(creates) == 4 and all("IF NOT EXISTS" in sql for sql in creates)
+    assert not [sql for sql in d1 if sql.lstrip().upper().startswith(("CREATE", "ALTER", "DROP"))]
+    seeds = [sql for sql in d1 if sql.lstrip().upper().startswith("INSERT INTO AI_SETTINGS")]
+    assert len(seeds) == 1

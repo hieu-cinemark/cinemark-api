@@ -15,6 +15,7 @@ from app.clients.omar import OmarStop
 from app.clients.redis import get_redis_client
 from app.core.config import settings
 from app.core.logging import get_logger
+from app.core.time import VN_TZ
 from app.repositories.d1 import hashtag_stats
 from app.repositories.d1.keywords import get_enabled_keywords
 from app.services.accounts.config_db.omar import get_omar_api_settings
@@ -58,29 +59,42 @@ async def search(query: str) -> dict[str, Any] | None:
     name = clean_name(query)
     async with httpx.AsyncClient(timeout=httpx.Timeout(SEARCH_TIMEOUT_SECONDS)) as client:
         results = await search_hashtags(client, Pacer(settings.omar_requests_per_minute), api_key, name)
-    tracked = {str(k["keyword"]).lstrip("#").casefold() for k in await get_enabled_keywords(platform="tiktok")}
+    tracked = set()
+    for tracked_keyword in await get_enabled_keywords(platform="tiktok"):
+        tracked.add(str(tracked_keyword["keyword"]).lstrip("#").casefold())
     exact, related = split_matches(name, results)
-    mark = lambda item: {**item, "tracked": item["name"].casefold() in tracked}
-    return {"query": name, "exact": mark(exact) if exact else None, "related": [mark(item) for item in related]}
+
+    def mark(item: dict[str, Any]) -> dict[str, Any]:
+        """Thêm cờ tracked (hashtag đã là từ khoá của một phim) vào một kết quả tìm kiếm. Trả về dict mới."""
+        return {**item, "tracked": item["name"].casefold() in tracked}
+
+    marked_exact = None
+    if exact:
+        marked_exact = mark(exact)
+    marked_related = []
+    for item in related:
+        marked_related.append(mark(item))
+    return {"query": name, "exact": marked_exact, "related": marked_related}
 
 
 async def snapshot_all(now: datetime | None = None) -> dict[str, int]:
     """Chụp tổng video / lượt xem của mọi hashtag TikTok đang theo dõi (mỗi hashtag một request). Hashtag không có mục khớp
     chính xác thì bỏ qua; dừng cả lượt khi Omar báo hết hạn mức hoặc key sai."""
-    from app.services.crawl.scheduler.core import TIMEZONE
-
     api_key = await _api_key()
     stats = {"hashtags": 0, "saved": 0, "missing": 0, "failed": 0}
     if not api_key:
         return stats
-    moment = (now or datetime.now(tz=UTC)).astimezone(TIMEZONE)
+    moment = (now or datetime.now(tz=UTC)).astimezone(VN_TZ)
     day, captured_at = moment.date().isoformat(), datetime.now(tz=UTC).isoformat()
-    keywords = [k for k in await get_enabled_keywords(platform="tiktok") if str(k["keyword"]).startswith("#")]
+    keywords = []
+    for enabled_keyword in await get_enabled_keywords(platform="tiktok"):
+        if str(enabled_keyword["keyword"]).startswith("#"):
+            keywords.append(enabled_keyword)
     stats["hashtags"] = len(keywords)
     pacer = Pacer(settings.omar_requests_per_minute)
     async with httpx.AsyncClient(timeout=httpx.Timeout(SEARCH_TIMEOUT_SECONDS)) as client:
-        for kw in keywords:
-            name = clean_name(str(kw["keyword"]))
+        for keyword in keywords:
+            name = clean_name(str(keyword["keyword"]))
             try:
                 results = await search_hashtags(client, pacer, api_key, name)
             except OmarStop as exc:
@@ -88,7 +102,7 @@ async def snapshot_all(now: datetime | None = None) -> dict[str, int]:
                 break
             except Exception as exc:  # noqa: BLE001 - một hashtag lỗi không chặn các hashtag còn lại
                 stats["failed"] += 1
-                logger.warning("omar_hashtag_stats_failed", hashtag=kw["keyword"], error=exc)
+                logger.warning("omar_hashtag_stats_failed", hashtag=keyword["keyword"], error=exc)
                 continue
             exact, _ = split_matches(name, results)
             if exact is None:
@@ -96,8 +110,8 @@ async def snapshot_all(now: datetime | None = None) -> dict[str, int]:
                 continue
             await hashtag_stats.upsert_snapshot(
                 day=day,
-                keyword_id=kw["id"],
-                movie_id=kw["movie_id"],
+                keyword_id=keyword["id"],
+                movie_id=keyword["movie_id"],
                 hashtag=exact["name"],
                 hashtag_id=exact["hashtag_id"],
                 video_count=exact["video_count"],

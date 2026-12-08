@@ -1,7 +1,7 @@
 """Viết query D1 bằng SQLAlchemy Core: SQLAlchemy chỉ dựng câu SQL (dialect SQLite, tham số "?"), việc gửi vẫn qua
 d1_query nên giữ nguyên thử lại khi D1 quá tải, chế độ local và chọn database.
 
-Bảng khai ở đây chỉ để dựng query, schema thật do cinemark quản lý (migrations); không gọi metadata.create_all.
+Bảng khai ở generated_tables.py chỉ để dựng query, schema thật do cinemark quản lý (Drizzle + migrations); Python không CREATE/ALTER bảng.
 Câu cần mẹo riêng của D1 (dấu "+" chặn index, json_each(?1) ghi hàng loạt) vẫn viết SQL thuần với d1_query.
 """
 
@@ -11,14 +11,13 @@ import json
 from collections.abc import Iterable, Sequence
 from typing import Any
 
-from sqlalchemy import MetaData, Select, Table, func, select
+from sqlalchemy import Select, Table, func, select
 from sqlalchemy.dialects import sqlite
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.sql import ClauseElement
 
 from app.clients.d1 import d1_query
 
-metadata = MetaData()
 _DIALECT = sqlite.dialect()
 D1_MAX_PARAMS = 100  # giới hạn tham số mỗi câu của D1
 

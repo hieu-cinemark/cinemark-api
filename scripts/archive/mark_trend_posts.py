@@ -1,7 +1,7 @@
 """Đánh dấu bài "hưởng ứng trend" (cột posts.trend_post) của phim đang chiếu, xem app/services/relevance/trend_posts.py.
 
-python -m scripts.jobs.mark_trend_posts --dry-run --movie-id <id>
-python -m scripts.jobs.mark_trend_posts
+python -m scripts.archive.mark_trend_posts --dry-run --movie-id <id>
+python -m scripts.archive.mark_trend_posts
 """
 
 from __future__ import annotations

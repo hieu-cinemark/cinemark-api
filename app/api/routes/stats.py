@@ -1,7 +1,7 @@
 """Thống kê chỉ đọc cho dashboard spider-hub: số bài và comment đã thu thập theo nền
 tảng, và xu hướng theo ngày. Bản thân bài/comment đi qua repository riêng
 (app/repositories/d1/{posts,comments}.py); mọi thứ khác ở đây chỉ chuyển tiếp sang
-stats_summary.py (xem app/repositories/d1/store.py), vốn đọc các bảng tổng hợp theo ngày thay
+stats_summary.py (app/services/stats/), vốn đọc các bảng tổng hợp theo ngày thay
 vì GROUP BY trên toàn bảng `posts` / `comments` của D1."""
 
 from __future__ import annotations
@@ -40,7 +40,6 @@ from app.services.stats.stats_hourly import get_hourly_counts, get_ingest_funnel
 
 router = APIRouter(prefix="/stats", tags=["stats"])
 logger = get_logger(__name__)
-
 
 
 @router.get("/platforms", response_model=list[PlatformStat])
@@ -100,9 +99,13 @@ async def movie_range_totals(
     """Tổng bài + bình luận của một phim trong khoảng ngày VN [from, to] và khoảng liền trước cùng độ dài - prefix sum trên bảng
     tổng hợp theo ngày, đổi khoảng ngày không đọc lại D1."""
     if from_day > to_day:
-        raise ValidationError("`from` must not be after `to`")
+        raise ValidationError("`from` must not be after `to`", error_code="date_range_reversed")
     if (date.fromisoformat(to_day) - date.fromisoformat(from_day)).days >= _MAX_RANGE_DAYS:
-        raise ValidationError(f"Range must be shorter than {_MAX_RANGE_DAYS} days")
+        raise ValidationError(
+            f"Range must be shorter than {_MAX_RANGE_DAYS} days",
+            error_code="date_range_too_long",
+            params={"max_days": _MAX_RANGE_DAYS},
+        )
     return await movie_totals(movie_id, from_day, to_day, with_previous=previous)
 
 

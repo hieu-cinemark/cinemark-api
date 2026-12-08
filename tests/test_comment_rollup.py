@@ -4,8 +4,11 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 import pytest
+from sqlalchemy.schema import CreateTable
 
 from app.repositories.d1 import comment_rollup as cr
+from app.repositories.d1 import generated_tables as gt
+from app.repositories.d1.sql import compile_sql
 from app.services.stats.rollup.helper import vn_days
 
 
@@ -29,6 +32,8 @@ def db(monkeypatch):
         ALTER TABLE posts ADD COLUMN posted_at TEXT;
         ALTER TABLE comments ADD COLUMN message TEXT NOT NULL DEFAULT 'chữ';
         ALTER TABLE comments ADD COLUMN parent_external_id TEXT;
+        ALTER TABLE comments ADD COLUMN stage_source TEXT;
+        ALTER TABLE comments ADD COLUMN first_seen_at TEXT;
         CREATE TABLE movies (id TEXT PRIMARY KEY, released_at TEXT);
         CREATE TABLE movie_measure_settings (movie_id TEXT PRIMARY KEY, premiere_date TEXT);
         INSERT INTO movies VALUES ('m1', '2026-10-30');
@@ -38,6 +43,15 @@ def db(monkeypatch):
         """
     )
 
+    # Bảng tổng hợp do Drizzle/migration của cinemark tạo trên D1; test dựng bản SQLite tương đương từ bảng sinh ra.
+    for table in (
+        gt.movie_comment_daily,
+        gt.movie_comment_daily_v2,
+        gt.movie_aspect_daily,
+        gt.movie_comment_group_daily,
+    ):
+        conn.execute(compile_sql(CreateTable(table))[0])
+
     async def fake_query(sql, params=None, **_kwargs):
         cur = conn.execute(sql, params or [])
         conn.commit()
@@ -46,7 +60,6 @@ def db(monkeypatch):
         return cur.fetchall()
 
     monkeypatch.setattr(cr, "d1_query", fake_query)
-    monkeypatch.setattr(cr, "_ready", False)
     return conn
 
 
@@ -116,7 +129,6 @@ def test_v2_seen_lag_buckets(db):
     # Ngày đăng 29/10 (VN). first_seen_at (UTC) -> ngày VN: cùng ngày=0, +3 ngày=3, +8 ngày=10, NULL=0, +400 ngày=365.
     db.executescript(
         """
-        ALTER TABLE comments ADD COLUMN first_seen_at TEXT;
         UPDATE comments SET first_seen_at = '2026-10-29T10:00:00+00:00' WHERE id = 'c1';
         UPDATE comments SET first_seen_at = '2026-11-01T01:00:00+00:00' WHERE id = 'c2';
         UPDATE comments SET first_seen_at = '2026-11-06T20:00:00+00:00' WHERE id = 'c3';
@@ -137,7 +149,6 @@ def test_v2_seen_lag_buckets(db):
 def test_v2_staged_ignores_placeholders(db):
     db.executescript(
         """
-        ALTER TABLE comments ADD COLUMN stage_source TEXT;
         INSERT INTO comments (id, post_id, posted_at, audience_stage, sentiment, sentiment_source, stage_source) VALUES
           ('s1','p1','2026-10-29T05:00:00+00:00','khac','positive','visobert',NULL),
           ('s2','p1','2026-10-29T05:00:00+00:00','khac','positive','visobert','model'),

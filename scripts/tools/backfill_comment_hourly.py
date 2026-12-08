@@ -12,15 +12,19 @@ import argparse
 import asyncio
 from datetime import UTC, datetime, timedelta
 
+from app.core.logging import get_logger
 from app.repositories.d1.comment_hourly import rebuild_hours
+
+logger = get_logger(__name__)
 
 
 async def run(days: int, pause: float) -> None:
+    """Dựng lại movie_comment_hourly từng ngày, từ `days` ngày trước tới hôm qua, nghỉ `pause` giây giữa các ngày."""
     end = datetime.now(tz=UTC).replace(minute=0, second=0, microsecond=0)
     for back in range(days, 0, -1):
         start = end - timedelta(days=back)
         ok = await rebuild_hours(start, start + timedelta(days=1))
-        print(f"{start.date()} {'ok' if ok else 'LỖI'}", flush=True)
+        logger.info("comment_hourly_backfill_day", day=str(start.date()), ok=bool(ok))
         await asyncio.sleep(pause)
 
 

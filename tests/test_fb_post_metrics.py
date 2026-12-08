@@ -15,7 +15,10 @@ from app.workers.ingest_consumer import main as ingest
 async def test_metrics_message_updates_engagement() -> None:
     update = AsyncMock(return_value=True)
     views = AsyncMock()
-    with patch.object(ingest, "update_post_engagement", update), patch.object(ingest, "update_post_views", views):
+    with (
+        patch.object(ingest.post_repo, "update_post_engagement", update),
+        patch.object(ingest.post_repo, "update_post_views", views),
+    ):
         await ingest.handle_post(
             {
                 "platform": "facebook",
@@ -32,7 +35,10 @@ async def test_metrics_message_updates_engagement() -> None:
 
 async def test_view_only_metrics_message_does_not_touch_engagement() -> None:
     update = AsyncMock()
-    with patch.object(ingest, "update_post_engagement", update), patch.object(ingest, "update_post_views", AsyncMock()):
+    with (
+        patch.object(ingest.post_repo, "update_post_engagement", update),
+        patch.object(ingest.post_repo, "update_post_views", AsyncMock()),
+    ):
         await ingest.handle_post({"platform": "facebook", "kind": "metrics", "post_id": "123", "view_count": 6500})
     update.assert_not_awaited()
 
@@ -64,18 +70,18 @@ def _existing(**counts):
 async def _update(fake: _FakeD1, **counts) -> bool:
     with (
         patch.object(d1_sql, "d1_query", fake),
-        patch.object(posts_repo, "ensure_post_indexes", AsyncMock()),
         patch("app.services.stats.stats_summary.record_post", AsyncMock()),
     ):
-        return await posts_repo.update_post_engagement("facebook", "e1", **counts)
+        return await posts_repo.post_repo.update_post_engagement("facebook", "e1", **counts)
 
 
 async def test_engagement_update_keeps_missing_counts_and_snapshots_change() -> None:
     fake = _FakeD1(_existing())
     assert await _update(fake, like_count=12, reply_count=None, repost_count=None)
     update_sql, update_params = fake.calls[1]
-    assert update_sql.startswith("UPDATE posts SET like_count")
-    assert update_params[:3] == [12, 2, 5]  # reply/repost không có -> giữ số cũ
+    # Thứ tự cột trong SET theo thứ tự cột của bảng sinh ra từ D1 (scraped_at đứng trước like_count).
+    assert update_sql.startswith("UPDATE posts SET")
+    assert update_params[1:4] == [12, 2, 5]  # reply/repost không có -> giữ số cũ
     snapshot_sql, snapshot_params = fake.calls[2]
     assert "post_engagement_snapshots" in snapshot_sql
     assert snapshot_params[3:] == [12, 2, 5, 0, 0, 900]  # view_count giữ nguyên

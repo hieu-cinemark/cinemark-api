@@ -15,11 +15,18 @@ import time
 from collections import Counter
 from pathlib import Path
 
+from app.core.logging import get_logger
+from scripts.common.torch_runtime import load_tokenizer, pick_device, text_batches, train_steps, warmup_linear_scheduler
+from scripts.common.training_log import log_accuracy, log_confusion, log_data, log_progress, log_saved
+
+logger = get_logger(__name__)
+
 ROOT = Path(__file__).resolve().parents[2]
 DATA_FILE = ROOT / "data" / "stage" / "haiku_labels_v2.jsonl"
 INIT_MODEL = ROOT / "models" / "visobert-cinemark"
 OUT_DIR = ROOT / "models" / "visobert-stage"
 LABELS = ("hong", "da_xem", "khac")
+MODEL_NAME = "stage"
 MAX_TOKENS = 128
 
 
@@ -27,19 +34,22 @@ def train(rows: list[dict[str, str]], args: argparse.Namespace) -> None:
     """Fine-tune model giai đoạn khán giả (hong / da_xem / khac) từ nhãn Haiku, khởi tạo từ model cảm xúc đã quen bình
     luận phim và thay đầu phân loại 3 nhãn; lưu model sau khi đánh giá trên `--eval-size` câu giữ riêng."""
     import torch
-    from transformers import AutoModelForSequenceClassification, PreTrainedTokenizerFast
+    from transformers import AutoModelForSequenceClassification
 
     rng = random.Random(42)
     rng.shuffle(rows)
     eval_rows, train_rows = rows[: args.eval_size], rows[args.eval_size :]
     counts = Counter(r["label"] for r in train_rows)
-    print(
-        f"huấn luyện {len(train_rows)} ({dict(counts)}) · kiểm tra {len(eval_rows)} ({dict(Counter(r['label'] for r in eval_rows))})"
+    log_data(
+        MODEL_NAME,
+        train=len(train_rows),
+        train_labels=dict(counts),
+        eval=len(eval_rows),
+        eval_labels=dict(Counter(r["label"] for r in eval_rows)),
     )
 
-    device = "cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu"
-    # AutoTokenizer của transformers 5 nạp hỏng tokenizer XLM-R của ViSoBERT (xem scripts/jobs/visobert_label.py).
-    tokenizer = PreTrainedTokenizerFast.from_pretrained(INIT_MODEL)
+    device = pick_device(torch)
+    tokenizer = load_tokenizer(INIT_MODEL)
     model = AutoModelForSequenceClassification.from_pretrained(
         INIT_MODEL,
         num_labels=len(LABELS),
@@ -53,16 +63,7 @@ def train(rows: list[dict[str, str]], args: argparse.Namespace) -> None:
     loss_fn = torch.nn.CrossEntropyLoss(weight=weights)
 
     def batches(data: list[dict[str, str]], size: int):
-        for i in range(0, len(data), size):
-            chunk = data[i : i + size]
-            enc = tokenizer(
-                [" ".join(r["text"].split()) for r in chunk],
-                padding=True,
-                truncation=True,
-                max_length=MAX_TOKENS,
-                return_tensors="pt",
-            ).to(device)
-            yield enc, torch.tensor([label_id[r["label"]] for r in chunk], device=device)
+        return text_batches(torch, tokenizer, device, label_id, data, size, MAX_TOKENS)
 
     def evaluate() -> float:
         model.eval()
@@ -73,18 +74,15 @@ def train(rows: list[dict[str, str]], args: argparse.Namespace) -> None:
         gold = [label_id[r["label"]] for r in eval_rows]
         acc = sum(p == g for p, g in zip(preds, gold, strict=True)) / max(1, len(gold))
         matrix = Counter((LABELS[g], LABELS[p]) for p, g in zip(preds, gold, strict=True))
-        print(f"  khớp {acc:.1%}  (hàng = nhãn Haiku, cột = model)")
-        print(" " * 10 + "".join(f"{s:>9}" for s in LABELS))
-        for a in LABELS:
-            print(f"  {a:<8}" + "".join(f"{matrix[(a, b)]:>9}" for b in LABELS))
+        # Hàng = nhãn Haiku, cột = model.
+        log_accuracy(MODEL_NAME, acc)
+        log_confusion(MODEL_NAME, LABELS, matrix)
         model.train()
         return acc
 
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=0.01)
-    steps = args.epochs * ((len(train_rows) + args.batch_size - 1) // args.batch_size)
-    scheduler = torch.optim.lr_scheduler.LambdaLR(
-        optimizer, lambda s: min(1.0, s / max(1, steps * 0.06)) * max(0.0, (steps - s) / steps)
-    )
+    steps = train_steps(args.epochs, len(train_rows), args.batch_size)
+    scheduler = warmup_linear_scheduler(torch, optimizer, steps)
     model.train()
     step, started = 0, time.monotonic()
     for epoch in range(args.epochs):
@@ -98,17 +96,13 @@ def train(rows: list[dict[str, str]], args: argparse.Namespace) -> None:
             optimizer.zero_grad()
             step += 1
             if step % 50 == 0:
-                rate = step / (time.monotonic() - started)
-                print(
-                    f"  epoch {epoch + 1} bước {step}/{steps} loss {loss.item():.3f} · còn ~{(steps - step) / rate / 60:.0f} phút",
-                    flush=True,
-                )
-        print(f"sau epoch {epoch + 1}:")
+                log_progress(MODEL_NAME, epoch, step, steps, loss.item(), started)
+        logger.info("finetune_epoch_done", model=MODEL_NAME, epoch=epoch + 1)
         evaluate()
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     model.save_pretrained(OUT_DIR)
     tokenizer.save_pretrained(OUT_DIR)
-    print(f"đã lưu {OUT_DIR}")
+    log_saved(MODEL_NAME, OUT_DIR)
 
 
 if __name__ == "__main__":

@@ -95,7 +95,11 @@ async def set_active_ai_provider(payload: AiActiveProviderUpdate) -> AiSettingsO
 
     row = await ai_config_db.get_ai_provider(payload.provider)
     if not row or not row.get("base_url") or not row.get("api_key") or not row.get("model"):
-        raise ValidationError(f"Provider {payload.provider} is missing base URL / API key / model")
+        raise ValidationError(
+            f"Provider {payload.provider} is missing base URL / API key / model",
+            error_code="ai_provider_incomplete",
+            params={"provider": payload.provider},
+        )
     await ai_config_db.set_active_ai_provider(payload.provider)
     invalidate_provider_cache()
     invalidate_ai_runtime_cache()
@@ -123,7 +127,8 @@ async def set_ai_provider(key: str, payload: AiProviderUpdate) -> AiProviderOut:
 
     if not re.fullmatch(r"[a-z0-9_-]{1,40}", key):
         raise ValidationError(
-            "Provider name may only contain lowercase letters, digits, hyphens and underscores (max 40 characters)"
+            "Provider name may only contain lowercase letters, digits, hyphens and underscores (max 40 characters)",
+            error_code="ai_provider_name_invalid",
         )
     api_key = payload.api_key.strip() if payload.api_key and payload.api_key.strip() else None
     row = await ai_config_db.upsert_ai_provider(
@@ -151,9 +156,12 @@ async def delete_ai_provider(key: str) -> None:
     from app.services.ops.ai_runtime_sync import sync_ai_runtime
 
     if key == await active_provider_key():
-        raise ValidationError("This provider is currently in use - select another provider before deleting it")
+        raise ValidationError(
+            "This provider is currently in use - select another provider before deleting it",
+            error_code="ai_provider_in_use",
+        )
     if not await ai_config_db.delete_ai_provider(key):
-        raise NotFoundError(f"Provider {key} not found")
+        raise NotFoundError(f"Provider {key} not found", error_code="ai_provider_not_found", params={"key": key})
     invalidate_provider_cache()
     await sync_ai_runtime()
     logger.info("ai_provider_deleted", key=key)
@@ -168,7 +176,10 @@ async def list_ai_models(payload: AiModelsRequest) -> AiModelsOut:
     if not api_key and payload.key:
         api_key = str((await ai_config_db.get_ai_provider(payload.key) or {}).get("api_key") or "")
     if not api_key:
-        raise ValidationError("An API key is required (or choose a provider with a saved key) to list models")
+        raise ValidationError(
+            "An API key is required (or choose a provider with a saved key) to list models",
+            error_code="ai_models_key_required",
+        )
     url = payload.base_url.strip().rstrip("/")
     url = url.removesuffix("/chat/completions")
     try:
@@ -177,7 +188,11 @@ async def list_ai_models(payload: AiModelsRequest) -> AiModelsOut:
         resp.raise_for_status()
         data = resp.json()
     except Exception as exc:
-        raise UpstreamError(f"Could not fetch the model list from {url}/models ({type(exc).__name__})") from exc
+        raise UpstreamError(
+            f"Could not fetch the model list from {url}/models ({type(exc).__name__})",
+            error_code="ai_models_fetch_failed",
+            params={"url": url, "error_type": type(exc).__name__},
+        ) from exc
     items = data.get("data") if isinstance(data, dict) else data
     ids = sorted({str(item.get("id")) for item in items or [] if isinstance(item, dict) and item.get("id")})
     return AiModelsOut(models=ids)

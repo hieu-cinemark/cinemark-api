@@ -33,9 +33,16 @@ from pathlib import Path
 import numpy as np
 import torch
 
+from app.core.jsonutil import read_json_file, read_jsonl
+from app.core.logging import get_logger
 from app.services.topics.text import normalize
+from scripts.common.torch_runtime import load_tokenizer, pick_device, train_steps, warmup_linear_scheduler
+from scripts.common.training_log import log_data, log_progress, log_saved
 from scripts.tools.aspect_probe import DATA_DIR, MIN_SUPPORT, SEED, _split, download
 
+logger = get_logger(__name__)
+
+MODEL_NAME = "aspect"
 BASE_MODEL = "5CD-AI/Vietnamese-Sentiment-visobert"
 OUT_DIR = DATA_DIR / "visobert-aspects"
 HAIKU_FILE = DATA_DIR / "haiku_labels.jsonl"
@@ -100,13 +107,13 @@ def calibrate(
     aspect_labels.json, báo F1 / số đếm / tương quan thứ hạng trên test cho cả hai bộ ngưỡng."""
     from statistics import correlation
 
-    from transformers import AutoModelForSequenceClassification, PreTrainedTokenizerFast
+    from transformers import AutoModelForSequenceClassification
 
-    meta = json.loads((out / "aspect_labels.json").read_text())
+    meta = read_json_file(out / "aspect_labels.json")
     assert meta["labels"] == labels, "bộ nhãn khác lúc train"
     f1_thresholds = np.array([meta["results"][-1]["thresholds"][label] for label in labels])
     device = "mps" if torch.backends.mps.is_available() else "cpu"
-    tokenizer = PreTrainedTokenizerFast.from_pretrained(out)
+    tokenizer = load_tokenizer(out)
     model = AutoModelForSequenceClassification.from_pretrained(out).to(device).eval()
 
     def probs(idx: list[int]) -> np.ndarray:
@@ -137,27 +144,34 @@ def calibrate(
 
     aspects, gold = _aspect_matrix(y_test, labels)
     gold_counts = gold.sum(0)
-    print(f"\n{'khía cạnh':12s} {'thật':>6s} {'cũ: đếm':>8s} {'F1':>5s} {'mới: đếm':>9s} {'F1':>5s}")
     summary = {}
     for name, thresholds in (("cũ", f1_thresholds), ("mới", count_thresholds)):
         _, pred = _aspect_matrix((p_test >= thresholds).astype(float), labels)
         f1 = [prf(pred[:, a], gold[:, a])[2] for a in range(len(aspects))]
         summary[name] = (pred.sum(0), f1, prf(pred, gold)[2], correlation(_ranks(gold_counts), _ranks(pred.sum(0))))
     for a, aspect in enumerate(aspects):
-        print(
-            f"{aspect:12s} {int(gold_counts[a]):6d} {int(summary['cũ'][0][a]):8d} {summary['cũ'][1][a]:5.2f} "
-            f"{int(summary['mới'][0][a]):9d} {summary['mới'][1][a]:5.2f}"
+        logger.info(
+            "aspect_calibration_row",
+            aspect=aspect,
+            gold_count=int(gold_counts[a]),
+            old_count=int(summary["cũ"][0][a]),
+            old_f1=round(summary["cũ"][1][a], 2),
+            new_count=int(summary["mới"][0][a]),
+            new_f1=round(summary["mới"][1][a], 2),
         )
     for name in ("cũ", "mới"):
         counts = summary[name][0]
-        print(
-            f"ngưỡng {name}: micro F1 {summary[name][2]:.2f} · tương quan thứ hạng {summary[name][3]:.2f} · "
-            f"thứ hạng {[aspects[a] for a in np.argsort(-counts)]}"
+        logger.info(
+            "aspect_calibration_summary",
+            thresholds=name,
+            micro_f1=round(summary[name][2], 2),
+            rank_correlation=round(summary[name][3], 2),
+            ranking=[aspects[a] for a in np.argsort(-counts)],
         )
-    print(f"thứ hạng thật: {[aspects[a] for a in np.argsort(-gold_counts)]}")
+    logger.info("aspect_calibration_gold_ranking", ranking=[aspects[a] for a in np.argsort(-gold_counts)])
     meta["count_thresholds"] = {label: round(float(t), 3) for label, t in zip(labels, count_thresholds, strict=True)}
     (out / "aspect_labels.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1))
-    print(f"đã ghi count_thresholds vào {out / 'aspect_labels.json'}")
+    log_saved(MODEL_NAME, out / "aspect_labels.json", what="count_thresholds")
 
 
 def main() -> None:
@@ -177,11 +191,11 @@ def main() -> None:
     parser.add_argument("--extra-vimovie", type=Path, help="final_dataset.csv của ViMovieABSA: thêm vào phần train")
     args = parser.parse_args()
 
-    from transformers import AutoModelForSequenceClassification, PreTrainedTokenizerFast
+    from transformers import AutoModelForSequenceClassification
 
     rows = [r for r in download(60000) if len(normalize(r["text"])) >= MIN_CHARS]
     if args.haiku:
-        haiku = {item["id"]: item["aspects"] for item in map(json.loads, HAIKU_FILE.open(encoding="utf-8"))}
+        haiku = {item["id"]: item["aspects"] for item in read_jsonl(HAIKU_FILE)}
         rows = [{**r, "labels": haiku[r["id"]]} for r in rows if r["id"] in haiku]
     pos = [r for r in rows if r["labels"]]
     neg = [r for r in rows if not r["labels"]]
@@ -218,17 +232,23 @@ def main() -> None:
         y = np.concatenate([y, y_extra])
         mask = np.concatenate([mask, m_extra])
         train_idx += list(range(start, len(rows)))
-        print(f"+ ViMovieABSA: {len(extra)} dòng vào train, {len(vimovie_holdout)} dòng để riêng")
-    print(
-        f"{len(rows)} comment ({len(pos)} có khía cạnh) · {len(labels)} nhãn · train {len(train_idx)} / val {len(val_idx)} / test {len(test_idx)}"
+        logger.info("aspect_finetune_vimovie_added", train_rows=len(extra), holdout_rows=len(vimovie_holdout))
+    log_data(
+        MODEL_NAME,
+        comments=len(rows),
+        with_aspect=len(pos),
+        labels=len(labels),
+        train=len(train_idx),
+        val=len(val_idx),
+        test=len(test_idx),
     )
 
     if args.calibrate:
         calibrate(args.out, rows, labels, y, val_idx, test_idx)
         return
 
-    device = "cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu"
-    tokenizer = PreTrainedTokenizerFast.from_pretrained(BASE_MODEL)
+    device = pick_device(torch)
+    tokenizer = load_tokenizer(BASE_MODEL)
     model = AutoModelForSequenceClassification.from_pretrained(
         BASE_MODEL, num_labels=len(labels), problem_type="multi_label_classification", ignore_mismatched_sizes=True
     ).to(device)
@@ -266,28 +286,40 @@ def main() -> None:
             ]
         )
         pred = (p_test >= thresholds).astype(float)
-        print(f"\n=== {tag}: test {len(test_idx)} comment ===")
-        print(f"{'nhãn':16s} {'mẫu test':>8s} {'P':>6s} {'R':>6s} {'F1':>6s}")
         per_label = {}
         for j, label in enumerate(labels):
             p, r, f = prf(pred[:, j], y_test[:, j])
             per_label[label] = round(f, 3)
-            print(f"{label:16s} {int(y_test[:, j].sum()):8d} {p:6.2f} {r:6.2f} {f:6.2f}")
+            logger.info(
+                "aspect_eval_label",
+                tag=tag,
+                label=label,
+                test_count=int(y_test[:, j].sum()),
+                precision=round(p, 2),
+                recall=round(r, 2),
+                f1=round(f, 2),
+            )
         micro = prf(pred, y_test)
         has_any = prf(pred.max(1), y_test.max(1))
-        print(f"{'micro':16s} {int(y_test.sum()):8d} {micro[0]:6.2f} {micro[1]:6.2f} {micro[2]:6.2f}")
-        print(
-            f"{'có khía cạnh':16s} {int(y_test.max(1).sum()):8d} {has_any[0]:6.2f} {has_any[1]:6.2f} {has_any[2]:6.2f}",
-            flush=True,
+        logger.info(
+            "aspect_eval_total",
+            tag=tag,
+            test_comments=len(test_idx),
+            micro_count=int(y_test.sum()),
+            micro_precision=round(micro[0], 2),
+            micro_recall=round(micro[1], 2),
+            micro_f1=round(micro[2], 2),
+            has_aspect_count=int(y_test.max(1).sum()),
+            has_aspect_precision=round(has_any[0], 2),
+            has_aspect_recall=round(has_any[1], 2),
+            has_aspect_f1=round(has_any[2], 2),
         )
         return {"tag": tag, "micro_f1": round(micro[2], 3), "has_aspect_f1": round(has_any[2], 3), "per_label": per_label,
                 "thresholds": {label: round(float(t), 3) for label, t in zip(labels, thresholds, strict=True)}}  # fmt: skip
 
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=0.01)
-    steps = args.epochs * ((len(train_idx) + args.batch_size - 1) // args.batch_size)
-    scheduler = torch.optim.lr_scheduler.LambdaLR(
-        optimizer, lambda s: min(1.0, s / max(1, steps * 0.06)) * max(0.0, (steps - s) / steps)
-    )
+    steps = train_steps(args.epochs, len(train_idx), args.batch_size)
+    scheduler = warmup_linear_scheduler(torch, optimizer, steps)
     rng = random.Random(SEED)
     model.train()
     step, started, results = 0, time.monotonic(), []
@@ -305,11 +337,7 @@ def main() -> None:
             optimizer.zero_grad()
             step += 1
             if step % 100 == 0:
-                rate = step / (time.monotonic() - started)
-                print(
-                    f"  epoch {epoch + 1} bước {step}/{steps} loss {loss.item():.3f} · còn ~{(steps - step) / rate / 60:.0f} phút",
-                    flush=True,
-                )
+                log_progress(MODEL_NAME, epoch, step, steps, loss.item(), started)
         results.append(evaluate(f"sau epoch {epoch + 1}"))
     if vimovie_holdout:
         results[-1]["vimovie_holdout"] = evaluate_vimovie(
@@ -324,7 +352,7 @@ def main() -> None:
     (args.out / "aspect_labels.json").write_text(
         json.dumps({"labels": labels, "results": results}, ensure_ascii=False, indent=1)
     )
-    print(f"\nđã lưu {args.out} · tổng {(time.monotonic() - started) / 60:.0f} phút")
+    log_saved(MODEL_NAME, args.out, minutes=round((time.monotonic() - started) / 60))
 
 
 def _predict_texts(model, tokenizer, texts: list[str], device: str) -> np.ndarray:
@@ -345,8 +373,7 @@ def evaluate_vimovie(holdout: list[dict], labels: list[str], predict_texts, thre
     th = np.array([thresholds[label] for label in labels])
     hits = probs >= th
     report = {}
-    print(f"\n=== ViMovieABSA để riêng: {len(holdout)} dòng ===")
-    print(f"{'khía cạnh':22s} {'họ':>5s} {'mình':>5s} {'P':>6s} {'R':>6s} {'F1':>6s} {'đúng chiều':>11s}")
+    logger.info("aspect_vimovie_holdout", rows=len(holdout))
     for theirs, ours in VIMOVIE_MAP.items():
         cols = [j for j, label in enumerate(labels) if label.startswith(ours + ":")]
         tp = fp = fn = ok = n = 0
@@ -363,8 +390,16 @@ def evaluate_vimovie(holdout: list[dict], labels: list[str], predict_texts, thre
         p, rc = tp / max(tp + fp, 1), tp / max(tp + fn, 1)
         f = 2 * p * rc / (p + rc) if p + rc else 0.0
         report[ours] = {"p": round(p, 3), "r": round(rc, 3), "f1": round(f, 3), "polarity": round(ok / max(n, 1), 3)}
-        print(
-            f"{theirs + '->' + ours:22s} {tp + fn:5d} {tp + fp:5d} {p:6.2f} {rc:6.2f} {f:6.2f} {ok}/{n} ({ok / max(n, 1):.0%})"
+        logger.info(
+            "aspect_vimovie_aspect",
+            mapping=f"{theirs}->{ours}",
+            theirs=tp + fn,
+            ours=tp + fp,
+            precision=round(p, 2),
+            recall=round(rc, 2),
+            f1=round(f, 2),
+            polarity_ok=ok,
+            polarity_total=n,
         )
     return report
 

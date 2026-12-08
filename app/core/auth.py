@@ -17,6 +17,8 @@ from urllib.parse import parse_qs
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from app.core.error_messages import translate_error
+
 API_KEY_HEADER = b"x-api-key"
 API_KEY_QUERY = "api_key"
 
@@ -59,7 +61,12 @@ class ApiKeyMiddleware:
             return
         response = JSONResponse(
             status_code=401,
-            content={"error": "Missing or invalid API key.", "code": "unauthorized"},
+            content={
+                "error": "Missing or invalid API key.",
+                "code": "unauthorized",
+                "error_code": "unauthorized",
+                "message_vi": translate_error("unauthorized", None, "vi"),
+            },
             headers={"WWW-Authenticate": "Bearer"},
         )
         await response(scope, receive, send)

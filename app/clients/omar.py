@@ -112,8 +112,13 @@ def videos_of(data: dict[str, Any] | None) -> list[dict[str, Any]]:
 
 
 def _first_url(node: Any) -> str | None:
-    urls = (node or {}).get("url_list") if isinstance(node, dict) else None
-    return next((u for u in urls or [] if isinstance(u, str) and u.startswith("http")), None)
+    """Link http đầu tiên trong node["url_list"] (ảnh/video của TikTok). Trả về None khi không có."""
+    if not isinstance(node, dict):
+        return None
+    for url in node.get("url_list") or []:
+        if isinstance(url, str) and url.startswith("http"):
+            return url
+    return None
 
 
 def map_video(item: dict[str, Any]) -> dict[str, Any] | None:
@@ -128,6 +133,10 @@ def map_video(item: dict[str, Any]) -> dict[str, Any] | None:
     music = item.get("music") or {}
     username = author.get("unique_id")
     duration_ms = video.get("duration") or 0
+    hashtag_names = []
+    for extra in item.get("text_extra") or []:
+        if isinstance(extra, dict) and extra.get("hashtag_name"):
+            hashtag_names.append(extra["hashtag_name"])
     # Bài ảnh/slideshow có image_post_info - link /photo/.
     kind = "photo" if item.get("image_post_info") else "video"
     return {
@@ -145,9 +154,7 @@ def map_video(item: dict[str, Any]) -> dict[str, Any] | None:
         "cover_url": _first_url(video.get("origin_cover")) or _first_url(video.get("cover")),
         "play_url": _first_url(video.get("play_addr")),
         "music_title": music.get("title"),
-        "hashtags": [
-            t["hashtag_name"] for t in item.get("text_extra") or [] if isinstance(t, dict) and t.get("hashtag_name")
-        ],
+        "hashtags": hashtag_names,
         "play_count": stats.get("play_count"),
         "like_count": stats.get("digg_count"),
         "comment_count": stats.get("comment_count"),

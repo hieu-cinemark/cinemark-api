@@ -2,37 +2,17 @@
 
 import json
 
-from sqlalchemy import Column, Integer, Table, Text, select, update
+from sqlalchemy import select, update
 from sqlalchemy.dialects.sqlite import insert
-from sqlalchemy.schema import CreateTable
 
 from app.clients.d1 import d1_strict
-from app.repositories.d1.sql import d1_exec, metadata
-
-press = Table(
-    "movie_press_reviews",
-    metadata,
-    Column("movie_id", Text, primary_key=True),
-    Column("snapshot_id", Text, nullable=False),
-    Column("fetched_at", Text, nullable=False),
-    Column("next_refresh_at", Text, nullable=False),
-    Column("response_json", Text, nullable=False),
-    Column("analysis_text", Text),
-    Column("analysis_at", Text),
-    Column("analysis_model", Text),
-    Column("analysis_lock_owner", Text),
-    Column("analysis_lock_until", Integer),
-)
+from app.repositories.d1.sql import d1_exec
+from app.repositories.d1.tables import movie_press_reviews as press
 
 # Nội dung đổi thì bỏ phân tích cũ và khoá đang giữ.
 _CLEAR_ANALYSIS = dict.fromkeys(
     ("analysis_text", "analysis_at", "analysis_model", "analysis_lock_owner", "analysis_lock_until")
 )
-
-
-async def ensure_table() -> None:
-    with d1_strict():
-        await d1_exec(CreateTable(press, if_not_exists=True))
 
 
 async def load(movie_id: str) -> dict | None:

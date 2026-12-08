@@ -5,13 +5,14 @@ from __future__ import annotations
 from datetime import datetime
 
 from app.core.logging import get_logger
+from app.core.time import now_vn
 from app.services.accounts.config_db.schedules import (
     list_comment_crawl_schedules,
     mark_comment_crawl_schedule_triggered,
 )
 from app.services.crawl.comment_planner import run_comment_round, run_youtube_comment_round
 from app.services.crawl.platforms import COMMENT_CRAWL_PLATFORMS
-from app.services.crawl.scheduler.core import TIMEZONE, spawn
+from app.services.crawl.scheduler.core import spawn
 
 logger = get_logger(__name__)
 
@@ -52,7 +53,7 @@ async def _mark_triggered(platform: str, now: datetime) -> None:
 
 
 async def comments_tick() -> None:
-    now = datetime.now(TIMEZONE)
+    now = now_vn()
     if now.minute < COMMENT_ROUND_MINUTE:
         return
     hour_key = now.strftime("%Y-%m-%dT%H")

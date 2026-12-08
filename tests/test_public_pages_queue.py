@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from app.core.time import VN_TZ
 from app.repositories.d1 import sql as d1_sql
 from app.services.crawl import source_pages as sp
 from app.services.crawl.scheduler import comments as scheduler
@@ -50,7 +51,6 @@ ROWS = [
 def env(monkeypatch):
     monkeypatch.setattr(sp, "_public_plan", [])
     monkeypatch.setattr(sp, "_public_plan_at", None)
-    monkeypatch.setattr(sp, "_ensure_table", AsyncMock())
     monkeypatch.setattr(sp, "_update_quiet_runs", AsyncMock())
     monkeypatch.setattr(sp, "enqueue_published", AsyncMock())
     monkeypatch.setattr(sp, "_due", lambda row, now: row["id"] != "recent")
@@ -71,7 +71,6 @@ def env(monkeypatch):
             return [{"title": "Phim"}]
         return []
 
-    monkeypatch.setattr(sp, "d1_query", d1)
     monkeypatch.setattr(d1_sql, "d1_query", d1)
     monkeypatch.setattr(sp, "get_or_create_keyword", AsyncMock(return_value={"id": "kw"}))
     redis = Redis()
@@ -127,7 +126,6 @@ def test_plan_is_not_reread_while_nothing_is_ready(env, monkeypatch):
         calls.append(sql)
         return []
 
-    monkeypatch.setattr(sp, "d1_query", empty)
     monkeypatch.setattr(d1_sql, "d1_query", empty)
     asyncio.run(sp.fill_public_pages_queue(NOW))
     asyncio.run(sp.fill_public_pages_queue(NOW + timedelta(minutes=1)))
@@ -163,7 +161,7 @@ def test_facebook_comment_round_ignores_crawl_schedule_switch(monkeypatch):
     monkeypatch.setattr(scheduler, "mark_comment_crawl_schedule_triggered", AsyncMock())
     spawned = []
     monkeypatch.setattr(scheduler, "spawn", lambda coro: (spawned.append(coro), coro.close()))
-    monkeypatch.setattr(scheduler, "datetime", _At)
+    monkeypatch.setattr(scheduler, "now_vn", lambda: _At.now(VN_TZ))
     asyncio.run(scheduler.comments_tick())
     assert len(spawned) == 1
 

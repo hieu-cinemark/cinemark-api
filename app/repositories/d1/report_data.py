@@ -6,7 +6,6 @@ Tách từ store.py (17/11/2026); store.py vẫn re-export mọi tên để code
 from __future__ import annotations
 
 import asyncio
-import json
 import math
 import random
 import re
@@ -22,16 +21,14 @@ from sqlalchemy.sql import ClauseElement
 from app.ai.domain.aspects import ASPECTS, DISCUSSION_ONLY_ASPECTS, STAGES, clamp_stage, watched_from
 from app.ai.tasks.sentiment_rules import rule_sentiment
 from app.clients.d1 import _configured
+from app.core.jsonutil import loads_or_none
 from app.core.logging import get_logger
-from app.repositories.d1.author_reputation import author_reputation, ensure_author_reputation_table, reputable_authors
-from app.repositories.d1.comments import (
-    ensure_comment_insight_columns,
-)
+from app.repositories.d1.author_reputation import reputable_authors
 from app.repositories.d1.post_filters import MIN_CONTENT_LENGTH, relevant_post
 from app.repositories.d1.post_matching import movie_hashtag_present
 from app.repositories.d1.sql import d1_exec
+from app.repositories.d1.tables import author_reputation, keywords, movie_measure_settings, movies, social_topic_reports
 from app.repositories.d1.tables import comments as comments_table
-from app.repositories.d1.tables import keywords, movie_measure_settings, movies, social_topic_reports
 from app.repositories.d1.tables import posts as posts_table
 
 logger = get_logger(__name__)
@@ -102,11 +99,14 @@ def _aspect_tags(raw: Any) -> list[str]:
     """Cột comments.aspects (JSON ["dien_vien:+", ...]) -> danh sách tag; hỏng / trống -> []."""
     if not raw:
         return []
-    try:
-        tags = json.loads(raw) if isinstance(raw, str) else raw
-    except ValueError:
+    tags = loads_or_none(raw, source="report_data.aspects") if isinstance(raw, str) else raw
+    if not isinstance(tags, list):
         return []
-    return [str(tag) for tag in tags if isinstance(tag, str)] if isinstance(tags, list) else []
+    result = []
+    for tag in tags:
+        if isinstance(tag, str):
+            result.append(str(tag))
+    return result
 
 
 def _stratified_sample(by_sentiment: dict[str, list[dict[str, Any]]], limit: int) -> list[dict[str, Any]]:
@@ -115,37 +115,49 @@ def _stratified_sample(by_sentiment: dict[str, list[dict[str, Any]]], limit: int
     nào tình cờ có comment ồn ào/nhiều like nhất. Kết quả xếp theo like để dễ đọc. Xem
     docstring của get_report_sample_for_movie để biết vì sao mẫu top-N theo tương tác làm
     lệch lời gọi gom topic/narrative."""
-    total = sum(len(rows) for rows in by_sentiment.values())
+    total = 0
+    for rows in by_sentiment.values():
+        total += len(rows)
     if total <= limit:
-        combined = [row for rows in by_sentiment.values() for row in rows]
-        combined.sort(key=lambda r: r.get("reactions_count") or 0, reverse=True)
+        combined = []
+        for rows in by_sentiment.values():
+            combined.extend(rows)
+        combined.sort(key=lambda row: row.get("reactions_count") or 0, reverse=True)
         return combined
 
     # Phương pháp phần dư lớn nhất: hạn mức theo đúng tỉ lệ thật hiếm khi là số nguyên,
     # nên làm tròn xuống phần của mỗi nhóm, rồi chia vài chỗ còn dư cho các nhóm có phần
     # lẻ lớn nhất - giữ sum(quotas) == limit chính xác.
-    raw_quotas = {k: (len(v) / total) * limit for k, v in by_sentiment.items()}
-    quotas = {k: int(q) for k, q in raw_quotas.items()}
+    raw_quotas = {}
+    quotas = {}
+    for sentiment, rows in by_sentiment.items():
+        raw_quotas[sentiment] = (len(rows) / total) * limit
+        quotas[sentiment] = int(raw_quotas[sentiment])
     remainder = limit - sum(quotas.values())
-    for k in sorted(by_sentiment, key=lambda k: raw_quotas[k] - quotas[k], reverse=True)[:remainder]:
-        quotas[k] += 1
+    by_fraction = sorted(by_sentiment, key=lambda sentiment: raw_quotas[sentiment] - quotas[sentiment], reverse=True)
+    for sentiment in by_fraction[:remainder]:
+        quotas[sentiment] += 1
 
     selected: list[dict[str, Any]] = []
     shortfall = 0
-    for k, rows in by_sentiment.items():
-        take = min(quotas[k], len(rows))
+    for sentiment, rows in by_sentiment.items():
+        take = min(quotas[sentiment], len(rows))
         selected.extend(rows[:take])
-        shortfall += quotas[k] - take
+        shortfall += quotas[sentiment] - take
 
     if shortfall > 0:
         # Một nhóm không đủ hạn mức (quá ít tín hiệu thật ở cảm xúc đó) - bù bằng các ứng viên
         # chưa được chọn (giữ thứ tự ngẫu nhiên của chỗ gọi), để mẫu vẫn dài đúng `limit` mỗi
         # khi tổng các nhóm còn đủ ứng viên.
         taken_ids = {row["id"] for row in selected}
-        leftover = [row for rows in by_sentiment.values() for row in rows if row["id"] not in taken_ids]
+        leftover = []
+        for rows in by_sentiment.values():
+            for row in rows:
+                if row["id"] not in taken_ids:
+                    leftover.append(row)
         selected.extend(leftover[:shortfall])
 
-    selected.sort(key=lambda r: r.get("reactions_count") or 0, reverse=True)
+    selected.sort(key=lambda row: row.get("reactions_count") or 0, reverse=True)
     return selected
 
 
@@ -153,13 +165,15 @@ async def _channel_authors() -> set[tuple[str, str]]:
     """{(platform, author)} đã đăng về >= CHANNEL_MIN_MOVIES phim khác nhau - trang showbiz/tin phim/studio, không
     phải khán giả. Ngưỡng cao hơn MIN_MOVIES_FOR_REPUTABLE_AUTHOR (2) vì một khán giả thường cũng có thể đăng về
     hai phim."""
-    await ensure_author_reputation_table()
     rows = await d1_exec(
         select(author_reputation.c.platform, author_reputation.c.author).where(
             author_reputation.c.distinct_movies >= CHANNEL_MIN_MOVIES
         )
     )
-    return {(r["platform"], r["author"]) for r in rows or []}
+    authors = set()
+    for row in rows or []:
+        authors.add((row["platform"], row["author"]))
+    return authors
 
 
 # Phim lớn (Trại Buôn Người 26/10: 512 nghìn comment, 10 nghìn bài) không kéo nguyên khối về một lần được - D1 trả
@@ -191,32 +205,52 @@ async def _comments_of_posts(
     """
     semaphore = asyncio.Semaphore(_BATCH_CONCURRENCY)
 
-    async def one(batch: list[str]) -> list[dict[str, Any]]:
+    async def fetch_batch(batch: list[str]) -> list[dict[str, Any]]:
+        """Đọc comment của một nhóm bài (giữ trong giới hạn song song). Trả về list dòng comment."""
         async with semaphore:
-            c = comments_table.alias("c")
-            stmt = build(c).where(c.c.post_id.in_(batch))
+            comment_alias = comments_table.alias("c")
+            stmt = build(comment_alias).where(comment_alias.c.post_id.in_(batch))
             return await _d1_rows(stmt)
 
-    batches = [post_ids[i : i + _POST_BATCH] for i in range(0, len(post_ids), _POST_BATCH)]
-    return [row for rows in await asyncio.gather(*(one(b) for b in batches)) for row in rows]
+    batches = []
+    for start in range(0, len(post_ids), _POST_BATCH):
+        batches.append(post_ids[start : start + _POST_BATCH])
+    batch_results = await asyncio.gather(*(fetch_batch(batch) for batch in batches))
+    all_rows = []
+    for batch_rows in batch_results:
+        all_rows.extend(batch_rows)
+    return all_rows
 
 
 async def _clamp_comment_stages(movie_id: str, rows: list[dict[str, Any]]) -> None:
     """Kẹp audience_stage 'da_xem' -> 'khac' tại chỗ cho bình luận đăng trước mốc có thể đã xem của phim (chiếu sớm, không
     có thì khởi chiếu - 3 ngày; phim không có ngày nào thì không bình luận nào là đã xem) - nhãn LLM cũ gán da_xem cho
     "phim hay quá" dưới bài về phim chưa chiếu. Cần row["posted_at"]; posted_at trống giữ nguyên."""
-    if not any(r.get("audience_stage") == "da_xem" for r in rows):
+    has_watched = False
+    for row in rows:
+        if row.get("audience_stage") == "da_xem":
+            has_watched = True
+            break
+    if not has_watched:
         return
-    m, s = movies.alias("m"), movie_measure_settings.alias("s")
+
+    movie_alias = movies.alias("m")
+    settings_alias = movie_measure_settings.alias("s")
     found = await d1_exec(
-        select(func.nullif(s.c.premiere_date, "").label("premiere_date"), m.c.released_at)
-        .select_from(m.outerjoin(s, s.c.movie_id == m.c.id))
-        .where(m.c.id == movie_id)
+        select(
+            func.nullif(settings_alias.c.premiere_date, "").label("premiere_date"),
+            movie_alias.c.released_at,
+        )
+        .select_from(movie_alias.outerjoin(settings_alias, settings_alias.c.movie_id == movie_alias.c.id))
+        .where(movie_alias.c.id == movie_id)
     )
-    row = (found or [{}])[0]
-    start = watched_from(row.get("premiere_date"), row.get("released_at"))
-    for r in rows:
-        r["audience_stage"] = clamp_stage(r.get("audience_stage") or "", r.get("posted_at"), start) or None
+    if found:
+        movie_row = found[0]
+    else:
+        movie_row = {}
+    start = watched_from(movie_row.get("premiere_date"), movie_row.get("released_at"))
+    for row in rows:
+        row["audience_stage"] = clamp_stage(row.get("audience_stage") or "", row.get("posted_at"), start) or None
 
 
 async def _report_posts(movie_id: str) -> dict[str, dict[str, Any]]:
@@ -226,28 +260,33 @@ async def _report_posts(movie_id: str) -> dict[str, dict[str, Any]]:
     - bài của kênh chỉ làm ngữ cảnh, không được coi là ý kiến khán giả."""
     movie_rows = await d1_exec(select(movies.c.title).where(movies.c.id == movie_id))
     movie_title = movie_rows[0]["title"] if movie_rows else None
-    p, k = posts_table.alias("p"), keywords.alias("k")
+    post_alias = posts_table.alias("p")
+    keyword_alias = keywords.alias("k")
     page_query = (
         select(
-            p.c.id,
-            p.c.url.label("post_url"),
-            p.c.content.label("post_content"),
-            p.c.author.label("post_author"),
-            p.c.platform,
-            p.c.like_count.label("post_likes"),
-            p.c.reply_count.label("post_comments"),
-            (p.c.repost_count + p.c.quote_count + p.c.reshare_count).label("post_shares"),
-            k.c.keyword.label("post_keyword"),
+            post_alias.c.id,
+            post_alias.c.url.label("post_url"),
+            post_alias.c.content.label("post_content"),
+            post_alias.c.author.label("post_author"),
+            post_alias.c.platform,
+            post_alias.c.like_count.label("post_likes"),
+            post_alias.c.reply_count.label("post_comments"),
+            (post_alias.c.repost_count + post_alias.c.quote_count + post_alias.c.reshare_count).label("post_shares"),
+            keyword_alias.c.keyword.label("post_keyword"),
         )
-        .select_from(p.outerjoin(k, k.c.id == p.c.keyword_id))
-        .order_by(p.c.id)
+        .select_from(post_alias.outerjoin(keyword_alias, keyword_alias.c.id == post_alias.c.keyword_id))
+        .order_by(post_alias.c.id)
         .limit(_POST_PAGE)
     )
     rows: list[dict[str, Any]] = []
     last = ""
     while True:  # theo trang - phim lớn có hàng chục nghìn bài kèm nội dung
         page = await d1_exec(
-            page_query.where(p.c.movie_id == movie_id, relevant_post(p), p.c.id > last),
+            page_query.where(
+                post_alias.c.movie_id == movie_id,
+                relevant_post(post_alias),
+                post_alias.c.id > last,
+            ),
             timeout=_REPORT_QUERY_TIMEOUT,
         )
         if page is None:
@@ -266,11 +305,78 @@ async def _report_posts(movie_id: str) -> dict[str, dict[str, Any]]:
             posts[row["id"]] = row
 
     channels = await _channel_authors()
-    per_author = Counter((row.get("platform"), row.get("post_author")) for row in posts.values())
+    per_author: Counter[tuple[Any, Any]] = Counter()
+    for row in posts.values():
+        per_author[(row.get("platform"), row.get("post_author"))] += 1
     for row in posts.values():
         key = (row.get("platform"), row.get("post_author"))
         row["is_channel"] = key in channels or per_author[key] >= CHANNEL_MIN_POSTS
     return posts
+
+
+def _dedupe_candidates(rows: list[dict[str, Any]], posts: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
+    """Comment ứng viên cho mẫu báo cáo: thuộc bài của cổng liên quan, có nhãn cảm xúc thuộc _SENTIMENT_BUCKETS, có nội dung
+    thật và không trùng text với comment đứng trước (rows đã xếp nhiều like trước nên giữ bản nhiều like nhất). Mỗi dòng gộp
+    thêm các trường của bài (trừ id). Trả về list theo thứ tự rows."""
+    seen_texts: set[str] = set()
+    candidates: list[dict[str, Any]] = []
+    for row in rows:
+        post = posts.get(row["post_id"])
+        if post is None or row.get("sentiment") not in _SENTIMENT_BUCKETS:
+            continue
+        message = row.get("message") or ""
+        if rule_sentiment(message) is not None:
+            continue
+        normalized = _normalize_comment_text(message)
+        if not normalized or normalized in seen_texts:
+            continue
+        seen_texts.add(normalized)
+        post_fields = {}
+        for field_name, field_value in post.items():
+            if field_name != "id":
+                post_fields[field_name] = field_value
+        candidates.append({**row, **post_fields})
+    return candidates
+
+
+def _cap_per_post(candidates: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Giữ tối đa REPORT_COMMENTS_PER_POST comment đầu tiên của mỗi bài (theo thứ tự đã xáo). Trả về list."""
+    per_post: Counter[str] = Counter()
+    eligible: list[dict[str, Any]] = []
+    for row in candidates:
+        if per_post[row["post_id"]] >= REPORT_COMMENTS_PER_POST:
+            continue
+        per_post[row["post_id"]] += 1
+        eligible.append(row)
+    return eligible
+
+
+def _pick_comment_sample(eligible: list[dict[str, Any]], comment_limit: int) -> list[dict[str, Any]]:
+    """Chọn mẫu comment cuối: giữ chỗ trước cho từng khía cạnh x chiều (tối đa comment_limit // 4 comment), rồi rút phần còn
+    lại theo đúng tỉ lệ (cảm xúc x giai đoạn hóng/đã xem). Trả về list xếp theo số tương tác giảm dần."""
+    reserved: list[dict[str, Any]] = []
+    per_aspect: Counter[str] = Counter()
+    for row in eligible:
+        tags = _aspect_tags(row.get("aspects"))
+        has_room = False
+        for tag in tags:
+            if per_aspect[tag] < REPORT_ASPECT_RESERVE:
+                has_room = True
+                break
+        if has_room:
+            reserved.append(row)
+            per_aspect.update(tags)
+    reserved = reserved[: comment_limit // 4]
+
+    taken = {row["id"] for row in reserved}
+    by_bucket: dict[str, list[dict[str, Any]]] = {}
+    for row in eligible:
+        if row["id"] not in taken:
+            bucket = f"{row['sentiment']}:{row.get('audience_stage') or 'khac'}"
+            by_bucket.setdefault(bucket, []).append(row)
+    comments = _stratified_sample(by_bucket, comment_limit - len(reserved)) + reserved
+    comments.sort(key=lambda row: row.get("reactions_count") or 0, reverse=True)
+    return comments
 
 
 def _sample_rng(movie_id: str) -> random.Random:
@@ -308,72 +414,37 @@ async def get_report_sample_for_movie(
     per_mille = min(1000, math.ceil(REPORT_SAMPLE_CANDIDATES * 1000 / max(total, 1)))
     rows = await _comments_of_posts(
         list(posts),
-        lambda c: select(
-            c.c.id,
-            c.c.post_id,
-            c.c.message,
-            c.c.reactions_count,
-            c.c.sentiment,
-            c.c.aspects,
-            c.c.audience_stage,
-            c.c.posted_at,
+        lambda comment_alias: select(
+            comment_alias.c.id,
+            comment_alias.c.post_id,
+            comment_alias.c.message,
+            comment_alias.c.reactions_count,
+            comment_alias.c.sentiment,
+            comment_alias.c.aspects,
+            comment_alias.c.audience_stage,
+            comment_alias.c.posted_at,
         ).where(
             _COMMENT_ABOUT_MOVIE_SQL,
-            c.c.sentiment.is_not(None),
-            c.c.message.is_not(None),
-            func.coalesce(c.c.sentiment_source, "") != "rule",
+            comment_alias.c.sentiment.is_not(None),
+            comment_alias.c.message.is_not(None),
+            func.coalesce(comment_alias.c.sentiment_source, "") != "rule",
             # Băm rowid: mẫu rút trước trong SQL, cố định và rải đều theo toàn bộ bảng.
             literal_column("abs(c.rowid * 2654435761) % 1000") < per_mille,
         ),
     )
     await _clamp_comment_stages(movie_id, rows)
-    rows.sort(key=lambda r: r.get("reactions_count") or 0, reverse=True)  # trùng text: giữ bản nhiều like nhất
-    seen_texts: set[str] = set()
-    candidates: list[dict[str, Any]] = []
-    for row in rows:
-        post = posts.get(row["post_id"])
-        if post is None or row.get("sentiment") not in _SENTIMENT_BUCKETS:
-            continue
-        message = row.get("message") or ""
-        if rule_sentiment(message) is not None:
-            continue
-        normalized = _normalize_comment_text(message)
-        if not normalized or normalized in seen_texts:
-            continue
-        seen_texts.add(normalized)
-        candidates.append({**row, **{k: v for k, v in post.items() if k != "id"}})
-
+    rows.sort(key=lambda row: row.get("reactions_count") or 0, reverse=True)  # trùng text: giữ bản nhiều like nhất
+    candidates = _dedupe_candidates(rows, posts)
     rng.shuffle(candidates)
-    per_post: Counter[str] = Counter()
-    eligible: list[dict[str, Any]] = []
-    for row in candidates:
-        if per_post[row["post_id"]] >= REPORT_COMMENTS_PER_POST:
+    eligible = _cap_per_post(candidates)
+    comments = _pick_comment_sample(eligible, comment_limit)
+
+    audience_posts = []
+    for post in posts.values():
+        if post["is_channel"]:
             continue
-        per_post[row["post_id"]] += 1
-        eligible.append(row)
-
-    # Giữ chỗ trước cho từng khía cạnh x chiều, rồi rút phần còn lại theo đúng tỉ lệ (cảm xúc x giai đoạn hóng/đã xem).
-    reserved: list[dict[str, Any]] = []
-    per_aspect: Counter[str] = Counter()
-    for row in eligible:
-        tags = _aspect_tags(row.get("aspects"))
-        if any(per_aspect[tag] < REPORT_ASPECT_RESERVE for tag in tags):
-            reserved.append(row)
-            per_aspect.update(tags)
-    reserved = reserved[: comment_limit // 4]
-    taken = {row["id"] for row in reserved}
-    by_bucket: dict[str, list[dict[str, Any]]] = {}
-    for row in eligible:
-        if row["id"] not in taken:
-            by_bucket.setdefault(f"{row['sentiment']}:{row.get('audience_stage') or 'khac'}", []).append(row)
-    comments = _stratified_sample(by_bucket, comment_limit - len(reserved)) + reserved
-    comments.sort(key=lambda r: r.get("reactions_count") or 0, reverse=True)
-
-    audience_posts = [
-        post
-        for post in posts.values()
-        if not post["is_channel"] and len((post.get("post_content") or "").strip()) >= MIN_CONTENT_LENGTH
-    ]
+        if len((post.get("post_content") or "").strip()) >= MIN_CONTENT_LENGTH:
+            audience_posts.append(post)
     audience_posts.sort(key=lambda post: post["id"])  # thứ tự cố định trước khi rút, để seed cho ra cùng mẫu
     sampled = rng.sample(audience_posts, min(post_limit, len(audience_posts)))
     sampled.sort(key=lambda post: post.get("post_likes") or 0, reverse=True)
@@ -390,14 +461,27 @@ ASPECT_QUOTES_PER_SIDE = 2
 _QUOTE_MIN_CHARS = 15
 
 
-def _positive_pct(pos: int, neg: int) -> int | None:
-    return round(pos * 100 / (pos + neg)) if pos + neg >= ASPECT_MIN_N else None
+def _positive_pct(positive_count: int, negative_count: int) -> int | None:
+    """% khen trong số lượt khen + chê; None khi tổng chưa tới ASPECT_MIN_N (quá ít để tin). Trả về số nguyên hoặc None."""
+    total = positive_count + negative_count
+    if total < ASPECT_MIN_N:
+        return None
+    return round(positive_count * 100 / total)
 
 
 def _count_between(rows: list[dict[str, Any]], start: str, stop: str | None) -> int:
-    return sum(
-        1 for r in rows if r.get("posted_at") and start <= r["posted_at"] and (stop is None or r["posted_at"] < stop)
-    )
+    """Đếm dòng có posted_at trong [start, stop) (stop=None là không chặn trên). Trả về số dòng."""
+    count = 0
+    for row in rows:
+        posted_at = row.get("posted_at")
+        if not posted_at:
+            continue
+        if posted_at < start:
+            continue
+        if stop is not None and posted_at >= stop:
+            continue
+        count += 1
+    return count
 
 
 def _pick_quotes(rows: list[dict[str, Any]], posts: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
@@ -428,6 +512,97 @@ def _pick_quotes(rows: list[dict[str, Any]], posts: dict[str, dict[str, Any]]) -
     return picked
 
 
+def _tag_comments(rows: list[dict[str, Any]], posts: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
+    """Giữ comment thuộc các bài của cổng liên quan và có nội dung thật (bỏ comment chỉ tag/emoji), gắn thêm
+    row["aspect_tags"] là các tag khía cạnh hợp lệ trong ASPECTS. Trả về list dòng đã gắn tag, giữ thứ tự đầu vào."""
+    tagged: list[dict[str, Any]] = []
+    for row in rows:
+        if row["post_id"] not in posts or rule_sentiment(row.get("message") or "") is not None:
+            continue
+        aspects = loads_or_none(row.get("aspects") or "[]", source="report_data.aspects")
+        if not isinstance(aspects, list):
+            aspects = []
+        aspect_tags = []
+        for aspect in aspects:
+            if isinstance(aspect, str) and aspect.rsplit(":", 1)[0] in ASPECTS:
+                aspect_tags.append(aspect)
+        row["aspect_tags"] = aspect_tags
+        tagged.append(row)
+    return tagged
+
+
+def _trend_windows(tagged: list[dict[str, Any]]) -> tuple[str, str] | None:
+    """Hai mốc cắt cho xu hướng, tính lùi từ comment mới nhất (không phải hôm nay - crawl có độ trễ): (2 x
+    ASPECT_TREND_DAYS ngày trước, ASPECT_TREND_DAYS ngày trước). Trả về None khi không comment nào có posted_at."""
+    posted_times = []
+    for row in tagged:
+        if row.get("posted_at"):
+            posted_times.append(row["posted_at"])
+    latest = max(posted_times, default=None)
+    if not latest:
+        return None
+    end = datetime.fromisoformat(latest)
+    return (
+        (end - timedelta(days=2 * ASPECT_TREND_DAYS)).isoformat(),
+        (end - timedelta(days=ASPECT_TREND_DAYS)).isoformat(),
+    )
+
+
+def _aspect_trend(
+    positive_rows: list[dict[str, Any]], negative_rows: list[dict[str, Any]], windows: tuple[str, str] | None
+) -> dict[str, int] | None:
+    """% khen của một khía cạnh ở cửa sổ trước và cửa sổ gần nhất. Trả về {"from", "to"}, hoặc None khi không có mốc hoặc
+    một cửa sổ chưa đủ ASPECT_MIN_N lượt."""
+    if not windows:
+        return None
+    prev_from, recent_from = windows
+    before = _positive_pct(
+        _count_between(positive_rows, prev_from, recent_from),
+        _count_between(negative_rows, prev_from, recent_from),
+    )
+    after = _positive_pct(
+        _count_between(positive_rows, recent_from, None),
+        _count_between(negative_rows, recent_from, None),
+    )
+    if before is None or after is None:
+        return None
+    return {"from": before, "to": after}
+
+
+def _stage_stats(tagged: list[dict[str, Any]]) -> tuple[dict[str, int], dict[str, int] | None]:
+    """Đếm comment theo giai đoạn khán giả và so % khen của nhóm đang hóng với nhóm đã xem. Trả về (số comment theo từng
+    giai đoạn trong STAGES, expectation {hong_positive, da_xem_positive, gap} hoặc None khi một nhóm chưa đủ mẫu)."""
+    stage_counts: Counter[str] = Counter()
+    for row in tagged:
+        stage_counts[row.get("audience_stage") or "khac"] += 1
+
+    by_stage = {}
+    for stage in ("hong", "da_xem"):
+        positive_count = 0
+        negative_count = 0
+        for row in tagged:
+            if row.get("audience_stage") != stage:
+                continue
+            if row["sentiment"] == "positive":
+                positive_count += 1
+            if row["sentiment"] == "negative":
+                negative_count += 1
+        by_stage[stage] = _positive_pct(positive_count, negative_count)
+
+    expectation = None
+    if by_stage["hong"] is not None and by_stage["da_xem"] is not None:
+        expectation = {
+            "hong_positive": by_stage["hong"],
+            "da_xem_positive": by_stage["da_xem"],
+            "gap": by_stage["da_xem"] - by_stage["hong"],
+        }
+
+    counts_by_stage = {}
+    for stage in STAGES:
+        counts_by_stage[stage] = stage_counts.get(stage, 0)
+    return counts_by_stage, expectation
+
+
 async def get_movie_aspect_stats(movie_id: str) -> dict[str, Any]:
     """Số liệu khía cạnh + giai đoạn khán giả của phim, đếm thẳng trên MỌI comment đã được gán khía cạnh (không
     phải mẫu) dưới các bài qua cổng liên quan (_report_posts) - xem app/ai/domain/aspects.py. Bỏ comment không mang nội
@@ -439,104 +614,78 @@ async def get_movie_aspect_stats(movie_id: str) -> dict[str, Any]:
     - stage: số comment đang hóng / đã xem / khác.
     - expectation: % khen (positive / (positive + negative)) của nhóm đang hóng so với nhóm đã xem.
     - quotes: tối đa ASPECT_QUOTES_PER_SIDE câu khen và chê nhiều like nhất mỗi khía cạnh, mỗi bài một câu."""
-    await ensure_comment_insight_columns()
     posts = await _report_posts(movie_id)
     rows = await _comments_of_posts(
         list(posts),
-        lambda c: select(
-            c.c.id,
-            c.c.post_id,
-            c.c.message,
-            c.c.reactions_count,
-            c.c.sentiment,
-            c.c.aspects,
-            c.c.audience_stage,
-            c.c.posted_at,
+        lambda comment_alias: select(
+            comment_alias.c.id,
+            comment_alias.c.post_id,
+            comment_alias.c.message,
+            comment_alias.c.reactions_count,
+            comment_alias.c.sentiment,
+            comment_alias.c.aspects,
+            comment_alias.c.audience_stage,
+            comment_alias.c.posted_at,
         ).where(
             _COMMENT_ABOUT_MOVIE_SQL,
-            c.c.insights_classified_at.is_not(None),
-            c.c.message.is_not(None),
+            comment_alias.c.insights_classified_at.is_not(None),
+            comment_alias.c.message.is_not(None),
         ),
     )
     await _clamp_comment_stages(movie_id, rows)
-    rows.sort(key=lambda r: r.get("reactions_count") or 0, reverse=True)  # trích dẫn: nhiều like trước
-    tagged: list[dict[str, Any]] = []
-    for row in rows:
-        if row["post_id"] not in posts or rule_sentiment(row.get("message") or "") is not None:
-            continue
-        try:
-            aspects = json.loads(row.get("aspects") or "[]")
-        except ValueError:
-            aspects = []
-        row["aspect_tags"] = [a for a in aspects if isinstance(a, str) and a.rsplit(":", 1)[0] in ASPECTS]
-        tagged.append(row)
-
+    rows.sort(key=lambda row: row.get("reactions_count") or 0, reverse=True)  # trích dẫn: nhiều like trước
+    tagged = _tag_comments(rows, posts)
     total = len(tagged)
-    latest = max((r["posted_at"] for r in tagged if r.get("posted_at")), default=None)
-    windows: tuple[str, str] | None = None
-    if latest:
-        end = datetime.fromisoformat(latest)
-        windows = (
-            (end - timedelta(days=2 * ASPECT_TREND_DAYS)).isoformat(),
-            (end - timedelta(days=ASPECT_TREND_DAYS)).isoformat(),
-        )
+    windows = _trend_windows(tagged)
 
     aspects_out: list[dict[str, Any]] = []
     quotes: dict[str, dict[str, list[dict[str, Any]]]] = {}
     for key, (label, _desc) in ASPECTS.items():
         if key in DISCUSSION_ONLY_ASPECTS:
             continue
-        pos = [r for r in tagged if f"{key}:+" in r["aspect_tags"]]
-        neg = [r for r in tagged if f"{key}:-" in r["aspect_tags"]]
-        mentions = len(pos) + len(neg)
+        positive_rows = []
+        negative_rows = []
+        for row in tagged:
+            if f"{key}:+" in row["aspect_tags"]:
+                positive_rows.append(row)
+            if f"{key}:-" in row["aspect_tags"]:
+                negative_rows.append(row)
+        mentions = len(positive_rows) + len(negative_rows)
         if not mentions:
             continue
-        trend = None
-        if windows:
-            prev_from, recent_from = windows
-            before = _positive_pct(
-                _count_between(pos, prev_from, recent_from), _count_between(neg, prev_from, recent_from)
-            )
-            after = _positive_pct(_count_between(pos, recent_from, None), _count_between(neg, recent_from, None))
-            if before is not None and after is not None:
-                trend = {"from": before, "to": after}
-        positive = _positive_pct(len(pos), len(neg))
+        trend = _aspect_trend(positive_rows, negative_rows, windows)
+        positive = _positive_pct(len(positive_rows), len(negative_rows))
+        if total:
+            mention_share = round(mentions * 100 / total, 1)
+        else:
+            mention_share = 0.0
+        if positive is None:
+            negative = None
+        else:
+            negative = 100 - positive
+        slipping = bool(trend and trend["from"] - trend["to"] >= ASPECT_SLIP_POINTS)
         aspects_out.append(
             {
                 "aspect": key,
                 "label": label,
                 "mentions": mentions,
-                "mention_share": round(mentions * 100 / total, 1) if total else 0.0,
+                "mention_share": mention_share,
                 "positive": positive,
-                "negative": None if positive is None else 100 - positive,
+                "negative": negative,
                 "trend": trend,
-                "slipping": bool(trend and trend["from"] - trend["to"] >= ASPECT_SLIP_POINTS),
+                "slipping": slipping,
             }
         )
-        quotes[key] = {"khen": _pick_quotes(pos, posts), "che": _pick_quotes(neg, posts)}
-    aspects_out.sort(key=lambda a: a["mentions"], reverse=True)
+        quotes[key] = {"khen": _pick_quotes(positive_rows, posts), "che": _pick_quotes(negative_rows, posts)}
+    aspects_out.sort(key=lambda aspect_row: aspect_row["mentions"], reverse=True)
 
-    stage_counts = Counter(r.get("audience_stage") or "khac" for r in tagged)
-    by_stage = {
-        stage: _positive_pct(
-            sum(1 for r in tagged if r.get("audience_stage") == stage and r["sentiment"] == "positive"),
-            sum(1 for r in tagged if r.get("audience_stage") == stage and r["sentiment"] == "negative"),
-        )
-        for stage in ("hong", "da_xem")
-    }
-    expectation = None
-    if by_stage["hong"] is not None and by_stage["da_xem"] is not None:
-        expectation = {
-            "hong_positive": by_stage["hong"],
-            "da_xem_positive": by_stage["da_xem"],
-            "gap": by_stage["da_xem"] - by_stage["hong"],
-        }
+    stage_counts_by_stage, expectation = _stage_stats(tagged)
     return {
         "comments": total,
         "min_n": ASPECT_MIN_N,
         "trend_days": ASPECT_TREND_DAYS,
         "aspects": aspects_out,
-        "stage": {stage: stage_counts.get(stage, 0) for stage in STAGES},
+        "stage": stage_counts_by_stage,
         "expectation": expectation,
         "quotes": quotes,
     }
@@ -563,17 +712,18 @@ async def get_movie_sentiment_counts(movie_id: str, posts: dict[str, dict[str, A
     # với Trại Buôn Người, 26/10) - rồi chỉ cộng các bài qua cổng của _report_posts (cùng movie_hashtag_present).
     if posts is None:
         posts = await _report_posts(movie_id)
-    c, p = comments_table.alias("c"), posts_table.alias("p")
+    comment_alias = comments_table.alias("c")
+    post_alias = posts_table.alias("p")
     rows = await _d1_rows(
-        select(c.c.post_id, c.c.sentiment, func.count().label("n"))
-        .select_from(c.join(p, p.c.id == c.c.post_id))
+        select(comment_alias.c.post_id, comment_alias.c.sentiment, func.count().label("n"))
+        .select_from(comment_alias.join(post_alias, post_alias.c.id == comment_alias.c.post_id))
         .where(
-            p.c.movie_id == movie_id,
-            relevant_post(p),
+            post_alias.c.movie_id == movie_id,
+            relevant_post(post_alias),
             _COMMENT_ABOUT_MOVIE_SQL,
-            c.c.sentiment.is_not(None),
+            comment_alias.c.sentiment.is_not(None),
         )
-        .group_by(c.c.post_id, c.c.sentiment)
+        .group_by(comment_alias.c.post_id, comment_alias.c.sentiment)
     )
     counts: dict[str, int] = {}
     for row in rows:

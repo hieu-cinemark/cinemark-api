@@ -3,14 +3,13 @@ nguồn gợi ý (app/services/discovery/*, app/services/crawl/source_pages.py).
 
 from __future__ import annotations
 
-from datetime import datetime
-
 from app.clients.redis import get_redis_client
 from app.core.config import settings
 from app.core.logging import get_logger
+from app.core.time import now_vn
 from app.services.accounts.config_db.omar import get_discovery_settings
 from app.services.crawl import threads_channels
-from app.services.crawl.scheduler.core import KEY_PREFIX, TIMEZONE, is_due, spawn
+from app.services.crawl.scheduler.core import KEY_PREFIX, is_due, spawn
 from app.services.crawl.source_pages import review_suggestions as review_source_pages
 from app.services.discovery.query_discovery import run_query_discovery
 
@@ -46,7 +45,7 @@ async def _run_discovery(*, everything: bool) -> None:
 
 async def hashtag_tick() -> None:
     run_time = (settings.hashtag_discovery_time or "").strip()
-    now = datetime.now(TIMEZONE)
+    now = now_vn()
     if not run_time or not is_due(run_time, now):
         return
     today = now.date().isoformat()

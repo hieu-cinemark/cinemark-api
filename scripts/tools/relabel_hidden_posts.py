@@ -139,11 +139,11 @@ async def run(since: str, dry_run: bool, samples: int, allowed: set[str], only: 
                 await d1_exec(stmt)
         logger.info("relabel_hidden_page", **totals)
     logger.info("relabel_hidden_finished", dry_run=dry_run, since=since, **totals)
-    print("lý do:", dict(reasons.most_common()))
-    print("theo phim:", dict(per_movie.most_common(12)))
+    logger.info("relabel_hidden_reasons", reasons=dict(reasons.most_common()))
+    logger.info("relabel_hidden_by_movie", movies=dict(per_movie.most_common(12)))
     random.seed(7)
     for reason, title, text in random.sample(picked, min(samples, len(picked))):
-        print(f"  [{reason}] {title[:24]} | {text}")
+        logger.info("relabel_hidden_sample", reason=reason, title=title[:24], text=text)
 
 
 if __name__ == "__main__":

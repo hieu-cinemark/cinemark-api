@@ -84,7 +84,7 @@ def _parent(monkeypatch, *results):
             raise value
         return value
 
-    monkeypatch.setattr(main, "get_post_by_external_id", get_post)
+    monkeypatch.setattr(main.post_repo, "get_post_by_external_id", get_post)
     return calls
 
 
@@ -96,7 +96,7 @@ def _persist(monkeypatch, *results):
         calls.append(kwargs)
         return queue.pop(0) if queue else results[-1]
 
-    monkeypatch.setattr(main, "persist_comment", persist)
+    monkeypatch.setattr(main.comment_repo, "persist_comment", persist)
     return calls
 
 

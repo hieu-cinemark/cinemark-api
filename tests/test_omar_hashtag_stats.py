@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from sqlalchemy.schema import CreateTable
 
 from app.api.routes import omar as omar_routes
 from app.clients.omar import OmarStop, hashtag_search_results
@@ -185,6 +186,8 @@ def test_snapshot_is_due_once_per_day_after_the_morning_hour(monkeypatch):
 def d1db(monkeypatch):
     db = sqlite3.connect(":memory:")
     db.row_factory = sqlite3.Row
+    # Bảng do Drizzle/migration của cinemark tạo trên D1; test dựng bản SQLite tương đương từ bảng sinh ra.
+    db.execute(compile_sql(CreateTable(hashtag_stats.hashtag_stats))[0])
 
     async def fake_exec(stmt, **kwargs):
         sql, params = compile_sql(stmt)
@@ -194,7 +197,6 @@ def d1db(monkeypatch):
         return rows
 
     monkeypatch.setattr(hashtag_stats, "d1_exec", fake_exec)
-    monkeypatch.setattr(hashtag_stats, "_ready", False)
     return db
 
 
@@ -223,7 +225,6 @@ def test_snapshot_table_overwrites_within_a_day_and_returns_the_latest(d1db):
     assert latest["kw1"]["day"] == "2026-11-23" and latest["kw1"]["video_count"] == 125
     assert latest["kw2"]["video_count"] == 7
     assert d1db.execute("SELECT count(*) FROM tiktok_hashtag_stats").fetchone()[0] == 3
-    assert d1db.execute("SELECT name FROM sqlite_master WHERE name = 'tiktok_hashtag_stats_movie_day'").fetchone()
 
 
 def _client(monkeypatch, search):

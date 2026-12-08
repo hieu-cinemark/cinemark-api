@@ -18,7 +18,10 @@ import argparse
 import asyncio
 import json
 
+from app.core.logging import get_logger
 from app.services.relevance.cleanup import purge_irrelevant_posts, resolve_cleanup_settings, run_purge
+
+logger = get_logger(__name__)
 
 
 async def _main(dry_run: bool, max_batches: int | None, backup_dir: str | None) -> dict | None:
@@ -30,21 +33,21 @@ async def _main(dry_run: bool, max_batches: int | None, backup_dir: str | None) 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--dry-run", action="store_true", help="only count what would be deleted")
+    parser.add_argument("--dry-run", action="store_true", help="chỉ đếm số bài sẽ xoá")
     parser.add_argument(
-        "--max-batches", type=int, default=None, help="max batches of 500 posts this run (default: cleanup.MAX_BATCHES)"
+        "--max-batches", type=int, default=None, help="tối đa số lô 500 bài mỗi lượt (mặc định cleanup.MAX_BATCHES)"
     )
     parser.add_argument(
         "--backup-dir",
         default=None,
-        help="also write per-table jsonl.gz + ids.json of deleted rows here before deleting",
+        help="ghi thêm jsonl.gz theo bảng + ids.json của các dòng sẽ xoá vào thư mục này trước khi xoá",
     )
     args = parser.parse_args()
     result = asyncio.run(_main(args.dry_run, args.max_batches, args.backup_dir))
     if result is None:
-        print("Another purge run holds the lock - nothing done.")
+        logger.warning("purge_irrelevant_lock_held")
         return
-    print(json.dumps(result, indent=2, ensure_ascii=False))
+    logger.info("purge_irrelevant_finished", result=json.dumps(result, ensure_ascii=False))
 
 
 if __name__ == "__main__":

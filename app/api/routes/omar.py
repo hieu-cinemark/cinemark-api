@@ -146,7 +146,7 @@ async def omar_add_hashtag(payload: OmarHashtagRequest) -> dict[str, Any]:
     này như mọi từ khoá khác."""
     tag = payload.hashtag.strip().lstrip("#").replace(" ", "")
     if len(tag) < 2:
-        raise ValidationError("Invalid hashtag")
+        raise ValidationError("Invalid hashtag", error_code="hashtag_invalid")
     # Kiểm tra trên TikTok qua Omar có lúc >12 giây (đi chung bộ giãn nhịp với lượt Omar đang chạy) - dashboard chỉ chờ
     # 15 giây. Quá EXISTS_CHECK_SECONDS thì coi như chưa biết: vẫn tạo từ khoá và cào; hashtag rỗng thì lượt cào dừng ở trang 1.
     try:
@@ -154,10 +154,15 @@ async def omar_add_hashtag(payload: OmarHashtagRequest) -> dict[str, Any]:
     except TimeoutError:
         exists = None
     if exists is False:
-        raise ValidationError(f"#{tag} has no videos on TikTok")
+        raise ValidationError(
+            f"#{tag} has no videos on TikTok", error_code="tiktok_hashtag_no_videos", params={"tag": tag}
+        )
     row = await get_or_create_keyword(payload.movie_id, "tiktok", f"#{tag}")
     if row is None:
-        raise UpstreamError("Could not create the keyword (movie does not exist or is disabled, or D1 failed)")
+        raise UpstreamError(
+            "Could not create the keyword (movie does not exist or is disabled, or D1 failed)",
+            error_code="omar_keyword_create_failed",
+        )
     await set_keyword_enabled("tiktok", row["id"], True)
     started = omar_hashtag.crawl_hashtag_now(row)
     logger.info("omar_hashtag_added", hashtag=row["keyword"], movie_id=payload.movie_id, started=started)
@@ -170,19 +175,25 @@ async def omar_search_hashtags(q: str = Query(min_length=2, max_length=60)) -> d
     chính xác và các biến thể; `tracked` cho biết hashtag đã là từ khoá của một phim (omar_hashtag_stats.search)."""
     name = omar_hashtag_stats.clean_name(q)
     if len(name) < 2:
-        raise ValidationError("Invalid hashtag")
+        raise ValidationError("Invalid hashtag", error_code="hashtag_invalid")
     try:
         result = await asyncio.wait_for(
             omar_hashtag_stats.search(name), timeout=omar_hashtag_stats.SEARCH_TIMEOUT_SECONDS
         )
     except TimeoutError as exc:
-        raise UpstreamError("Omar did not answer the hashtag search in time") from exc
+        raise UpstreamError("Omar did not answer the hashtag search in time", error_code="omar_search_timeout") from exc
     except OmarStop as exc:
-        raise UpstreamError(f"Omar refused the search: {exc}") from exc
+        raise UpstreamError(
+            f"Omar refused the search: {exc}", error_code="omar_search_refused", params={"detail": str(exc)}
+        ) from exc
     except Exception as exc:
-        raise UpstreamError(f"Omar hashtag search failed: {type(exc).__name__}") from exc
+        raise UpstreamError(
+            f"Omar hashtag search failed: {type(exc).__name__}",
+            error_code="omar_search_failed",
+            params={"error_type": type(exc).__name__},
+        ) from exc
     if result is None:
-        raise ValidationError("Omar API key is not set")
+        raise ValidationError("Omar API key is not set", error_code="omar_key_missing")
     return result
 
 
@@ -193,7 +204,7 @@ async def omar_recrawl_hashtag(keyword_id: str) -> dict[str, Any]:
     keywords = await get_enabled_keywords(platform="tiktok")
     keyword = next((k for k in keywords if k["id"] == keyword_id and str(k["keyword"]).startswith("#")), None)
     if keyword is None:
-        raise NotFoundError("Enabled TikTok hashtag not found")
+        raise NotFoundError("Enabled TikTok hashtag not found", error_code="tiktok_hashtag_not_found")
     started = await omar_hashtag.recrawl_hashtag_now(keyword)
     logger.info("omar_hashtag_recrawl", hashtag=keyword["keyword"], started=started)
     return {"keyword_id": keyword_id, "hashtag": keyword["keyword"], "started": started}

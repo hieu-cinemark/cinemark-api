@@ -20,9 +20,9 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable
-from datetime import datetime
 
 from app.core.logging import get_logger
+from app.core.time import now_vn
 from app.services.crawl import crawl_lanes, public_continuous, threads_channels
 from app.services.crawl.comment_planner import apply_comment_completions
 from app.services.crawl.scheduler import (
@@ -37,7 +37,7 @@ from app.services.crawl.scheduler import (
     refresh,
 )
 from app.services.crawl.scheduler.cleanup import purge_in_progress, run_purge_now
-from app.services.crawl.scheduler.core import POLL_INTERVAL_SECONDS, TIMEZONE, facebook_crawl_enabled
+from app.services.crawl.scheduler.core import POLL_INTERVAL_SECONDS, facebook_crawl_enabled
 from app.services.crawl.scheduler.omar import trigger_omar_now
 from app.services.crawl.source_pages import fill_public_pages_queue
 
@@ -51,14 +51,14 @@ TICK_TIMEOUT_SECONDS = 25
 
 
 async def _news_tick() -> None:
-    from app.services.post_release_news import start_tick
+    from app.services.press.post_release_news import start_tick
 
     start_tick()
 
 
 async def _deep_crawl_tick() -> None:
     if await facebook_crawl_enabled():
-        await crawl_lanes.run_deep_tick(datetime.now(TIMEZONE))
+        await crawl_lanes.run_deep_tick(now_vn())
 
 
 # (tên, nhịp, báo Telegram khi timeout). Thứ tự = thứ tự chạy trong mỗi vòng.
@@ -120,7 +120,7 @@ def start() -> None:
 
 
 def stop() -> None:
-    from app.services.post_release_news import stop as stop_news
+    from app.services.press.post_release_news import stop as stop_news
 
     stop_news()
     global _task

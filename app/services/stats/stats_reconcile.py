@@ -23,7 +23,6 @@ from app.repositories.d1.tables import posts as posts_table
 from app.services.stats.stats_hourly import FIRST_SEEN_COMPLETE_SINCE
 from app.services.stats.stats_tables import (
     _as_int,
-    ensure_stats_tables,
     keyword_daily,
     note_rollup_failure,
     platform_daily,
@@ -127,24 +126,25 @@ def _keyword_posts_insert() -> Any:
 
 def _keyword_comments_insert() -> Any:
     """Comment theo (day, keyword_id), qua bài cha - CỘNG DỒN vào dòng bài đã có."""
-    c, p = comments_table.alias("c"), posts_table.alias("p")
-    day = _day_of(c.c.first_seen_at, c.c.scraped_at)
+    comment_alias = comments_table.alias("c")
+    post_alias = posts_table.alias("p")
+    day = _day_of(comment_alias.c.first_seen_at, comment_alias.c.scraped_at)
     source = (
         select(
             day.label("day"),
-            p.c.keyword_id.label("keyword_id"),
-            c.c.platform.label("platform"),
+            post_alias.c.keyword_id.label("keyword_id"),
+            comment_alias.c.platform.label("platform"),
             _ZERO.label("posts"),
             func.count().label("comments"),
-            func.max(c.c.scraped_at).label("last_scraped_at"),
+            func.max(comment_alias.c.scraped_at).label("last_scraped_at"),
         )
-        .select_from(c.join(p, p.c.id == c.c.post_id))
+        .select_from(comment_alias.join(post_alias, post_alias.c.id == comment_alias.c.post_id))
         .where(
-            p.c.keyword_id.is_not(None),
-            c.c.scraped_at.is_not(None),
-            func.length(c.c.scraped_at) >= 10,
+            post_alias.c.keyword_id.is_not(None),
+            comment_alias.c.scraped_at.is_not(None),
+            func.length(comment_alias.c.scraped_at) >= 10,
         )
-        .group_by(day, p.c.keyword_id, c.c.platform)
+        .group_by(day, post_alias.c.keyword_id, comment_alias.c.platform)
     )
     stmt = sqlite_insert(keyword_daily).from_select(
         ["day", "keyword_id", "platform", "posts", "comments", "last_scraped_at"], source
@@ -167,34 +167,41 @@ async def rebuild_from_source() -> dict[str, int]:
 
     Ngày = first_seen_at (ngày thấy lần đầu). Dòng cũ hơn cột đó không có first_seen_at nên rơi
     về scraped_at - tức ngày cào lại gần nhất, không phải ngày thu thập thật; số các ngày đó chỉ là xấp xỉ."""
-    await ensure_stats_tables()
     # Phép tổng hợp toàn bảng có thể vượt timeout HTTP mặc định 10s của D1.
     slow = 120.0
     await run_stats_query(delete(platform_daily), timeout=slow)
     await run_stats_query(delete(keyword_daily), timeout=slow)
 
     # Bài theo nền tảng
-    ok = await run_stats_query(_platform_posts_insert(), timeout=slow)
-    if ok is None:
+    result = await run_stats_query(_platform_posts_insert(), timeout=slow)
+    if result is None:
         raise RuntimeError("rebuild failed: platform posts aggregate")
     # Comment theo nền tảng (cộng vào các dòng day/platform đã có)
-    ok = await run_stats_query(_platform_comments_insert(), timeout=slow)
-    if ok is None:
+    result = await run_stats_query(_platform_comments_insert(), timeout=slow)
+    if result is None:
         raise RuntimeError("rebuild failed: platform comments aggregate")
     # Bài theo từ khoá
-    ok = await run_stats_query(_keyword_posts_insert(), timeout=slow)
-    if ok is None:
+    result = await run_stats_query(_keyword_posts_insert(), timeout=slow)
+    if result is None:
         raise RuntimeError("rebuild failed: keyword posts aggregate")
     # Comment theo từ khoá, qua bài cha
-    ok = await run_stats_query(_keyword_comments_insert(), timeout=slow)
-    if ok is None:
+    result = await run_stats_query(_keyword_comments_insert(), timeout=slow)
+    if result is None:
         raise RuntimeError("rebuild failed: keyword comments aggregate")
 
     platform_rows = await run_stats_query(select(func.count().label("n")).select_from(platform_daily))
     keyword_rows = await run_stats_query(select(func.count().label("n")).select_from(keyword_daily))
+    if platform_rows:
+        platform_count = _as_int(platform_rows[0].get("n"))
+    else:
+        platform_count = _as_int(None)
+    if keyword_rows:
+        keyword_count = _as_int(keyword_rows[0].get("n"))
+    else:
+        keyword_count = _as_int(None)
     return {
-        "platform_days": _as_int((platform_rows or [{}])[0].get("n")),
-        "keyword_days": _as_int((keyword_rows or [{}])[0].get("n")),
+        "platform_days": platform_count,
+        "keyword_days": keyword_count,
     }
 
 
@@ -203,33 +210,39 @@ async def subtract_deleted(posts: list[dict[str, Any]], comments: list[dict[str,
     rebuild_from_source xếp ngày), không bao giờ xuống dưới 0. Rẻ hơn hẳn dựng lại toàn bộ sau mỗi lượt dọn."""
 
     def day(row: dict[str, Any]) -> str:
+        """Ngày (YYYY-MM-DD) tính cho một dòng: first_seen_at, không có thì scraped_at. Trả về chuỗi."""
         return str(row.get("first_seen_at") or row.get("scraped_at") or "")[:10]
 
-    keyword_of = {p["id"]: p.get("keyword_id") for p in posts}
+    keyword_of = {}
+    for post in posts:
+        keyword_of[post["id"]] = post.get("keyword_id")
     platform_rows: dict[tuple[str, str, str], int] = {}
     keyword_rows: dict[tuple[str, str, str], int] = {}
     for kind, rows in (("posts", posts), ("comments", comments)):
         for row in rows:
-            platform_rows[(kind, day(row), row.get("platform") or "")] = (
-                platform_rows.get((kind, day(row), row.get("platform") or ""), 0) + 1
-            )
-            keyword_id = row.get("keyword_id") if kind == "posts" else keyword_of.get(row.get("post_id"))
+            platform_key = (kind, day(row), row.get("platform") or "")
+            platform_rows[platform_key] = platform_rows.get(platform_key, 0) + 1
+            if kind == "posts":
+                keyword_id = row.get("keyword_id")
+            else:
+                keyword_id = keyword_of.get(row.get("post_id"))
             if keyword_id:
-                keyword_rows[(kind, day(row), keyword_id)] = keyword_rows.get((kind, day(row), keyword_id), 0) + 1
-    for (kind, d, platform), n in platform_rows.items():
+                keyword_key = (kind, day(row), keyword_id)
+                keyword_rows[keyword_key] = keyword_rows.get(keyword_key, 0) + 1
+    for (kind, day_value, platform), count in platform_rows.items():
         table = platform_daily
         sql, params = compile_sql(
             update(table)
-            .where(table.c.day == d, table.c.platform == platform)
-            .values(**{kind: func.max(_ZERO, table.c[kind] - n)})
+            .where(table.c.day == day_value, table.c.platform == platform)
+            .values(**{kind: func.max(_ZERO, table.c[kind] - count)})
         )
         await run_stats_query(sql, params)
-    for (kind, d, keyword_id), n in keyword_rows.items():
+    for (kind, day_value, keyword_id), count in keyword_rows.items():
         table = keyword_daily
         sql, params = compile_sql(
             update(table)
-            .where(table.c.day == d, table.c.keyword_id == keyword_id)
-            .values(**{kind: func.max(_ZERO, table.c[kind] - n)})
+            .where(table.c.day == day_value, table.c.keyword_id == keyword_id)
+            .values(**{kind: func.max(_ZERO, table.c[kind] - count)})
         )
         await run_stats_query(sql, params)
 
@@ -269,66 +282,66 @@ def _reconcile_statements(since: str) -> tuple[tuple[Any, str], ...]:
             },
         )
 
-    p, c = posts_table, comments_table
-    p_day = func.substr(p.c.first_seen_at, _DAY, _DAY_LEN)
-    c_day = func.substr(c.c.first_seen_at, _DAY, _DAY_LEN)
+    post_day = func.substr(posts_table.c.first_seen_at, _DAY, _DAY_LEN)
+    comment_day = func.substr(comments_table.c.first_seen_at, _DAY, _DAY_LEN)
 
     platform_posts = (
         select(
-            p_day.label("day"),
-            p.c.platform.label("platform"),
+            post_day.label("day"),
+            posts_table.c.platform.label("platform"),
             func.count().label("posts"),
             _ZERO.label("comments"),
-            func.max(p.c.scraped_at).label("last_scraped_at"),
+            func.max(posts_table.c.scraped_at).label("last_scraped_at"),
         )
-        .where(p.c.scraped_at >= since_param, p.c.first_seen_at >= since_param)
-        .group_by(p_day, p.c.platform)
+        .where(posts_table.c.scraped_at >= since_param, posts_table.c.first_seen_at >= since_param)
+        .group_by(post_day, posts_table.c.platform)
     )
     platform_comments = (
         select(
-            c_day.label("day"),
-            c.c.platform.label("platform"),
+            comment_day.label("day"),
+            comments_table.c.platform.label("platform"),
             _ZERO.label("posts"),
             func.count().label("comments"),
-            func.max(c.c.scraped_at).label("last_scraped_at"),
+            func.max(comments_table.c.scraped_at).label("last_scraped_at"),
         )
-        .where(c.c.scraped_at >= since_param, c.c.first_seen_at >= since_param)
-        .group_by(c_day, c.c.platform)
+        .where(comments_table.c.scraped_at >= since_param, comments_table.c.first_seen_at >= since_param)
+        .group_by(comment_day, comments_table.c.platform)
     )
     keyword_posts = (
         select(
-            p_day.label("day"),
-            p.c.keyword_id.label("keyword_id"),
-            p.c.platform.label("platform"),
+            post_day.label("day"),
+            posts_table.c.keyword_id.label("keyword_id"),
+            posts_table.c.platform.label("platform"),
             func.count().label("posts"),
             _ZERO.label("comments"),
-            func.max(p.c.scraped_at).label("last_scraped_at"),
+            func.max(posts_table.c.scraped_at).label("last_scraped_at"),
         )
         .where(
-            p.c.keyword_id.is_not(None),
-            p.c.scraped_at >= since_param,
-            p.c.first_seen_at >= since_param,
+            posts_table.c.keyword_id.is_not(None),
+            posts_table.c.scraped_at >= since_param,
+            posts_table.c.first_seen_at >= since_param,
         )
-        .group_by(p_day, p.c.keyword_id, p.c.platform)
+        .group_by(post_day, posts_table.c.keyword_id, posts_table.c.platform)
     )
-    ca, pa = c.alias("c"), p.alias("p")
-    ca_day = func.substr(ca.c.first_seen_at, _DAY, _DAY_LEN)
+    comment_alias = comments_table.alias("c")
+    post_alias = posts_table.alias("p")
+    alias_comment_day = func.substr(comment_alias.c.first_seen_at, _DAY, _DAY_LEN)
     keyword_comments = (
         select(
-            ca_day.label("day"),
-            pa.c.keyword_id.label("keyword_id"),
-            ca.c.platform.label("platform"),
+            alias_comment_day.label("day"),
+            post_alias.c.keyword_id.label("keyword_id"),
+            comment_alias.c.platform.label("platform"),
             _ZERO.label("posts"),
             func.count().label("comments"),
-            func.max(ca.c.scraped_at).label("last_scraped_at"),
+            func.max(comment_alias.c.scraped_at).label("last_scraped_at"),
         )
-        .select_from(ca.join(pa, pa.c.id == ca.c.post_id))
+        .select_from(comment_alias.join(post_alias, post_alias.c.id == comment_alias.c.post_id))
         .where(
-            pa.c.keyword_id.is_not(None),
-            ca.c.scraped_at >= since_param,
-            ca.c.first_seen_at >= since_param,
+            post_alias.c.keyword_id.is_not(None),
+            comment_alias.c.scraped_at >= since_param,
+            comment_alias.c.first_seen_at >= since_param,
         )
-        .group_by(ca_day, pa.c.keyword_id, ca.c.platform)
+        .group_by(alias_comment_day, post_alias.c.keyword_id, comment_alias.c.platform)
     )
     return (
         (platform(platform_posts, "posts"), "platform posts"),
@@ -348,7 +361,6 @@ async def reconcile_recent_days(days: int = 2) -> bool:
     Đếm theo NGÀY THẤY LẦN ĐẦU (first_seen_at), giống record_post/record_comment chỉ cộng dòng mới. scraped_at bị
     ghi lại mỗi lần cào lại bài/comment cũ, nên đếm theo nó (bản 28/10) biến cả chục nghìn lượt cập nhật TikTok thành
     "bài mới trong ngày". Lọc thêm scraped_at >= since chỉ để dùng index (first_seen_at <= scraped_at luôn đúng)."""
-    await ensure_stats_tables()
     since = (datetime.now(tz=UTC).date() - timedelta(days=max(days, 1) - 1)).isoformat()
     # Trước ngày này first_seen_at chưa ghi đủ cho mọi dòng mới - đừng ghi đè các ngày đó bằng số đếm thiếu.
     since = max(since, FIRST_SEEN_COMPLETE_SINCE)

@@ -149,7 +149,7 @@ def test_record_and_prune_on_sqlite(monkeypatch):
             return [dict(r._mapping) for r in result] if result.returns_rows else []
 
     monkeypatch.setattr(history, "d1_exec", fake_exec)
-    monkeypatch.setattr(history, "_ready", False)
+    history.attack_history.create(engine)
     assert asyncio.run(history.record(_result("clear", 0)))
     assert not asyncio.run(history.record(_result("clear", 2)))  # chưa tới mốc
     assert asyncio.run(history.record(_result("coordinated", 3)))  # đổi trạng thái
@@ -175,8 +175,8 @@ def test_store_save_also_records_history(monkeypatch):
 
     monkeypatch.setattr(store, "d1_exec", fake_exec)
     monkeypatch.setattr(history, "d1_exec", fake_exec)
-    monkeypatch.setattr(store, "_ready", False)
-    monkeypatch.setattr(history, "_ready", False)
+    store.attack_signals.create(engine)
+    history.attack_history.create(engine)
     assert asyncio.run(store.save(_result("suspicious")))
     with engine.connect() as conn:
         assert conn.execute(select(history.attack_history.c.movie_id)).all()

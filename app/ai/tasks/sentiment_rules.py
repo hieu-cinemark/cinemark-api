@@ -10,6 +10,7 @@ from typing import Any
 import emoji
 
 from app.clients.redis import REDIS_KEY_PREFIX, get_redis_client
+from app.core.jsonutil import loads_or_none
 from app.core.logging import get_logger
 
 logger = get_logger(__name__)
@@ -171,10 +172,7 @@ async def cached_comment_labels(messages: list[str]) -> list[dict[str, Any] | No
         return [None] * len(messages)
     result: list[dict[str, Any] | None] = []
     for value in values:
-        try:
-            parsed = json.loads(value) if value else None
-        except TypeError, ValueError:
-            parsed = None
+        parsed = loads_or_none(value, source="sentiment_rules.comment_label")
         result.append(parsed if isinstance(parsed, dict) else None)
     return result
 

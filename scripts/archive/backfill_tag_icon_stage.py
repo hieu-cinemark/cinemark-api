@@ -3,8 +3,8 @@
 Chỉ đụng dòng giai đoạn còn trống hoặc 'khac', không đè nhãn 'hong'/'da_xem' đã có. Tiếng cười và câu quá ngắn giữ nguyên. Nhãn
 dán "[Cười lớn]" trước đây lọt qua luật nên cũng được ghi sentiment_source='rule'. Đọc theo id, con trỏ lưu trong file nên dừng rồi chạy lại được. Chạy giờ vắng.
 
-    python -m scripts.tools.backfill_tag_icon_stage --dry-run
-    python -m scripts.tools.backfill_tag_icon_stage
+    python -m scripts.archive.backfill_tag_icon_stage --dry-run
+    python -m scripts.archive.backfill_tag_icon_stage
 """
 
 from __future__ import annotations

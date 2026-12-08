@@ -13,18 +13,27 @@ from app.core.log_messages import MESSAGES
 
 ROOT = Path(__file__).resolve().parent.parent
 APP = ROOT / "app"
+SCRIPTS = ROOT / "scripts"
 LEVELS = {"debug", "info", "warning", "error", "critical", "exception"}
 LOGGER_NAMES = {"logger", "log", "_logger"}
 VI = re.compile(r"[À-ỹ]")
 # Trường lỗi cũ/khác tên: lỗi luôn đặt vào `error` (reason chỉ dành cho lý do nghiệp vụ như "content_too_short").
 BANNED_KWARGS = {"exc", "err", "e", "cause", "message", "msg", "detail", "details", "error_message", "error_msg"}
-# Ngoại lệ có lý do: CLI in kết quả ra terminal; cấu hình logger của thư viện bên thứ ba (che API key của httpx).
-PRINT_ALLOWED = {"app/services/ai_jobs/attack_detect.py"}
+# Ngoại lệ có lý do: cấu hình logger của thư viện bên thứ ba (che API key của httpx).
+PRINT_ALLOWED: set[str] = set()
 STDLIB_LOGGING_ALLOWED = {"app/services/google_news.py"}
 
 
 def _files():
+    """Mọi file .py trong app/ (đủ chuẩn log + lỗi) – dùng cho các test về lỗi/print/logging."""
     for path in sorted(APP.rglob("*.py")):
+        if "__pycache__" not in path.parts:
+            yield path, ast.parse(path.read_text(encoding="utf-8"))
+
+
+def _log_files():
+    """app/ cộng scripts/: job và công cụ chạy tay cũng phải log bằng mã sự kiện có trong danh mục."""
+    for path in sorted([*APP.rglob("*.py"), *SCRIPTS.rglob("*.py")]):
         if "__pycache__" not in path.parts:
             yield path, ast.parse(path.read_text(encoding="utf-8"))
 
@@ -52,7 +61,7 @@ def _literal_events(node: ast.expr) -> list[str] | None:
 
 def test_events_are_literal_snake_case_and_in_catalog():
     problems = []
-    for path, tree in _files():
+    for path, tree in _log_files():
         for node in ast.walk(tree):
             if not _is_log_call(node):
                 continue
@@ -69,7 +78,7 @@ def test_events_are_literal_snake_case_and_in_catalog():
 
 def test_error_field_is_always_called_error_and_passed_as_exception():
     problems = []
-    for path, tree in _files():
+    for path, tree in _log_files():
         for node in ast.walk(tree):
             if not _is_log_call(node):
                 continue
@@ -184,7 +193,7 @@ def test_catalog_is_sorted_within_each_group():
 def test_configured_log_events_are_in_catalog():
     """Sự kiện đặt tên bằng cấu hình (`saved_log_event="..."`) cũng phải có câu tiếng Việt."""
     problems = []
-    for path, tree in _files():
+    for path, tree in _log_files():
         for node in ast.walk(tree):
             if (
                 isinstance(node, ast.keyword)

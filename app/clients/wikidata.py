@@ -41,19 +41,27 @@ async def sparql(query: str) -> list[dict[str, Any]]:
                     headers={"Accept": "application/sparql-results+json", "User-Agent": USER_AGENT},
                 )
         except httpx.TimeoutException:
-            raise UpstreamError("Wikidata query timed out") from None
+            raise UpstreamError("Wikidata query timed out", error_code="wikidata_query_timeout") from None
         except httpx.HTTPError:
-            raise UpstreamError("Could not reach Wikidata") from None
+            raise UpstreamError(
+                "Could not reach Wikidata", error_code="external_unreachable", params={"source": "Wikidata"}
+            ) from None
     if response.status_code == 429:
-        raise UpstreamError("Wikidata is rate limiting requests, try again shortly")
+        raise UpstreamError("Wikidata is rate limiting requests, try again shortly", error_code="wikidata_rate_limited")
     if response.status_code >= 500:
-        raise UpstreamError("Wikidata query timed out or failed (narrow the country/year range)")
+        raise UpstreamError(
+            "Wikidata query timed out or failed (narrow the country/year range)", error_code="wikidata_query_failed"
+        )
     if response.status_code >= 400:
-        raise UpstreamError(f"Wikidata rejected the query (HTTP {response.status_code})")
+        raise UpstreamError(
+            f"Wikidata rejected the query (HTTP {response.status_code})",
+            error_code="wikidata_query_rejected",
+            params={"status": response.status_code},
+        )
     try:
         bindings = response.json()["results"]["bindings"]
     except ValueError, KeyError:
-        raise UpstreamError("Wikidata returned an invalid response") from None
+        raise UpstreamError("Wikidata returned an invalid response", error_code="wikidata_invalid_response") from None
     return [{key: value.get("value") for key, value in row.items()} for row in bindings]
 
 
@@ -75,9 +83,9 @@ async def search_ids(query: str, limit: int) -> list[str]:
         response.raise_for_status()
         hits = response.json()["query"]["search"]
     except httpx.TimeoutException:
-        raise UpstreamError("Wikidata search timed out") from None
+        raise UpstreamError("Wikidata search timed out", error_code="wikidata_search_timeout") from None
     except httpx.HTTPError, ValueError, KeyError:
-        raise UpstreamError("Wikidata search failed") from None
+        raise UpstreamError("Wikidata search failed", error_code="wikidata_search_failed") from None
     return [hit["title"] for hit in hits if _QID.match(str(hit.get("title", "")))]
 
 

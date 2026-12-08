@@ -33,7 +33,9 @@ async def configured() -> bool:
 async def _get(path: str, params: dict[str, Any] | None = None) -> Any:
     key = await external_keys.get_key(KEY_NAME)
     if not key:
-        raise TraktNotConfigured("Trakt API key is not configured (external_api_keys in cinemark-config-db)")
+        raise TraktNotConfigured(
+            "Trakt API key is not configured (external_api_keys in cinemark-config-db)", error_code="trakt_key_missing"
+        )
     headers = {"Content-Type": "application/json", "trakt-api-version": "2", "trakt-api-key": key}
     return await get_json("Trakt", f"{BASE_URL}{path}", params=params, headers=headers)
 
@@ -67,5 +69,5 @@ async def search(query: str, page: int = 1, limit: int = 24) -> list[dict[str, A
 async def movie(movie_id: str) -> dict[str, Any] | None:
     """Chi tiết phim theo IMDb ID, Trakt ID hoặc slug."""
     if not _ID.match(movie_id):
-        raise NotFoundError("Trakt id must be an IMDb id, a Trakt id or a slug")
+        raise NotFoundError("Trakt id must be an IMDb id, a Trakt id or a slug", error_code="trakt_id_invalid")
     return await _get(f"/movies/{movie_id}", {"extended": EXTENDED})

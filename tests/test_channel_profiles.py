@@ -45,16 +45,10 @@ def _patch(monkeypatch, redis: FakeRedis, calls: list[tuple[str, list[Any]]], ca
         published.append(max_profiles)
         return True
 
-    async def fake_ensure() -> None:
-        return None
-
-    # Câu dựng bằng SQLAlchemy đi qua app.repositories.d1.sql.d1_query; SQL thuần (upsert json_each) đi qua
-    # d1_query của riêng module này.
+    # Mọi câu dựng bằng SQLAlchemy đi qua app.repositories.d1.sql.d1_query.
     monkeypatch.setattr(sql_module, "d1_query", fake_d1)
-    monkeypatch.setattr(cp, "d1_query", fake_d1)
     monkeypatch.setattr(cp, "get_redis_client", lambda: redis)
     monkeypatch.setattr(cp, "publish_threads_profiles_request", fake_publish)
-    monkeypatch.setattr(cp, "_ensure_table_once", fake_ensure)
     return published
 
 

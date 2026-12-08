@@ -36,11 +36,13 @@ from sqlalchemy import func, select
 from app.ai.domain.accuracy import compute_metrics, parse_human_aspects, parse_human_sentiment, parse_human_yes_no
 from app.ai.domain.aspects import ASPECTS
 from app.ai.tasks.sentiment_rules import rule_sentiment
-from app.repositories.d1.comments import ensure_comment_insight_columns
+from app.core.logging import get_logger
 from app.repositories.d1.post_filters import relevant_post
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import comments as comments_table
 from app.repositories.d1.tables import posts as posts_table
+
+logger = get_logger(__name__)
 
 COLUMNS = [
     "id",
@@ -58,7 +60,6 @@ _ID_CHUNK = 90  # D1 cho tối đa 100 tham số mỗi câu lệnh
 
 
 async def export(n: int, out: Path, movie_id: str | None) -> None:
-    await ensure_comment_insight_columns()
     c = comments_table.alias("c")
     p = posts_table.alias("p")
     stmt = (
@@ -90,7 +91,7 @@ async def export(n: int, out: Path, movie_id: str | None) -> None:
                     "binh_luan": r["message"],
                 }
             )
-    print(f"Đã ghi {len(picked)} comment vào {out}")
+    logger.info("accuracy_sample_written", comments=len(picked), path=str(out))
 
 
 async def _machine_labels(ids: list[str]) -> dict[str, dict]:
@@ -130,12 +131,12 @@ async def score(path: Path, save: bool, note: str | None, labeled_at: str) -> No
     machine = await _machine_labels(list(human))
     pairs = [{"human": h, "machine": machine[cid]} for cid, h in human.items() if machine.get(cid, {}).get("sentiment")]
     metrics = compute_metrics(pairs)
-    print(json.dumps(metrics, ensure_ascii=False, indent=2))
+    logger.info("accuracy_metrics", **metrics)
     if save:
         from app.services.accounts.config_db.ai_config import insert_accuracy_run
 
         await insert_accuracy_run(labeled_at=labeled_at, sample_size=metrics["n"], metrics=metrics, note=note)
-        print("Đã lưu vào ai_accuracy_runs")
+        logger.info("accuracy_run_saved", table="ai_accuracy_runs")
 
 
 if __name__ == "__main__":

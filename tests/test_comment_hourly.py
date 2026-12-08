@@ -11,6 +11,31 @@ START = datetime(2026, 11, 17, 5, tzinfo=UTC)  # 12:00 giờ VN
 END = datetime(2026, 11, 17, 8, tzinfo=UTC)  # 15:00 giờ VN
 
 
+# Các cột NOT NULL của bảng posts sinh từ D1 (ở D1 thật chúng có DEFAULT; bảng SQLite trong test thì không).
+POST_REQUIRED = {
+    "movie_id": "m1",
+    "platform": "facebook",
+    "scraped_at": "2026-11-17T00:00:00+00:00",
+    "like_count": 0,
+    "reply_count": 0,
+    "repost_count": 0,
+    "quote_count": 0,
+    "reshare_count": 0,
+    "view_count": 0,
+    "keyword_match": 1,
+    "trend_post": 0,
+}
+
+
+# Các cột NOT NULL của bảng comments (như trên, ở D1 thật có DEFAULT).
+COMMENT_REQUIRED = {
+    "platform": "facebook",
+    "reactions_count": 0,
+    "replies_count": 0,
+    "scraped_at": "2026-11-17T00:00:00+00:00",
+}
+
+
 def _db():
     engine = create_engine("sqlite://")
     for table in (posts, comments, ch.movie_comment_hourly):
@@ -19,8 +44,8 @@ def _db():
         conn.execute(
             insert(posts),
             [
-                {"id": "p1", "movie_id": "m1", "relevance_label": "related", "keyword_match": 1},
-                {"id": "p2", "movie_id": "m1", "relevance_label": "not_related", "keyword_match": 1},
+                {**POST_REQUIRED, "id": "p1", "external_id": "e1", "relevance_label": "related"},
+                {**POST_REQUIRED, "id": "p2", "external_id": "e2", "relevance_label": "not_related"},
             ],
         )
         # Mọi dòng phải có cùng bộ cột: chèn nhiều dòng một lúc thì SQLAlchemy lấy cột theo dòng đầu.
@@ -42,7 +67,10 @@ def _db():
             # ngoài khoảng tính
             {"id": "c6", "post_id": "p1", "posted_at": "2026-11-17T09:00:00+00:00", "sentiment": "negative"},
         ]
-        conn.execute(insert(comments), [{"sentiment_source": None, **row} for row in rows])
+        conn.execute(
+            insert(comments),
+            [{**COMMENT_REQUIRED, "external_id": "x" + row["id"], "sentiment_source": None, **row} for row in rows],
+        )
     return engine
 
 

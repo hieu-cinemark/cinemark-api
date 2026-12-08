@@ -5,7 +5,7 @@ MIN_WORDS chữ) - các câu đó làm cụm lẫn lộn hoặc thành cụm "đ
 data/clusters/<movie_id>.json (cụm, số lượng, câu mẫu), .npz (tâm cụm), .members.json (id comment từng cụm) và .details.json
 (nội dung, like, cảm xúc của từng comment đã gom - cho bước tổng kết).
 
-    python -m scripts.tools.cluster_film_comments --movie-id <id> --k 30
+    python -m scripts.clusters.cluster_film_comments --movie-id <id> --k 30
 """
 
 from __future__ import annotations
@@ -22,14 +22,17 @@ from typing import Any
 import numpy as np
 from sqlalchemy import case, func, select
 
-from app.ai.local.embedding import embed_texts
 from app.ai.tasks.sentiment_rules import rule_sentiment, strip_placeholders
+from app.core.logging import get_logger
+from app.services.topics.clustering import kmeans
+from app.ai.local.embedding import embed_texts
 from app.repositories.d1.post_filters import relevant_post
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import comments as comments_table
 from app.repositories.d1.tables import posts as posts_table
-from app.services.topics.clustering import kmeans
 from scripts.jobs.embed_comments import DB_PATH
+
+logger = get_logger(__name__)
 
 OUT_DIR = Path(__file__).resolve().parents[2] / "data" / "clusters"
 POST_CHUNK = 40
@@ -140,12 +143,9 @@ async def main(args: argparse.Namespace) -> None:
         ids = ids + post_ids
         x = np.vstack([x, embed_texts([posts[pid]["text"] for pid in post_ids])])
         details.update(posts)
-    print(f"{len(post_ids)} bài đăng Facebook/Threads gom cùng bình luận", flush=True)
+    logger.info("cluster_posts_included", posts=len(post_ids))
     keep = np.array([cid in details and has_content(details[cid]["text"]) for cid in ids])
-    print(
-        f"{len(ids)} vector, {len(details)} bình luận gốc hợp lệ của phim, gom {int(keep.sum())} câu đủ nội dung",
-        flush=True,
-    )
+    logger.info("cluster_inputs", vectors=len(ids), valid_comments=len(details), clustered=int(keep.sum()))
     ids = [cid for cid, ok in zip(ids, keep, strict=True) if ok]
     x = x[keep]
     clusters = sorted(kmeans(x, args.k), key=lambda c: -len(c.indices))
@@ -183,7 +183,7 @@ async def main(args: argparse.Namespace) -> None:
     (OUT_DIR / f"{args.movie_id}.members.json").write_text(json.dumps(members), encoding="utf-8")
     kept = {cid: details[cid] for cid in ids}
     (OUT_DIR / f"{args.movie_id}.details.json").write_text(json.dumps(kept, ensure_ascii=False), encoding="utf-8")
-    print(f"đã ghi {OUT_DIR / f'{args.movie_id}.json'}: {len(output)} cụm")
+    logger.info("cluster_written", path=str(OUT_DIR / f"{args.movie_id}.json"), clusters=len(output))
 
 
 if __name__ == "__main__":

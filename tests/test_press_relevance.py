@@ -42,7 +42,10 @@ async def test_keep_relevant_reads_content_and_needs_two_mentions():
         {"title": "Phòng vé", "link": "c"},
         {"title": "Không tải được", "link": "d"},
     ]
-    content = {"b": "Phim Mẹ Mìn mở màn tốt. Diễn xuất trong Mẹ Mìn được khen.", "c": "Phim khác thu lớn, vượt cả Mẹ Mìn."}
+    content = {
+        "b": "Phim Mẹ Mìn mở màn tốt. Diễn xuất trong Mẹ Mìn được khen.",
+        "c": "Phim khác thu lớn, vượt cả Mẹ Mìn.",
+    }
     read = []
 
     async def enrich(articles):
@@ -82,4 +85,6 @@ def test_short_titles_in_content_must_read_like_a_film_title():
     assert rel.is_relevant({"title": "Phòng vé", "content": "Phim Huyết Thống ra rạp. Huyết thống thu tốt."}, aliases)
     assert rel.is_relevant({"title": "Phòng vé", "content": "“Huyết Thống” dẫn đầu, huyết thống vượt mốc."}, aliases)
     long_title = rel.title_aliases("Trại Giam Hạnh Phúc")
-    assert rel.is_relevant({"title": "x", "content": "trại giam hạnh phúc hay. Trại Giam Hạnh Phúc cảm động."}, long_title)
+    assert rel.is_relevant(
+        {"title": "x", "content": "trại giam hạnh phúc hay. Trại Giam Hạnh Phúc cảm động."}, long_title
+    )

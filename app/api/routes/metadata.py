@@ -6,18 +6,16 @@
 - OMDb: điểm IMDb / Rotten Tomatoes / Metacritic theo IMDb ID (key ở cinemark-config-db, giữ trong Redis 24 giờ).
 """
 
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from typing import Any
-from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Query
 from pydantic import BaseModel, Field
 
 from app.clients import omdb, tmdb, trakt, trakt_detail, wikidata
 from app.core.errors import NotFoundError
+from app.core.time import today_vn
 from app.services import release_date_check
-
-VN_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
 
 router = APIRouter(prefix="/metadata", tags=["metadata"])
 
@@ -61,10 +59,10 @@ async def wikidata_search(
 async def wikidata_movie(qid: str, lang: str = Query(default="vi,en", pattern=r"^[a-z,\-]+$")) -> dict[str, Any]:
     """Chi tiết một phim theo QID Wikidata (vd Q123456)."""
     if not qid.upper().startswith("Q") or not qid[1:].isdigit():
-        raise NotFoundError("Wikidata id must look like Q123456")
+        raise NotFoundError("Wikidata id must look like Q123456", error_code="wikidata_id_invalid")
     items = await wikidata.movie_details([qid.upper()], lang=lang)
     if not items or not items[0].get("name"):
-        raise NotFoundError("Movie not found on Wikidata")
+        raise NotFoundError("Movie not found on Wikidata", error_code="wikidata_movie_not_found")
     return {"source": "wikidata", "license": "CC0", "item": items[0]}
 
 
@@ -122,7 +120,7 @@ async def tmdb_calendar(
     region: str = Query(default="VN", pattern=r"^[A-Z]{2}$"),
 ) -> dict[str, Any]:
     """Phim ra rạp tại `region` trong `days` ngày từ `start` (mặc định hôm nay)."""
-    first = start or datetime.now(VN_TZ).date()
+    first = start or today_vn()
     return _tmdb(await tmdb.release_calendar(first, first + timedelta(days=days - 1), region=region))
 
 
@@ -228,7 +226,7 @@ async def trakt_box_office() -> dict[str, Any]:
 @router.get("/trakt/calendar")
 async def trakt_calendar(start: date | None = None, days: int = Query(default=7, ge=1, le=31)) -> dict[str, Any]:
     """Phim phát hành trong `days` ngày từ `start` (mặc định hôm nay)."""
-    return _trakt(await trakt.calendar(start or datetime.now(VN_TZ).date(), days))
+    return _trakt(await trakt.calendar(start or today_vn(), days))
 
 
 @router.get("/trakt/search")

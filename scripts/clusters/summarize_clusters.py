@@ -7,7 +7,7 @@
 
 Ghi data/clusters/<movie_id>.final.json.
 
-    python -m scripts.tools.summarize_clusters --movie-id <id> --title "Chị Chị Em Em 3"
+    python -m scripts.clusters.summarize_clusters --movie-id <id> --title "Chị Chị Em Em 3"
 """
 
 from __future__ import annotations
@@ -15,12 +15,15 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
-import re
 from typing import Any
 
-from app.ai.runtime import call_llm
+from app.ai.runtime import call_llm, parse_json_response
 from app.ai.tasks.sentiment_rules import slang_positive
-from scripts.tools.cluster_film_comments import OUT_DIR
+from app.core.jsonutil import read_json_file
+from app.core.logging import get_logger
+from scripts.clusters.cluster_film_comments import OUT_DIR
+
+logger = get_logger(__name__)
 
 TASK = "comment_cluster_summary"
 HIDDEN_KINDS = {"lan_lon", "tuong_tac"}
@@ -112,20 +115,20 @@ def build_prompt(title: str, group: dict[str, Any], details: dict[str, dict[str,
 
 
 def parse_summary(text: str | None) -> dict[str, Any] | None:
-    match = re.search(r"\{.*\}", text or "", re.DOTALL)
-    if not match:
-        return None
     try:
-        data = json.loads(match.group(0))
+        data = parse_json_response(text or "")
     except json.JSONDecodeError:
+        return None
+    if not isinstance(data, dict):
         return None
     return {key: data.get(key) for key in ("tom_tat", "khen", "che", "trich_dan")}
 
 
 async def main(args: argparse.Namespace) -> None:
-    names = json.loads((OUT_DIR / f"{args.movie_id}.names.json").read_text(encoding="utf-8"))
-    members = json.loads((OUT_DIR / f"{args.movie_id}.members.json").read_text(encoding="utf-8"))
-    details = json.loads((OUT_DIR / f"{args.movie_id}.details.json").read_text(encoding="utf-8"))
+    """Gộp cụm trùng ý, ẩn cụm lẫn lộn / tương tác, đếm khen/chê và nhờ AI tổng kết từng nhóm; ghi `<movie_id>.final.json`."""
+    names = read_json_file(OUT_DIR / f"{args.movie_id}.names.json")
+    members = read_json_file(OUT_DIR / f"{args.movie_id}.members.json")
+    details = read_json_file(OUT_DIR / f"{args.movie_id}.details.json")
     total = sum(len(ids) for ids in members.values())
     groups = merge_groups(names, members)
     for group in groups:
@@ -154,9 +157,13 @@ async def main(args: argparse.Namespace) -> None:
         for row in names
         if row.get("kind") in HIDDEN_KINDS and str(row["cluster"]) in members
     )
-    print(
-        f"{len(names)} cụm -> {len(groups)} nhóm hiện (ẩn {hidden} bình luận lẫn lộn/tương tác), "
-        f"tổng kết {sum(1 for g in targets if g.get('summary'))}/{len(targets)}"
+    logger.info(
+        "cluster_summarized",
+        clusters=len(names),
+        groups=len(groups),
+        hidden_comments=hidden,
+        summarized=sum(1 for g in targets if g.get("summary")),
+        targets=len(targets),
     )
 
 

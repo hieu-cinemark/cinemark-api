@@ -24,11 +24,14 @@ from typing import Any
 import numpy as np
 from sqlalchemy import and_, literal, select
 
-from app.ai.local.embedding import embed_texts
 from app.ai.tasks.sentiment_rules import rule_sentiment, with_parent_context
+from app.core.logging import get_logger
+from app.ai.local.embedding import embed_texts
 from app.repositories.d1.sql import d1_exec, d1_query
 from app.repositories.d1.tables import comments as comments_table
 from app.repositories.d1.tables import posts as posts_table
+
+logger = get_logger(__name__)
 
 DB_PATH = Path(__file__).resolve().parents[2] / "data" / "comment_embeddings.sqlite"
 PAGE_SIZE = 2000
@@ -97,7 +100,7 @@ async def _read(stmt: Any) -> list[dict[str, Any]]:
         rows = await d1_exec(stmt, timeout=60.0, quiet=True)
         if rows is not None:
             return rows
-        print(f"đọc lỗi (D1 có thể quá tải), nghỉ {OVERLOAD_PAUSE_SECONDS:.0f} giây", flush=True)
+        logger.warning("embed_comments_read_failed", pause_seconds=OVERLOAD_PAUSE_SECONDS)
         await asyncio.sleep(OVERLOAD_PAUSE_SECONDS)
 
 
@@ -143,7 +146,7 @@ async def _recent_pages(movie_ids: list[str], since: str):
     offset = 0
     while True:
         while (rows := await d1_query(sql, [since, *movie_ids, PAGE_SIZE, offset], timeout=60.0, quiet=True)) is None:
-            print(f"đọc lỗi (D1 có thể quá tải), nghỉ {OVERLOAD_PAUSE_SECONDS:.0f} giây", flush=True)
+            logger.warning("embed_comments_read_failed", pause_seconds=OVERLOAD_PAUSE_SECONDS)
             await asyncio.sleep(OVERLOAD_PAUSE_SECONDS)
         if rows:
             yield rows
@@ -215,8 +218,15 @@ async def main(args: argparse.Namespace) -> None:
         read += len(rows)
         saved += len(picked)
         if read % (PAGE_SIZE * 25) < len(rows):
-            print(f"{read} đọc, {saved} embed, {read / (time.monotonic() - started):.0f} dòng/giây", flush=True)
-    print(f"xong lượt này: {read} đọc, {saved} embed trong {(time.monotonic() - started) / 60:.1f} phút")
+            logger.info(
+                "embed_comments_progress",
+                read=read,
+                embedded=saved,
+                rows_per_second=round(read / (time.monotonic() - started)),
+            )
+    logger.info(
+        "embed_comments_finished", read=read, embedded=saved, minutes=round((time.monotonic() - started) / 60, 1)
+    )
 
 
 if __name__ == "__main__":

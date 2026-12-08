@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from app.api.routes import platform_scraper
 from app.clients import kafka
 from app.clients.redis import REDIS_KEY_PREFIX
+from app.core.errors import register_exception_handlers
 from app.services.crawl import crawl_jobs
 
 
@@ -38,7 +39,7 @@ async def test_threads_publisher_keeps_its_original_contract(monkeypatch):
 
 def test_route_accepts_unlimited_anonymous_pages_and_explicit_reply_choice(monkeypatch):
     monkeypatch.setattr(
-        platform_scraper,
+        platform_scraper.post_repo,
         "get_post",
         AsyncMock(
             return_value={"platform": "facebook", "external_id": "123", "url": "https://www.facebook.com/x/posts/123"}
@@ -49,6 +50,7 @@ def test_route_accepts_unlimited_anonymous_pages_and_explicit_reply_choice(monke
     router = APIRouter()
     platform_scraper.build_comments_run_route(router, "facebook")
     app = FastAPI()
+    register_exception_handlers(app)
     app.include_router(router)
     client = TestClient(app)
     response = client.post("/posts/post1/comments/run?max_pages=0&access_mode=anonymous&include_replies=false")

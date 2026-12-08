@@ -20,12 +20,8 @@ def d1(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, list]]:
         calls.append((sql, params or []))
         return rows if sql.startswith("SELECT") else []
 
-    async def columns_ready() -> None:
-        return None
-
     monkeypatch.setattr(sentiment_sweep, "d1_query", fake_d1_query)
     monkeypatch.setattr(d1_sql, "d1_query", fake_d1_query)
-    monkeypatch.setattr(sentiment_sweep, "ensure_comment_insight_columns", columns_ready)
     return calls
 
 

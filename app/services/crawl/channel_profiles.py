@@ -18,7 +18,6 @@ Scheduler chạy mỗi settings.channel_profiles_interval_hours giờ (app/servi
 from __future__ import annotations
 
 import asyncio
-import json
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -27,10 +26,10 @@ from sqlalchemy import and_, func, literal, literal_column, or_, select, true
 from sqlalchemy.dialects.sqlite import insert
 
 from app.clients import crawl_queues as queues
-from app.clients.d1 import d1_query
 from app.clients.kafka import publish_threads_profiles_request
 from app.clients.redis import REDIS_KEY_PREFIX, get_redis_client
 from app.core.config import settings
+from app.core.jsonutil import loads_or_none
 from app.core.logging import get_logger
 from app.repositories.d1.post_filters import relevant_post
 from app.repositories.d1.sql import d1_exec, json_rows
@@ -57,35 +56,6 @@ THREADS_FILL_LIMIT = 5000
 THREADS_QUEUE_KEY = queues.THREADS_PROFILES
 THREADS_RESULTS_KEY = f"{REDIS_KEY_PREFIX}threads:profile_results"
 
-# Giống CHANNEL_PROFILES_SQL ở api/lib/channelNiches.ts (cinemark) - bên nào chạy trước thì tạo bảng.
-TABLE_SQL = """CREATE TABLE IF NOT EXISTS channel_profiles (
-  platform TEXT NOT NULL,
-  handle TEXT NOT NULL,
-  name TEXT,
-  followers INTEGER,
-  followers_at TEXT,
-  niche TEXT,
-  niche_confidence INTEGER,
-  niche_reason TEXT,
-  niche_source TEXT,
-  niche_at TEXT,
-  custom_name TEXT,
-  custom_url TEXT,
-  followers_source TEXT,
-  PRIMARY KEY (platform, handle)
-)"""
-# Cột thêm sau (bảng tạo trước 20/10/2026 chưa có) - follower nhập tay ở trang xuất có followers_source = 'manual', không ghi đè.
-_EXTRA_COLUMNS = ("custom_name TEXT", "custom_url TEXT", "followers_source TEXT")
-
-
-async def _ensure_table() -> None:
-    await d1_query(TABLE_SQL)
-    have = {str(row.get("name")) for row in (await d1_query("PRAGMA table_info(channel_profiles)") or [])}
-    for column in _EXTRA_COLUMNS:
-        if column.split(" ")[0] not in have:
-            await d1_query(f"ALTER TABLE channel_profiles ADD COLUMN {column}")
-
-
 # Handle trong link bài: https://www.tiktok.com/@<handle>/video/..., https://www.threads.com/@<handle>/post/...
 # Giữ dạng SQL thuần (literal_column) vì đây là biểu thức cắt chuỗi lồng nhau - dựng bằng
 # func() sẽ sinh hàng loạt tham số bind cho từng hằng số bên trong.
@@ -95,18 +65,10 @@ _URL_FILTER_SQL = "instr(p.url, '@') > 0"
 
 _running = False
 _threads_running = False
-_table_ready = False
 
 
 def is_running() -> bool:
     return _running
-
-
-async def _ensure_table_once() -> None:
-    global _table_ready
-    if not _table_ready:
-        await _ensure_table()
-        _table_ready = True
 
 
 async def _candidates(platform: str, limit: int) -> list[dict[str, Any]]:
@@ -206,7 +168,6 @@ async def refresh_followers(limit: int = MAX_PER_RUN) -> dict[str, int]:
         return {"skipped": 1}
     _running = True
     try:
-        await _ensure_table_once()
         api_key = ((await get_omar_api_settings() or {}).get("api_key") or "").strip()
         if not api_key:
             return {"no_key": 1}
@@ -253,7 +214,6 @@ async def enqueue_threads_profiles(fill: bool, limit: int = THREADS_MAX_PER_RUN)
         return {"skipped": 1}
     _threads_running = True
     try:
-        await _ensure_table_once()
         redis = get_redis_client()
         pending = int(await redis.scard(THREADS_QUEUE_KEY) or 0)
         added = 0
@@ -282,9 +242,8 @@ async def collect_threads_results() -> dict[str, int]:
         return {"collected": 0}
     rows: list[dict[str, Any]] = []
     for handle, value in raw.items():
-        try:
-            result = json.loads(value)
-        except ValueError:
+        result = loads_or_none(value, source="channel_profiles.result")
+        if not isinstance(result, dict):
             result = {}
         followers = result.get("follower_count") if result.get("found") else None
         rows.append(
@@ -294,7 +253,6 @@ async def collect_threads_results() -> dict[str, int]:
                 "name": (result.get("full_name") or None) if result.get("found") else None,
             }
         )
-    await _ensure_table_once()
     await _upsert("threads", rows, datetime.now(tz=UTC).isoformat())
     await redis.hdel(THREADS_RESULTS_KEY, *raw.keys())
     found = sum(1 for row in rows if row["followers"] is not None)
@@ -307,7 +265,6 @@ async def refresh_tiktok_handles(handles: list[str]) -> int:
     api_key = ((await get_omar_api_settings() or {}).get("api_key") or "").strip()
     if not api_key or not handles:
         return 0
-    await _ensure_table_once()
     rows: list[dict[str, Any]] = []
     async with httpx.AsyncClient(timeout=30.0) as client:
         for handle in handles:

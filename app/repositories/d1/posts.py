@@ -3,9 +3,8 @@ chính các dòng mà Worker của cinemark-scraper sở hữu (xem api/schema/s
 đó). Tách ra từ khối d1.py lớn cũ trong app/services để các mẫu query, phân trang và
 index của bảng này nằm một chỗ thay vì trộn lẫn với movies/keywords/comments.
 
-app/repositories/d1/store.py vẫn re-export mọi tên bên dưới (persist_post, list_posts, ...)
-để các chỗ gọi `from app.repositories.d1.store import persist_post` hiện có (ingest_consumer,
-scripts, tests) không phải sửa - chỉ code mới mới cần dùng thẳng `post_repo`.
+Các chỗ gọi (ingest_consumer, routes, tests) dùng `post_repo` ở cuối module, ví dụ
+`post_repo.persist_post(...)`, `post_repo.list_posts(...)`.
 
 Bảng `dropped_posts` cũ từng nằm trong repo này (xem lịch sử git) để lưu payload
 Kafka thô bị loại lúc ingest trước khi tới persist_post (mapper chưa đăng ký,
@@ -36,7 +35,6 @@ from app.repositories.d1.author_reputation import reputable_authors
 from app.repositories.d1.post_filters import ENGAGEMENT_FIELDS, MIN_CONTENT_LENGTH, engagement_score, relevant_post
 from app.repositories.d1.post_matching import contains_keyword, movie_hashtag_present
 from app.repositories.d1.post_raw import hydrate_post_rows, trim_post_raw
-from app.repositories.d1.post_schema import ensure_post_indexes, ensure_post_voice_columns
 
 _POST_REF = (posts.c.id, posts.c.platform, posts.c.external_id, posts.c.url)
 
@@ -82,8 +80,7 @@ async def _snapshot(post_id: str, recorded_at: str, engagement: dict[str, int]) 
 
 class PostRepository:
     """Giữ mọi query trên `posts`. Một instance cho cả tiến trình (`post_repo` bên dưới) -
-    không có trạng thái theo request, nên đây chỉ là namespace cho các query cộng với cờ
-    chặn tạo index lười ở trên."""
+    không có trạng thái theo request, nên đây chỉ là namespace cho các query."""
 
     async def list_posts(
         self,
@@ -118,7 +115,6 @@ class PostRepository:
         (_ENGAGEMENT_OVERFETCH bên dưới) vì bộ lọc thứ hai này chạy bằng Python, rồi cắt lại
         còn `limit` - bài chưa được AI gắn nhãn, hoặc không có hashtag/tên phim khớp nào, sẽ
         không chiếm chỗ dù tương tác cao."""
-        await ensure_post_indexes()
         filters = _feed_filters(platform, keyword_id, movie_id, keyword_match)
         if sort == "engagement":
             filters.append(relevant_post(_P))
@@ -193,7 +189,6 @@ class PostRepository:
         chạy, nên `cursor` trỏ sâu tới đâu cũng không sao."""
         if sort != "recent":
             raise ValueError("list_posts_cursor only supports sort='recent'")
-        await ensure_post_indexes()
 
         filters = _feed_filters(platform, keyword_id, movie_id, keyword_match)
         if cursor:
@@ -236,7 +231,6 @@ class PostRepository:
         movie_hashtag_present để biết vì sao riêng relevance_label không phải bằng chứng
         củng cố độc lập; lưu ý về bài đã được AI gắn nhãn cũng áp dụng (bài chưa được lượt
         chạy theo lô của label_posts_relevance.py quét qua cũng không hiện ở đây)."""
-        await ensure_post_indexes()
         overfetch = max(top_n * 4, top_n + 100)
         counts = select(comments.c.post_id, func.count().label("n")).group_by(comments.c.post_id).subquery("c")
         rows = await d1_exec(
@@ -292,7 +286,6 @@ class PostRepository:
         """Chỉ cập nhật số tương tác của một bài đã có (message kind="metrics" của job post_metrics bên spider-hub - đọc
         trang bài không đăng nhập). Số None = trang không có (reel không có share) -> giữ số cũ. Ghi snapshot khi số đổi,
         như persist_post. Bài chưa có thì không làm gì. False khi bài không có hoặc câu lệnh lỗi."""
-        await ensure_post_indexes()
         rows = await d1_exec(
             select(posts.c.id, posts.c.keyword_id, *(posts.c[f] for f in ENGAGEMENT_FIELDS)).where(
                 posts.c.platform == platform, posts.c.external_id == external_id
@@ -333,7 +326,6 @@ class PostRepository:
         """Một bài theo (platform, external_id) - id mà payload comment của spider-hub mang theo
         (xem handle_comment trong app/workers/ingest_consumer/main.py), khác với id nội bộ D1
         của get_post."""
-        await ensure_post_indexes()
         rows = await d1_exec(select(*_POST_REF).where(posts.c.platform == platform, posts.c.external_id == external_id))
         return rows[0] if rows else None
 
@@ -376,8 +368,6 @@ class PostRepository:
         theo độ liên quan mà không phải chờ lượt chạy theo lô nào."""
         if not _configured() or platform not in registered_platforms():
             return False
-        await ensure_post_indexes()
-        await ensure_post_voice_columns()
 
         external_id = draft.get("external_id")
         if not external_id:
@@ -417,94 +407,135 @@ class PostRepository:
         )
         existing = existing_rows[0] if existing_rows else None
 
+        saved_fields = {
+            "media_json": media_json,
+            "raw_json": raw_json,
+            "keyword_match": keyword_match,
+            "relevance_label": relevance_label,
+            "relevance_confidence": relevance_confidence,
+        }
         if existing is None:
-            post_id = f"post_{uuid.uuid4()}"
-            relevance_labeled_at = scraped_at if relevance_label is not None else None
-            inserted = await d1_exec(
-                insert(posts).values(
-                    id=post_id,
-                    movie_id=movie_id,
-                    keyword_id=keyword_id,
-                    platform=platform,
-                    external_id=external_id,
-                    url=draft.get("url"),
-                    author=draft.get("author"),
-                    content=draft.get("content"),
-                    media_json=media_json,
-                    **engagement,
-                    first_seen_at=scraped_at,  # chỉ ghi lúc INSERT, các UPDATE không đụng tới
-                    posted_at=draft.get("posted_at"),
-                    scraped_at=scraped_at,
-                    raw_json=raw_json,
-                    keyword_match=keyword_match,
-                    relevance_label=relevance_label,
-                    relevance_confidence=relevance_confidence,
-                    relevance_labeled_at=relevance_labeled_at,
-                )
+            return await _insert_new_post(
+                movie_id, keyword_id, platform, external_id, draft, engagement, scraped_at, saved_fields
             )
-            if inserted is None:
-                # Insert thất bại (đua với một message khác cùng external_id, D1 sập, ...) - dòng bài
-                # không tồn tại, nên một snapshot tham chiếu post_id ở đây sẽ thành mồ côi. Log rồi
-                # dừng; lần crawl lại bài này sau sẽ thử lại toàn bộ upsert từ đầu.
-                logger.warning("d1_post_insert_failed", platform=platform, external_id=external_id)
-                return False
-            await _snapshot(post_id, scraped_at, engagement)
-            await _save_transcript(platform, external_id, draft, relevance_label, keyword_match)
-            from app.services.stats.stats_summary import record_post
-
-            await record_post(platform=platform, keyword_id=keyword_id, scraped_at=scraped_at, is_new=True)
-            return True
-
-        post_id = existing["id"]
-        # Lượt xem không bao giờ về 0: Facebook chỉ có lượt xem reel từ tab Reels của trang (update_post_views) - lần
-        # crawl lại từ tìm kiếm / bảng tin gửi 0 thì giữ số đã có thay vì xoá.
-        if not engagement["view_count"] and existing.get("view_count"):
-            engagement["view_count"] = existing["view_count"]
-        # reply_count None (chỉ YouTube khi spider-hub không lấy được comment_count) = giữ số cũ, không ghi đè 0.
-        if draft.get("reply_count") is None and "reply_count" in draft:
-            engagement["reply_count"] = existing.get("reply_count") or 0
-        changed = any(existing.get(field) != engagement[field] for field in ENGAGEMENT_FIELDS)
-
-        # relevance_* dùng COALESCE(?, column) thay vì ghi đè thẳng: nhánh này chạy lại mỗi
-        # lần crawl lại một bài đã có (chỉ cập nhật tương tác), và nội dung không đổi nghĩa là
-        # đi lại đúng đường contains_keyword/phân loại như trước, mà đường đó có thể trả None
-        # một cách hợp lệ ở đây (chỉ khớp chuỗi con đã quyết định, không có phán quyết của
-        # AI) - ghi đè thẳng sẽ xoá mất một nhãn thật mà lượt quét theo lô (hoặc lần phân
-        # loại lúc ingest trước đó) đã đặt.
-        updated = await d1_exec(
-            update(posts)
-            .where(posts.c.id == post_id)
-            .values(
-                url=draft.get("url"),
-                author=draft.get("author"),
-                content=draft.get("content"),
-                media_json=media_json,
-                **engagement,
-                posted_at=draft.get("posted_at"),
-                scraped_at=scraped_at,
-                raw_json=raw_json,
-                keyword_match=keyword_match,
-                relevance_label=func.coalesce(relevance_label, posts.c.relevance_label),
-                relevance_confidence=func.coalesce(relevance_confidence, posts.c.relevance_confidence),
-                relevance_labeled_at=func.coalesce(
-                    scraped_at if relevance_label is not None else None, posts.c.relevance_labeled_at
-                ),
-            )
+        return await _update_existing_post(
+            existing, keyword_id, platform, external_id, draft, engagement, scraped_at, saved_fields
         )
-        if updated is None:
-            # UPDATE thất bại (D1 sập, ...) - post_id vẫn trỏ tới một dòng thật đã có từ trước
-            # (khác với nhánh insert ở trên), nên không có gì bị mồ côi, nhưng số tương tác bên
-            # dưới sẽ phản ánh payload của message này chứ không phải dữ liệu thực sự đang lưu.
-            # Bỏ qua snapshot; lần crawl lại sau sẽ thử lại toàn bộ upsert.
-            logger.warning("d1_post_update_failed", platform=platform, external_id=external_id, post_id=post_id)
-            return False
-        if changed:
-            await _snapshot(post_id, scraped_at, engagement)
-        await _save_transcript(platform, external_id, draft, relevance_label, keyword_match)
-        from app.services.stats.stats_summary import record_post
 
-        await record_post(platform=platform, keyword_id=keyword_id, scraped_at=scraped_at, is_new=False)
-        return True
+
+async def _insert_new_post(
+    movie_id: str,
+    keyword_id: str,
+    platform: str,
+    external_id: str,
+    draft: PostDraft,
+    engagement: dict[str, int],
+    scraped_at: str,
+    saved_fields: dict[str, Any],
+) -> bool:
+    """Nhánh bài chưa có: INSERT dòng mới, rồi snapshot tương tác, phụ đề và bộ đếm thống kê. False khi INSERT lỗi."""
+    relevance_label = saved_fields["relevance_label"]
+    post_id = f"post_{uuid.uuid4()}"
+    relevance_labeled_at = scraped_at if relevance_label is not None else None
+    inserted = await d1_exec(
+        insert(posts).values(
+            id=post_id,
+            movie_id=movie_id,
+            keyword_id=keyword_id,
+            platform=platform,
+            external_id=external_id,
+            url=draft.get("url"),
+            author=draft.get("author"),
+            content=draft.get("content"),
+            media_json=saved_fields["media_json"],
+            **engagement,
+            first_seen_at=scraped_at,  # chỉ ghi lúc INSERT, các UPDATE không đụng tới
+            posted_at=draft.get("posted_at"),
+            scraped_at=scraped_at,
+            raw_json=saved_fields["raw_json"],
+            keyword_match=saved_fields["keyword_match"],
+            relevance_label=relevance_label,
+            relevance_confidence=saved_fields["relevance_confidence"],
+            relevance_labeled_at=relevance_labeled_at,
+        )
+    )
+    if inserted is None:
+        # Insert thất bại (đua với một message khác cùng external_id, D1 sập, ...) - dòng bài
+        # không tồn tại, nên một snapshot tham chiếu post_id ở đây sẽ thành mồ côi. Log rồi
+        # dừng; lần crawl lại bài này sau sẽ thử lại toàn bộ upsert từ đầu.
+        logger.warning("d1_post_insert_failed", platform=platform, external_id=external_id)
+        return False
+    await _snapshot(post_id, scraped_at, engagement)
+    await _save_transcript(platform, external_id, draft, relevance_label, saved_fields["keyword_match"])
+    from app.services.stats.stats_summary import record_post
+
+    await record_post(platform=platform, keyword_id=keyword_id, scraped_at=scraped_at, is_new=True)
+    return True
+
+
+async def _update_existing_post(
+    existing: dict[str, Any],
+    keyword_id: str,
+    platform: str,
+    external_id: str,
+    draft: PostDraft,
+    engagement: dict[str, int],
+    scraped_at: str,
+    saved_fields: dict[str, Any],
+) -> bool:
+    """Nhánh bài đã có: UPDATE số tương tác và nhãn, snapshot khi số đổi, rồi phụ đề và bộ đếm thống kê. False khi UPDATE lỗi."""
+    relevance_label = saved_fields["relevance_label"]
+    relevance_confidence = saved_fields["relevance_confidence"]
+    post_id = existing["id"]
+    # Lượt xem không bao giờ về 0: Facebook chỉ có lượt xem reel từ tab Reels của trang (update_post_views) - lần
+    # crawl lại từ tìm kiếm / bảng tin gửi 0 thì giữ số đã có thay vì xoá.
+    if not engagement["view_count"] and existing.get("view_count"):
+        engagement["view_count"] = existing["view_count"]
+    # reply_count None (chỉ YouTube khi spider-hub không lấy được comment_count) = giữ số cũ, không ghi đè 0.
+    if draft.get("reply_count") is None and "reply_count" in draft:
+        engagement["reply_count"] = existing.get("reply_count") or 0
+    changed = any(existing.get(field) != engagement[field] for field in ENGAGEMENT_FIELDS)
+
+    # relevance_* dùng COALESCE(?, column) thay vì ghi đè thẳng: nhánh này chạy lại mỗi
+    # lần crawl lại một bài đã có (chỉ cập nhật tương tác), và nội dung không đổi nghĩa là
+    # đi lại đúng đường contains_keyword/phân loại như trước, mà đường đó có thể trả None
+    # một cách hợp lệ ở đây (chỉ khớp chuỗi con đã quyết định, không có phán quyết của
+    # AI) - ghi đè thẳng sẽ xoá mất một nhãn thật mà lượt quét theo lô (hoặc lần phân
+    # loại lúc ingest trước đó) đã đặt.
+    updated = await d1_exec(
+        update(posts)
+        .where(posts.c.id == post_id)
+        .values(
+            url=draft.get("url"),
+            author=draft.get("author"),
+            content=draft.get("content"),
+            media_json=saved_fields["media_json"],
+            **engagement,
+            posted_at=draft.get("posted_at"),
+            scraped_at=scraped_at,
+            raw_json=saved_fields["raw_json"],
+            keyword_match=saved_fields["keyword_match"],
+            relevance_label=func.coalesce(relevance_label, posts.c.relevance_label),
+            relevance_confidence=func.coalesce(relevance_confidence, posts.c.relevance_confidence),
+            relevance_labeled_at=func.coalesce(
+                scraped_at if relevance_label is not None else None, posts.c.relevance_labeled_at
+            ),
+        )
+    )
+    if updated is None:
+        # UPDATE thất bại (D1 sập, ...) - post_id vẫn trỏ tới một dòng thật đã có từ trước
+        # (khác với nhánh insert), nên không có gì bị mồ côi, nhưng số tương tác bên
+        # dưới sẽ phản ánh payload của message này chứ không phải dữ liệu thực sự đang lưu.
+        # Bỏ qua snapshot; lần crawl lại sau sẽ thử lại toàn bộ upsert.
+        logger.warning("d1_post_update_failed", platform=platform, external_id=external_id, post_id=post_id)
+        return False
+    if changed:
+        await _snapshot(post_id, scraped_at, engagement)
+    await _save_transcript(platform, external_id, draft, relevance_label, saved_fields["keyword_match"])
+    from app.services.stats.stats_summary import record_post
+
+    await record_post(platform=platform, keyword_id=keyword_id, scraped_at=scraped_at, is_new=False)
+    return True
 
 
 async def _save_transcript(
@@ -521,34 +552,3 @@ async def _save_transcript(
 
 
 post_repo = PostRepository()
-
-
-# --- các hàm tự do để tương thích ngược (xem docstring module) -----------
-
-
-async def list_posts(**kwargs: Any) -> tuple[list[dict[str, Any]], int]:
-    return await post_repo.list_posts(**kwargs)
-
-
-async def list_posts_needing_comments(**kwargs: Any) -> list[dict[str, Any]]:
-    return await post_repo.list_posts_needing_comments(**kwargs)
-
-
-async def get_post_by_external_id(platform: str, external_id: str) -> dict[str, Any] | None:
-    return await post_repo.get_post_by_external_id(platform, external_id)
-
-
-async def update_post_views(platform: str, external_id: str, view_count: int) -> bool:
-    return await post_repo.update_post_views(platform, external_id, view_count)
-
-
-async def update_post_engagement(platform: str, external_id: str, **counts: int | None) -> bool:
-    return await post_repo.update_post_engagement(platform, external_id, **counts)
-
-
-async def get_post(post_id: str) -> dict[str, Any] | None:
-    return await post_repo.get_post(post_id)
-
-
-async def persist_post(**kwargs: Any) -> bool:
-    return await post_repo.persist_post(**kwargs)

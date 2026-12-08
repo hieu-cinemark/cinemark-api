@@ -1,4 +1,4 @@
-# scripts/tools/review_angles_posted_at.py
+# scripts/archive/review_angles_posted_at.py
 """Bù postedAt cho ref cũ trong state.json của Review Angles (đọc D1 theo id, lô 40). --dry-run chỉ đếm."""
 
 import argparse

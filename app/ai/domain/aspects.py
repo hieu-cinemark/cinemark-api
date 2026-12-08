@@ -9,8 +9,10 @@ tests/test_aspects_sync.py. Sửa nhãn ở TS rồi chạy scripts/export-aspec
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
+
+from app.core.time import parse_day, vn_midnight_utc
 
 # key -> (nhãn hiển thị, mô tả cho prompt)
 ASPECTS: dict[str, tuple[str, str]] = {
@@ -101,26 +103,18 @@ def stage_prompt_lines() -> str:
 # Phim có suất chiếu sớm: người xem sớm nhất xuất hiện từ ngày khởi chiếu - 3 ngày khi chưa khai báo ngày chiếu sớm
 # (movie_measure_settings.premiere_date). PHẢI khớp WATCHED_EARLY_DAYS của cinemark (apps/api/src/services/rollup/commentDaily.ts).
 WATCHED_EARLY_DAYS = 3
-_VN = timezone(timedelta(hours=7))
-
-
-def _day(value: Any) -> date | None:
-    try:
-        return date.fromisoformat(str(value or "").strip()[:10])
-    except ValueError:
-        return None
 
 
 def watched_from(premiere_date: Any, released_at: Any) -> datetime | None:
     """Mốc "có thể đã xem phim" (UTC) = 00:00 giờ VN của ngày chiếu sớm (premiere_date, bỏ qua khi rỗng/hỏng); không có
     thì ngày khởi chiếu - WATCHED_EARLY_DAYS. Phim không có ngày nào -> None (không thể đã xem)."""
-    day = _day(premiere_date)
+    day = parse_day(premiere_date)
     if day is None:
-        released = _day(released_at)
+        released = parse_day(released_at)
         day = released - timedelta(days=WATCHED_EARLY_DAYS) if released else None
     if day is None:
         return None
-    return datetime(day.year, day.month, day.day, tzinfo=_VN).astimezone(UTC)
+    return vn_midnight_utc(day)
 
 
 def clamp_stage(stage: str, posted_at: Any, start: datetime | None) -> str:

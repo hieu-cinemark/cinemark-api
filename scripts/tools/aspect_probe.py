@@ -31,8 +31,11 @@ import torch
 from sqlalchemy import ColumnElement, and_, func, select
 
 from app.ai.domain.aspects import parse_aspects
+from app.core.logging import get_logger
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import comments as comments_table
+
+logger = get_logger(__name__)
 
 DATA_DIR = Path.home() / "cinemark-ml" / "aspects"
 MODELS = {
@@ -73,15 +76,14 @@ async def _fetch(where: ColumnElement[bool], limit: int | None) -> list[dict]:
             break
         rows.extend(page)
         last = page[-1]["id"]
-        print(f"  {len(rows)} dòng", end="\r", flush=True)
+        logger.info("aspect_probe_download_progress", rows=len(rows))
         if limit and len(rows) >= limit * 3:  # mẫu âm: lấy dư rồi chọn ngẫu nhiên
             break
-    print()
     return rows
 
 
 async def _fetch_all(neg: int) -> tuple[list[dict], list[dict]]:
-    print("tải mẫu dương (có khía cạnh)...")
+    logger.info("aspect_probe_download_positive")
     pos = await _fetch(
         and_(
             comments_table.c.aspects.is_not(None),
@@ -89,7 +91,7 @@ async def _fetch_all(neg: int) -> tuple[list[dict], list[dict]]:
         ),
         None,
     )
-    print("tải mẫu âm (AI xử lý, không khía cạnh)...")
+    logger.info("aspect_probe_download_negative")
     return pos, await _fetch(comments_table.c.aspects == "[]", neg)
 
 
@@ -157,7 +159,13 @@ def embed(rows: list[dict], name: str) -> np.ndarray:
     _, prefix, max_len = MODELS[name]
     started = time.monotonic()
     vectors = _encode(tokenizer, model, [r["text"] for r in rows], prefix, max_len, device)
-    print(f"  {name}: {len(rows)} comment trong {time.monotonic() - started:.0f}s ({device})")
+    logger.info(
+        "aspect_probe_embedded",
+        model=name,
+        comments=len(rows),
+        seconds=round(time.monotonic() - started),
+        device=device,
+    )
     np.save(path, vectors.astype(np.float16))
     return vectors
 
@@ -233,20 +241,44 @@ def train(rows: list[dict], vectors: np.ndarray, name: str) -> dict:
     thresholds = np.array(thresholds)
     pred = (p_test >= thresholds).astype(float)
 
-    print(
-        f"\n=== {name}: test {int(te.sum())} comment ({len({r['post_id'] for r, s in zip(rows, split, strict=True) if s == 2})} bài) ==="
+    logger.info(
+        "aspect_probe_eval_started",
+        model=name,
+        test_comments=int(te.sum()),
+        test_posts=len({r["post_id"] for r, s in zip(rows, split, strict=True) if s == 2}),
     )
-    print(f"{'nhãn':16s} {'mẫu test':>8s} {'P':>6s} {'R':>6s} {'F1':>6s}")
     per_label = {}
     for j, label in enumerate(labels):
         p, r, f = prf(pred[:, j], y_test[:, j])
         per_label[label] = round(f, 3)
-        print(f"{label:16s} {int(y_test[:, j].sum()):8d} {p:6.2f} {r:6.2f} {f:6.2f}")
+        logger.info(
+            "aspect_probe_eval_label",
+            model=name,
+            label=label,
+            test_count=int(y_test[:, j].sum()),
+            precision=round(p, 2),
+            recall=round(r, 2),
+            f1=round(f, 2),
+        )
     micro = prf(pred, y_test)
     has_any = prf(pred.max(1), y_test.max(1))
-    print(f"{'micro':16s} {int(y_test.sum()):8d} {micro[0]:6.2f} {micro[1]:6.2f} {micro[2]:6.2f}")
-    print(f"{'có khía cạnh':16s} {int(y_test.max(1).sum()):8d} {has_any[0]:6.2f} {has_any[1]:6.2f} {has_any[2]:6.2f}")
-    print(f"bỏ (ít hơn {MIN_SUPPORT} mẫu): {[label for label in support if label not in index]}")
+    logger.info(
+        "aspect_probe_eval_total",
+        model=name,
+        micro_count=int(y_test.sum()),
+        micro_precision=round(micro[0], 2),
+        micro_recall=round(micro[1], 2),
+        micro_f1=round(micro[2], 2),
+        has_aspect_count=int(y_test.max(1).sum()),
+        has_aspect_precision=round(has_any[0], 2),
+        has_aspect_recall=round(has_any[1], 2),
+        has_aspect_f1=round(has_any[2], 2),
+    )
+    logger.info(
+        "aspect_probe_labels_dropped",
+        min_support=MIN_SUPPORT,
+        labels=[label for label in support if label not in index],
+    )
     return {
         "model": name,
         "micro_f1": round(micro[2], 3),
@@ -267,7 +299,12 @@ def speed(rows: list[dict], name: str, n: int = 1000) -> float:
     started = time.monotonic()
     _encode(tokenizer, model, texts, prefix, max_len, "cpu", batch=32)
     rate = len(texts) / (time.monotonic() - started)
-    print(f"  {name}: {rate:.0f} comment/giây trên CPU 2 luồng -> 200.000 comment ~ {200_000 / rate / 60:.0f} phút")
+    logger.info(
+        "aspect_probe_speed",
+        model=name,
+        comments_per_second=round(rate),
+        minutes_for_200k=round(200_000 / rate / 60),
+    )
     return rate
 
 
@@ -277,8 +314,11 @@ def main() -> None:
     parser.add_argument("--neg", type=int, default=60000, help="số mẫu âm lấy ngẫu nhiên")
     args = parser.parse_args()
     rows = download(args.neg)
-    print(
-        f"{len(rows)} comment, {sum(bool(r['labels']) for r in rows)} có khía cạnh, {len({r['post_id'] for r in rows})} bài"
+    logger.info(
+        "aspect_probe_data",
+        comments=len(rows),
+        with_aspect=sum(bool(r["labels"]) for r in rows),
+        posts=len({r["post_id"] for r in rows}),
     )
     results = []
     for name in args.models.split(","):
@@ -287,7 +327,7 @@ def main() -> None:
         result["comments_per_second_cpu2"] = round(speed(rows, name))
         results.append(result)
     (DATA_DIR / "results.json").write_text(json.dumps(results, ensure_ascii=False, indent=1))
-    print("\nkết quả:", DATA_DIR / "results.json")
+    logger.info("aspect_probe_finished", path=str(DATA_DIR / "results.json"))
 
 
 if __name__ == "__main__":

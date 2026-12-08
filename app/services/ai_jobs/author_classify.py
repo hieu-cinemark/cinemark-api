@@ -13,15 +13,17 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import Column, Integer, Table, Text, func, select, text
+from sqlalchemy import func, select
 from sqlalchemy.dialects.sqlite import insert
-from sqlalchemy.schema import CreateTable
 
 from app.ai.prompts.author_tiers import AUTHOR_TIERS_SYSTEM
 from app.ai.runtime import call_llm_json
 from app.core.logging import get_logger
 from app.repositories.d1.post_filters import relevant_post
-from app.repositories.d1.sql import d1_exec, d1_insert_many, metadata
+from app.repositories.d1.sql import d1_exec, d1_insert_many
+from app.repositories.d1.tables import author_ai_review as review
+from app.repositories.d1.tables import author_ai_state as state
+from app.repositories.d1.tables import author_classifications as classifications
 from app.repositories.d1.tables import movies, posts
 from app.services.ai_jobs.channels import extract_handle
 
@@ -40,32 +42,7 @@ TIERS = ("owned", "pro", "media", "outsider")
 
 
 _tiers_cache: tuple[float, set[str]] | None = None
-_tables_ready = False
 
-# Trên database "app" (cinemark-db).
-classifications = Table(
-    "author_classifications", metadata, *(Column(name, Text) for name in ("id", "platform", "handle", "tier"))
-)
-review = Table(
-    "author_ai_review",
-    metadata,
-    Column("handle", Text, primary_key=True),
-    Column("platform", Text),
-    Column("movie_id", Text),
-    Column("tier", Text),
-    Column("confidence", Integer),
-    Column("reason", Text),
-    Column("model", Text),
-    Column("applied", Integer, nullable=False, server_default=text("0")),
-    Column("reviewed_at", Text, nullable=False),
-)
-state = Table(
-    "author_ai_state",
-    metadata,
-    Column("movie_id", Text, primary_key=True),
-    Column("next_at", Text, nullable=False),
-    Column("error", Text),
-)
 _P = posts.alias("p")
 
 
@@ -75,15 +52,6 @@ def _now() -> datetime:
 
 def _iso(value: datetime) -> str:
     return value.isoformat().replace("+00:00", "Z")
-
-
-async def ensure_tables() -> None:
-    global _tables_ready
-    if _tables_ready:
-        return
-    for table in (review, state):
-        await d1_exec(CreateTable(table, if_not_exists=True), database="app")
-    _tables_ready = True
 
 
 async def _classified_handles() -> set[str]:
@@ -191,7 +159,6 @@ async def classify_movie_authors(movie_id: str) -> dict[str, Any]:
     """Một lượt tự gắn tầng cho tác giả chưa phân loại của một phim: bỏ tác giả đã được AI duyệt gần đây, hỏi AI theo
     lô (`BATCHES_PER_RUN` lô, mỗi lô `SUGGEST_BATCH` tác giả), tự áp nhãn đủ tự tin (`AUTO_APPLY_CONFIDENCE`) nhưng
     không đè nhãn gắn tay, ghi lại lịch sử duyệt. Trả số liệu lượt chạy."""
-    await ensure_tables()
     review_rows = await d1_exec(
         select(review.c.handle, review.c.applied, review.c.reviewed_at), database="app", timeout=60.0
     )
@@ -266,7 +233,6 @@ async def classify_movie_authors(movie_id: str) -> dict[str, Any]:
 
 async def process_author_queue() -> dict[str, Any] | None:
     """Một lượt: nhận phim đến hạn lâu nhất rồi phân loại."""
-    await ensure_tables()
     enabled = await d1_exec(select(movies.c.id).where(movies.c.enabled == 1))
     state_rows = await d1_exec(select(state.c.movie_id, state.c.next_at), database="app")
     if not enabled or state_rows is None:

@@ -27,10 +27,9 @@ from collections import defaultdict
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from urllib.parse import urlparse
-from zoneinfo import ZoneInfo
 
 import httpx
-from sqlalchemy import Column, Integer, Table, Text, select, update
+from sqlalchemy import select, update
 
 from app.clients import crawl_queues as queues
 from app.clients.kafka import publish_raw_post
@@ -38,24 +37,17 @@ from app.clients.omar import OmarStop, map_video, omar_get
 from app.clients.redis import get_redis_client
 from app.core.config import settings
 from app.core.logging import get_logger
+from app.core.time import today_vn
 from app.repositories.d1.keywords import get_or_create_keyword
-from app.repositories.d1.sql import d1_exec, json_values, metadata
+from app.repositories.d1.sql import d1_exec, json_values
 from app.repositories.d1.tables import movies, posts
+from app.repositories.d1.tables import (
+    tracked_posts as tracked,  # bài theo dõi nhập từ sheet booking (cinemark tạo bảng)
+)
 from app.services.accounts.config_db.omar import get_omar_api_settings
 from app.services.omar.omar_budget import Pacer
 
 logger = get_logger(__name__)
-
-# Bài theo dõi nhập từ sheet booking (cinemark tạo bảng).
-tracked = Table(
-    "tracked_posts",
-    metadata,
-    Column("id", Text, primary_key=True),
-    *(Column(name, Text) for name in ("movie_id", "sheet_url", "platform", "url", "url_key", "page", "posted_date")),
-    *(Column(name, Text) for name in ("phase", "grp")),
-    *(Column(name, Integer) for name in ("sheet_reacts", "sheet_comments", "sheet_shares", "sheet_views", "crawlable")),
-    *(Column(name, Text) for name in ("external_id", "match_kind", "status", "created_at", "last_queued_at")),
-)
 
 TRACK_DAYS_AFTER_RELEASE = 30
 IDLE_QUEUE_KEY = queues.IDLE_FACEBOOK
@@ -74,11 +66,6 @@ _NOT_A_PAGE = {
 }
 
 _running = False
-_VN = ZoneInfo("Asia/Ho_Chi_Minh")
-
-
-def _today() -> date:
-    return datetime.now(_VN).date()
 
 
 def is_running() -> bool:
@@ -95,7 +82,7 @@ async def _active_rows() -> list[dict[str, Any]]:
         )
     except Exception:  # noqa: BLE001 - bảng chưa có (chưa ai nhập sheet)
         return []
-    today = _today()
+    today = today_vn()
     out = []
     for row in rows or []:
         released = str(row.get("released_at") or "")[:10]

@@ -41,7 +41,6 @@ from app.services.stats.stats_tables import (
     SQL_TODAY,
     SQL_YESTERDAY,
     _as_int,
-    ensure_stats_tables,
     keyword_daily,
     platform_daily,
     run_stats_query,
@@ -79,7 +78,6 @@ async def record_comment(
 
 async def _counts_by_platform(metric: str) -> list[dict[str, Any]]:
     """Tổng `metric` (posts/comments) theo nền tảng, kèm hôm nay và hôm qua."""
-    await ensure_stats_tables()
     t = platform_daily.c
     value = t[metric]
     rows = await run_stats_query(
@@ -111,7 +109,6 @@ async def get_comment_counts_by_platform() -> list[dict[str, Any]]:
 
 
 async def _timeseries(metric: str, days: int) -> list[dict[str, Any]]:
-    await ensure_stats_tables()
     t = platform_daily.c
     rows = await run_stats_query(
         select(t.day, t.platform, t[metric].label("count"))
@@ -132,8 +129,6 @@ async def get_comment_timeseries(days: int) -> list[dict[str, Any]]:
 async def get_keyword_volume(platform: str | None = None) -> list[dict[str, Any]]:
     """Cùng dạng response với phép join toàn bảng cũ, lấy dữ liệu từ bảng tổng hợp theo ngày."""
     from app.repositories.d1.overview import related_hashtags_for_keywords
-
-    await ensure_stats_tables()
     from app.repositories.d1.tables import keywords, movies
 
     kd = keyword_daily.c

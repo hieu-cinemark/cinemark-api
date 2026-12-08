@@ -58,7 +58,7 @@ Ref cũ hơn thì không.
 **Kiểm tra trước:** đếm ref thiếu `postedAt` của từng phim.
 
 ```python
-# scripts/tools/review_angles_posted_at.py
+# scripts/archive/review_angles_posted_at.py
 """Bù postedAt cho ref cũ trong state.json của Review Angles (đọc D1 theo id, lô 40). --dry-run chỉ đếm."""
 
 import argparse, asyncio
@@ -490,7 +490,7 @@ export interface AttackClaim { key: string; label: string; comments: number; acc
 
 ### A7. Thử ngưỡng trên dữ liệu cũ (bắt buộc trước khi giao đội truyền thông)
 
-- Có sẵn CLI: `python -m app.services.ai_jobs.attack_detect --movie-id <id> --backfill-days 30 --step-hours 6 --dry-run`.
+- Có sẵn CLI: `python -m scripts.tools.attack_detect --movie-id <id> --backfill-days 30 --step-hours 6 --dry-run`.
   Thêm ghi kết quả ra `data/attack_backtest/<movieId>.jsonl` (một dòng mỗi mốc: status, reasons, score từng dấu hiệu).
 - Phim nên chạy: phim từng bị chê nhiều (Án Mạng Xém Hoàn Hảo, Bò Sữa Bay) + 2–3 phim bình thường để đo báo nhầm.
 - Cần embedding của bình luận cũ trên máy chạy (`data/comment_embeddings.sqlite`) để B/C/D có dữ liệu.

@@ -1,10 +1,12 @@
 import asyncio
 import json
+from datetime import datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
 
+from app.core.time import VN_TZ
 from app.repositories.d1 import sql as d1_sql
 from app.services.crawl import tracked_posts
 from app.services.crawl.scheduler import core, crawl_slots
@@ -24,7 +26,7 @@ def test_background_work_needs_both_switches(monkeypatch, background, enabled, e
 
 def test_disabled_background_does_not_disable_the_explicit_daily_slot(monkeypatch):
     monkeypatch.setattr(core.settings, "facebook_background_crawl_enabled", False)
-    monkeypatch.setattr(crawl_slots, "datetime", AtSlot)
+    monkeypatch.setattr(crawl_slots, "now_vn", lambda: AtSlot.now(VN_TZ))
     monkeypatch.setattr(
         crawl_slots,
         "list_crawl_schedules",
@@ -95,7 +97,7 @@ def test_tracked_posts_keep_logged_out_metrics_without_background_accounts(monke
     assert json.loads(updates[0][1][1]) == ["known"]  # bài chưa được xếp lượt nào không ghi last_queued_at
 
 
-class AtSlot(crawl_slots.datetime):
+class AtSlot(datetime):
     @classmethod
     def now(cls, tz=None):
         return cls(2026, 11, 4, 19, 30, tzinfo=tz)

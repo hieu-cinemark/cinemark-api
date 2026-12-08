@@ -10,11 +10,9 @@ import math
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
-from zoneinfo import ZoneInfo
 
+from app.core.time import VN_TZ, now_vn
 from app.services.stats.rollup.constant import NIGHTLY_DAYS, RECENT_DAYS
-
-TIMEZONE = ZoneInfo("Asia/Ho_Chi_Minh")
 
 MINUTE_MS = 60_000
 HOUR_MS = 60 * MINUTE_MS
@@ -57,7 +55,7 @@ def parse_ms(value: Any) -> int | None:
 
 def vn_days(count: int, now: datetime | None = None) -> list[str]:
     """`count` ngày VN gần nhất, mới nhất trước."""
-    today = (now or datetime.now(TIMEZONE)).astimezone(TIMEZONE).date()
+    today = (now or now_vn()).astimezone(VN_TZ).date()
     return [(today - timedelta(days=i)).isoformat() for i in range(count)]
 
 

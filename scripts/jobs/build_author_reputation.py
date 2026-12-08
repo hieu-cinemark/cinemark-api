@@ -27,16 +27,16 @@ from datetime import UTC, datetime
 
 from sqlalchemy import delete, insert, select
 
-from app.repositories.d1.author_reputation import (
-    MIN_MOVIES_FOR_REPUTABLE_AUTHOR,
-    author_reputation,
-    ensure_author_reputation_table,
-)
+from app.core.logging import get_logger
+from app.repositories.d1.author_reputation import MIN_MOVIES_FOR_REPUTABLE_AUTHOR
 from app.repositories.d1.post_matching import movie_hashtag_present
 from app.repositories.d1.sql import d1_exec
+from app.repositories.d1.tables import author_reputation
 from app.repositories.d1.tables import keywords as keywords_table
 from app.repositories.d1.tables import movies as movies_table
 from app.repositories.d1.tables import posts as posts_table
+
+logger = get_logger(__name__)
 
 PAGE_SIZE = 2000
 # 7 tham số/dòng (platform, author, distinct_movies, confirmed_posts, updated_at - xem
@@ -86,16 +86,19 @@ async def main() -> None:
         total_scanned += len(rows)
         last_id = rows[-1]["id"]
         reputable_so_far = sum(1 for v in confirmed_movies.values() if len(v) >= MIN_MOVIES_FOR_REPUTABLE_AUTHOR)
-        print(f"scanned {total_scanned}, reputable-so-far {reputable_so_far}", flush=True)
+        logger.info("author_reputation_scan_progress", scanned=total_scanned, reputable_so_far=reputable_so_far)
         if len(rows) < PAGE_SIZE:
             break
 
-    print(f"\ntotal scanned: {total_scanned}")
-    print(f"authors with >=1 confirmed movie: {len(confirmed_movies)}")
     reputable_count = sum(1 for v in confirmed_movies.values() if len(v) >= MIN_MOVIES_FOR_REPUTABLE_AUTHOR)
-    print(f"authors reaching MIN_MOVIES_FOR_REPUTABLE_AUTHOR={MIN_MOVIES_FOR_REPUTABLE_AUTHOR}: {reputable_count}")
+    logger.info(
+        "author_reputation_scanned",
+        scanned=total_scanned,
+        authors_with_confirmed_movie=len(confirmed_movies),
+        min_movies=MIN_MOVIES_FOR_REPUTABLE_AUTHOR,
+        reputable_authors=reputable_count,
+    )
 
-    await ensure_author_reputation_table()
     await d1_exec(delete(author_reputation))
 
     now = datetime.now(tz=UTC).isoformat()
@@ -113,7 +116,7 @@ async def main() -> None:
             ],
         )
 
-    print(f"wrote {len(all_rows)} author_reputation rows")
+    logger.info("author_reputation_written", rows=len(all_rows))
 
 
 if __name__ == "__main__":

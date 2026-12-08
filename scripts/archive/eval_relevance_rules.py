@@ -2,20 +2,20 @@
 (scripts/ml/relevance_hand_finetune.py --build). Luật được xem là "nâng" khi trả related; nhãn đúng: related = nên hiện, not_related /
 uncertain = nên ẩn. In độ phủ (bắt được bao nhiêu bài thật), độ chính xác (bài nâng có đúng không) và các bài sai để sửa luật.
 
-    python -m scripts.tools.eval_relevance_rules            # tóm tắt
-    python -m scripts.tools.eval_relevance_rules --errors 25
+    python -m scripts.archive.eval_relevance_rules            # tóm tắt
+    python -m scripts.archive.eval_relevance_rules --errors 25
 """
 
 from __future__ import annotations
 
 import argparse
 import asyncio
-import json
 from collections import Counter, defaultdict
 from pathlib import Path
 
 from app.clients.d1 import d1_query
 from app.core.config import settings
+from app.core.jsonutil import read_jsonl
 from app.services.relevance.relevance_rules import resolve_relevance
 
 HAND = Path(__file__).resolve().parents[2] / "data" / "visobert" / "relevance_hand.jsonl"
@@ -50,7 +50,7 @@ def decide(row: dict, movies: dict[str, dict]) -> tuple[bool, str | None]:
 
 async def main(errors: int) -> None:
     movies = await load_movies()
-    rows = [json.loads(line) for line in HAND.read_text(encoding="utf-8").split("\n") if line]
+    rows = read_jsonl(HAND)
     lifted = Counter()
     wrong: list[tuple[str, dict, str | None]] = []
     missed: list[dict] = []

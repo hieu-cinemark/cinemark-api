@@ -2,7 +2,7 @@
 models/visobert-stage (scripts/ml/stage_finetune.py), 2026-11-09. Thay nhãn của AI cũ đã ngừng từ 21/10 - khối "Từ hóng thành
 đã xem" của Social Topic đọc cột này qua movie_comment_daily.
 
-- Bình luận chỉ có tag / icon (rule_sentiment) bỏ qua: backfill_tag_icon_stage đã gán hong.
+- Bình luận chỉ có tag / icon (rule_sentiment) bỏ qua: scripts/archive/backfill_tag_icon_stage.py đã gán hong.
 - Bình luận đăng trước mốc có thể đã xem (00:00 VN ngày chiếu sớm; không có thì ngày khởi chiếu - 3 ngày; phim không có
   ngày nào thì không có mốc) không thể là đã xem phim này: da_xem -> khac (app.ai.domain.aspects.watched_from / clamp_stage).
 - Đọc theo từng nhóm bài (index post_id). Ghi đè nhãn cũ của AI.
@@ -23,7 +23,7 @@ import argparse
 import asyncio
 import json
 from collections import Counter
-from datetime import UTC, datetime, timedelta
+from datetime import datetime
 from pathlib import Path
 
 from sqlalchemy import and_, func, or_, select, text
@@ -37,6 +37,15 @@ from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import comments as comments_table
 from app.repositories.d1.tables import movie_measure_settings, movies
 from app.repositories.d1.tables import posts as posts_table
+from scripts.common.labeling import (
+    add_batch_argument,
+    add_dry_run_argument,
+    json_update_sql,
+    log_preview,
+    one_line,
+    since_iso,
+)
+from scripts.common.torch_runtime import load_tokenizer, pick_device
 
 logger = get_logger(__name__)
 
@@ -49,11 +58,11 @@ MAX_TOKENS = 128
 class StageModel:
     def __init__(self, batch_size: int = 64) -> None:
         import torch
-        from transformers import AutoModelForSequenceClassification, PreTrainedTokenizerFast
+        from transformers import AutoModelForSequenceClassification
 
         self._torch = torch
-        self.device = "cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu"
-        self.tokenizer = PreTrainedTokenizerFast.from_pretrained(MODEL_DIR)
+        self.device = pick_device(torch)
+        self.tokenizer = load_tokenizer(MODEL_DIR)
         self.model = AutoModelForSequenceClassification.from_pretrained(MODEL_DIR).to(self.device).eval()
         self.batch_size = batch_size
 
@@ -86,13 +95,6 @@ async def premiere_start(movie_id: str) -> datetime | None:
     return watched_from(row.get("premiere_date"), row.get("released_at"))
 
 
-async def _ensure_stage_source() -> None:
-    cols = {row.get("name") for row in await d1_query("PRAGMA table_info(comments)") or []}
-    if "stage_source" not in cols:
-        await d1_query("ALTER TABLE comments ADD COLUMN stage_source TEXT", quiet=True)
-        logger.info("stage_column_added", column="stage_source")
-
-
 async def _premiere_starts() -> dict[str, datetime | None]:
     """movie_id -> mốc có thể đã xem (UTC) của mọi phim; None khi phim không có ngày nào (da_xem -> khac)."""
     m, s = movies.alias("m"), movie_measure_settings.alias("s")
@@ -108,9 +110,11 @@ async def _premiere_starts() -> dict[str, datetime | None]:
 async def _save(updates: list[dict[str, str | None]]) -> None:
     """Ghi nhãn + stage_source. s = None: giữ nhãn hiện có (bình luận tag / icon), chỉ đánh dấu đã xét."""
     result = await d1_query(
-        "UPDATE comments SET audience_stage = COALESCE(j.s, comments.audience_stage), stage_source = j.src "
-        "FROM (SELECT value ->> 'id' AS id, value ->> 's' AS s, value ->> 'src' AS src FROM json_each(?1)) AS j "
-        "WHERE comments.id = j.id",
+        json_update_sql(
+            "comments",
+            "audience_stage = COALESCE(j.s, comments.audience_stage), stage_source = j.src",
+            {"id": "id", "s": "s", "src": "src"},
+        ),
         [json.dumps(updates)],
         timeout=60.0,
     )
@@ -120,10 +124,9 @@ async def _save(updates: list[dict[str, str | None]]) -> None:
 
 async def run_recent(args: argparse.Namespace) -> None:
     """Bình luận thu trong args.days ngày chưa qua model, mới nhất trước, từng trang (scraped_at, id)."""
-    await _ensure_stage_source()
     model = StageModel(batch_size=args.batch_size)
     starts = await _premiere_starts()
-    since = (datetime.now(tz=UTC) - timedelta(days=args.days)).isoformat()
+    since = since_iso(args.days)
     totals: Counter[str] = Counter()
     cursor: tuple[str, str] | None = None
     while True:
@@ -168,12 +171,16 @@ async def run_recent(args: argparse.Namespace) -> None:
             totals[stage] += 1
             updates.append({"id": row["id"], "s": stage, "src": "model"})
         if args.dry_run:
-            for row, item in list(zip(todo, updates[len(ruled) :], strict=True))[:20]:
-                print(f"{item['s']:<7} {' '.join(str(row['message']).split())[:100]}")
+            log_preview(
+                "stage_label",
+                [
+                    {"stage": item["s"], "message": one_line(row["message"])}
+                    for row, item in zip(todo, updates[len(ruled) :], strict=True)
+                ],
+            )
             break
         await _save(updates)
     logger.info("stage_label_recent_done", days=args.days, **totals)
-    print(f"{args.days} ngày: {dict(totals)}")
 
 
 async def run(args: argparse.Namespace) -> None:
@@ -182,7 +189,6 @@ async def run(args: argparse.Namespace) -> None:
     if args.days:
         await run_recent(args)
         return
-    await _ensure_stage_source()
     model = StageModel()
     start = await premiere_start(args.movie_id)
     post_rows = await d1_exec(
@@ -223,12 +229,17 @@ async def run(args: argparse.Namespace) -> None:
             totals[stage] += 1
             updates.append({"id": row["id"], "s": stage})
         if args.dry_run:
-            for row, item in list(zip(rows, updates, strict=True))[:20]:
-                print(f"{item['s']:<7} {' '.join(str(row['message']).split())[:100]}")
+            log_preview(
+                "stage_label",
+                [
+                    {"stage": item["s"], "message": one_line(row["message"])}
+                    for row, item in zip(rows, updates, strict=True)
+                ],
+            )
             break
         # Giữ SQL thuần: UPDATE ... FROM json_each - SQLAlchemy dựng câu này dài dòng và khó đọc.
         await _save([{**item, "src": "model"} for item in updates])
-    print(f"{args.movie_id}: {dict(totals)}")
+    logger.info("stage_label_movie_done", movie_id=args.movie_id, **totals)
 
 
 if __name__ == "__main__":
@@ -236,7 +247,7 @@ if __name__ == "__main__":
     target = parser.add_mutually_exclusive_group(required=True)
     target.add_argument("--movie-id")
     target.add_argument("--days", type=float, help="bình luận thu trong N ngày gần nhất chưa qua model (timer)")
-    parser.add_argument("--dry-run", action="store_true")
-    parser.add_argument("--batch-size", type=int, default=32)
+    add_dry_run_argument(parser, "gán thử và log ra, không ghi")
+    add_batch_argument(parser, 32)
     parser.add_argument("--page-size", type=int, default=500)
     asyncio.run(run(parser.parse_args()))

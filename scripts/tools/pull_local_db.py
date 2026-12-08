@@ -1,5 +1,5 @@
 """Kéo một bản sao SQLite local đầy đủ của database D1 thật (của cinemark-scraper, xem
-cloudflare_d1_database_id trong app/core/config.py) để dùng DB_MODE=local khi
+cloudflare_d1_database_id trong app/core/config/) để dùng DB_MODE=local khi
 dev/test ở local mà không tốn quota đọc dòng hằng ngày của tài khoản D1 thật - xem
 comment của setting đó để biết vì sao có script này (bản thay thế của repo này cho
 script pull của repo anh em cinemark-be, vốn không còn trong workspace này).
@@ -21,7 +21,7 @@ local cũ mà nó sắp ghi đè.
 Chạy lại riêng lẻ lúc nào cũng an toàn - mỗi lần đều xoá và tạo lại mọi bảng. KHÔNG
 an toàn khi server của app.main (uvicorn) đang chạy và dùng DB_MODE=local trên cùng
 đường dẫn: tiến trình đó giữ connection sqlite3 sống lâu của riêng nó (xem
-_local_conn trong app/repositories/d1/store.py) mở trên inode hiện tại của file; unlink() ở đây
+_local_conn trong app/clients/d1.py) mở trên inode hiện tại của file; unlink() ở đây
 tách đường dẫn khỏi inode đó mà không đóng handle đang mở của ai khác, nên server đang
 chạy cứ âm thầm đọc/ghi một bản mồ côi mà không ai còn thấy qua đường dẫn nữa, trong
 khi mọi connection *mới* (kể cả của chính script này) lấy bản mới - đã xác nhận thực

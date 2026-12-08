@@ -35,10 +35,10 @@ nên chỉ chạm bình luận của đúng ngày đó.
 from __future__ import annotations
 
 import uuid
-from datetime import date, timedelta
 
 from app.clients.d1 import d1_query
 from app.core.logging import get_logger
+from app.core.time import add_days
 from app.repositories.d1.post_filters import RELEVANT_POST_SQL
 from app.repositories.d1.watched_stage import clamped_stage_sql
 
@@ -63,98 +63,14 @@ WATCHED_JOINS_SQL = (
     "LEFT JOIN movies m ON m.id = p.movie_id LEFT JOIN movie_measure_settings s ON s.movie_id = p.movie_id"
 )
 
-_ready = False
-
-
-async def ensure_rollup_schema() -> bool:
-    """Tạo bảng + index (một lần mỗi tiến trình). Index comments(posted_at) dựng trên ~2 triệu dòng có thể mất cả phút -
-    timeout dài, và chỉ chạy một lần (IF NOT EXISTS)."""
-    global _ready
-    if _ready:
-        return True
-    statements = (
-        """CREATE TABLE IF NOT EXISTS movie_comment_daily (
-            movie_id TEXT NOT NULL,
-            day TEXT NOT NULL,
-            platform TEXT NOT NULL,
-            stage TEXT NOT NULL,
-            sentiment TEXT NOT NULL,
-            meaningful INTEGER NOT NULL,
-            n INTEGER NOT NULL,
-            run TEXT NOT NULL,
-            PRIMARY KEY (movie_id, day, platform, stage, sentiment, meaningful)
-        )""",
-        "CREATE INDEX IF NOT EXISTS idx_movie_comment_daily_day ON movie_comment_daily(day)",
-        """CREATE TABLE IF NOT EXISTS movie_comment_daily_v2 (
-            movie_id TEXT NOT NULL,
-            day TEXT NOT NULL,
-            platform TEXT NOT NULL,
-            stage TEXT NOT NULL,
-            staged INTEGER NOT NULL,
-            sentiment TEXT NOT NULL,
-            meaningful INTEGER NOT NULL,
-            seen_lag INTEGER NOT NULL,
-            n INTEGER NOT NULL,
-            run TEXT NOT NULL,
-            PRIMARY KEY (movie_id, day, platform, stage, staged, sentiment, meaningful, seen_lag)
-        )""",
-        "CREATE INDEX IF NOT EXISTS idx_movie_comment_daily_v2_day ON movie_comment_daily_v2(day)",
-        """CREATE TABLE IF NOT EXISTS movie_aspect_daily (
-            movie_id TEXT NOT NULL,
-            day TEXT NOT NULL,
-            aspect TEXT NOT NULL,
-            n INTEGER NOT NULL,
-            run TEXT NOT NULL,
-            PRIMARY KEY (movie_id, day, aspect)
-        )""",
-        "CREATE INDEX IF NOT EXISTS idx_movie_aspect_daily_day ON movie_aspect_daily(day)",
-        """CREATE TABLE IF NOT EXISTS movie_comment_group_daily (
-            movie_id TEXT NOT NULL,
-            day TEXT NOT NULL,
-            platform TEXT NOT NULL,
-            sentiment TEXT NOT NULL,
-            after_premiere INTEGER NOT NULL,
-            grp TEXT NOT NULL,
-            n INTEGER NOT NULL,
-            run TEXT NOT NULL,
-            PRIMARY KEY (movie_id, day, platform, sentiment, after_premiere, grp)
-        )""",
-        "CREATE INDEX IF NOT EXISTS idx_movie_comment_group_daily_day ON movie_comment_group_daily(day)",
-        "CREATE INDEX IF NOT EXISTS idx_comments_posted_at ON comments(posted_at)",
-    )
-    if not await _ensure_comment_columns():
-        return False
-    for sql in statements:
-        if await d1_query(sql, timeout=600.0) is None:
-            logger.warning("comment_rollup_schema_failed", sql=sql.split("(")[0][:80])
-            return False
-    _ready = True
-    return True
-
-
-async def _ensure_comment_columns() -> bool:
-    """stage_source (thêm bởi scripts/jobs/stage_label.py) và first_seen_at có thể chưa có trên D1 - câu v2 đọc cả hai."""
-    rows = await d1_query("PRAGMA table_info(comments)")
-    if rows is None:
-        return False
-    cols = {row.get("name") for row in rows}
-    for column in ("stage_source", "first_seen_at"):
-        if column not in cols and await d1_query(f"ALTER TABLE comments ADD COLUMN {column} TEXT", quiet=True) is None:
-            logger.warning("comment_rollup_column_failed", column=column)
-            return False
-    return True
-
 
 def _utc_bounds(day: str) -> tuple[str, str]:
     """Ngày giờ VN -> [00:00 VN, 00:00 VN hôm sau) dạng chuỗi UTC so được với posted_at ('YYYY-MM-DDTHH:MM:SS+00:00')."""
-    start = date.fromisoformat(day) - timedelta(days=1)
-    return f"{start.isoformat()}T17:00:00", f"{day}T17:00:00"
+    return f"{add_days(day, -1)}T17:00:00", f"{day}T17:00:00"
 
 
 async def rebuild_day(day: str) -> bool:
     """Tính lại mọi dòng của một ngày VN cho mọi phim. False khi D1 lỗi (giữ số cũ của ngày đó)."""
-    if not await ensure_rollup_schema():
-        return False
     start, end = _utc_bounds(day)
     run = uuid.uuid4().hex[:12]
     steps = (

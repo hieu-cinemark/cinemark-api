@@ -7,11 +7,11 @@ from __future__ import annotations
 
 import time
 
-from sqlalchemy import Column, Integer, Table, Text, select, text
-from sqlalchemy.schema import CreateTable
+from sqlalchemy import select
 
 from app.core.logging import get_logger
-from app.repositories.d1.sql import d1_exec, metadata
+from app.repositories.d1.sql import d1_exec
+from app.repositories.d1.tables import author_reputation
 
 logger = get_logger(__name__)
 
@@ -29,25 +29,7 @@ logger = get_logger(__name__)
 MIN_MOVIES_FOR_REPUTABLE_AUTHOR = 2
 _REPUTABLE_AUTHORS_TTL_SECONDS = 300.0
 
-_author_reputation_ready = False
-author_reputation = Table(
-    "author_reputation",
-    metadata,
-    Column("platform", Text, primary_key=True),
-    Column("author", Text, primary_key=True),
-    Column("distinct_movies", Integer, nullable=False, server_default=text("0")),
-    Column("confirmed_posts", Integer, nullable=False, server_default=text("0")),
-    Column("updated_at", Text, nullable=False),
-)
 _reputable_authors_cache: tuple[float, set[tuple[str, str]]] | None = None
-
-
-async def ensure_author_reputation_table() -> None:
-    global _author_reputation_ready
-    if _author_reputation_ready:
-        return
-    await d1_exec(CreateTable(author_reputation, if_not_exists=True), quiet=True)
-    _author_reputation_ready = True
 
 
 async def reputable_authors() -> set[tuple[str, str]]:
@@ -61,7 +43,6 @@ async def reputable_authors() -> set[tuple[str, str]]:
     now = time.monotonic()
     if _reputable_authors_cache is not None and now - _reputable_authors_cache[0] < _REPUTABLE_AUTHORS_TTL_SECONDS:
         return _reputable_authors_cache[1]
-    await ensure_author_reputation_table()
     rows = await d1_exec(
         select(author_reputation.c.platform, author_reputation.c.author).where(
             author_reputation.c.distinct_movies >= MIN_MOVIES_FOR_REPUTABLE_AUTHOR

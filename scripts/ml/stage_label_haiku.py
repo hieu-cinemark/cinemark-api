@@ -2,7 +2,7 @@
 model giai đoạn chạy local (scripts/ml/stage_finetune.py). Nhãn cũ của AI đã ngừng từ khi tắt AI (21/10): gần như mọi bình
 luận mới mang "khác", khối "Từ hóng thành đã xem" của Social Topic không còn ý nghĩa.
 
-Lấy bình luận gốc đủ nội dung từ data/clusters/<movie_id>.details.json (scripts/tools/cluster_film_comments.py), chia đều các
+Lấy bình luận gốc đủ nội dung từ data/clusters/<movie_id>.details.json (scripts/clusters/cluster_film_comments.py), chia đều các
 phim. Ghi nối data/stage/haiku_labels.jsonl - chạy lại bỏ qua bình luận đã có nhãn. Không ghi DB.
 
     python -m scripts.ml.stage_label_haiku --limit 4000 --concurrency 4
@@ -19,7 +19,11 @@ from collections import Counter
 from pathlib import Path
 
 from app.ai.runtime import call_llm
-from scripts.tools.cluster_film_comments import OUT_DIR as CLUSTER_DIR
+from app.core.jsonutil import read_json_file, read_jsonl
+from app.core.logging import get_logger
+from scripts.clusters.cluster_film_comments import OUT_DIR as CLUSTER_DIR
+
+logger = get_logger(__name__)
 
 ROOT = Path(__file__).resolve().parents[2]
 # v2 (09/11/2026): khen nhan sắc chung chung là khac - bản đầu xếp vào hong, model học theo và thổi phồng phần "đang hóng".
@@ -46,7 +50,7 @@ def load_pool(limit: int) -> list[dict]:
     rng = random.Random(SEED)
     pools = []
     for path in sorted(CLUSTER_DIR.glob("*.details.json")):
-        details = json.loads(path.read_text(encoding="utf-8"))
+        details = read_json_file(path)
         items = [
             {"id": cid, "text": " ".join(d["text"].split())[:300]} for cid, d in details.items() if not d.get("post")
         ]
@@ -79,7 +83,7 @@ async def main(args: argparse.Namespace) -> None:
     OUT_FILE.parent.mkdir(parents=True, exist_ok=True)
     done = set()
     if OUT_FILE.exists():
-        done = {json.loads(line)["id"] for line in OUT_FILE.read_text(encoding="utf-8").splitlines() if line.strip()}
+        done = {item["id"] for item in read_jsonl(OUT_FILE)}
     todo = [item for item in load_pool(args.limit) if item["id"] not in done]
     batches = [todo[i : i + BATCH] for i in range(0, len(todo), BATCH)]
     sem = asyncio.Semaphore(args.concurrency)
@@ -94,7 +98,7 @@ async def main(args: argparse.Namespace) -> None:
                 counts[row["label"]] += 1
 
     await asyncio.gather(*(run(batch) for batch in batches))
-    print(f"gán {sum(counts.values())}/{len(todo)} câu: {dict(counts)} -> {OUT_FILE}")
+    logger.info("stage_haiku_finished", labelled=sum(counts.values()), total=len(todo), path=str(OUT_FILE), **counts)
 
 
 if __name__ == "__main__":

@@ -17,7 +17,9 @@ def refuse_bad_cookie(platform: str, account_id: str, cookie: str) -> None:
     # Không mở được cửa nào: spider-hub (accounts/session_quality.py) vẫn chặn trước request đầu tiên cho tới khi có UA.
     problems = [p for p in assess_cookie(cookie, account_id).problems if p != "missing_user_agent"]
     if problems:
-        raise CookieRefusedError(",".join(problems))
+        raise CookieRefusedError(
+            ",".join(problems), error_code="cookie_refused", params={"problems": ",".join(problems)}
+        )
 
 
 async def record_cookie_saved(row: dict) -> None:

@@ -35,10 +35,19 @@ from app.clients.d1 import d1_query
 from app.core.config import settings
 from app.core.logging import get_logger
 from app.repositories.d1.post_filters import MIN_CONTENT_LENGTH, relevant_post
-from app.repositories.d1.post_schema import ensure_post_voice_columns
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import comments as comments_table
 from app.repositories.d1.tables import posts as posts_table
+from scripts.common.labeling import (
+    add_batch_argument,
+    add_dry_run_argument,
+    chunked,
+    json_update_sql,
+    log_preview,
+    one_line,
+    since_iso,
+)
+from scripts.common.torch_runtime import load_tokenizer, pick_device
 
 logger = get_logger(__name__)
 
@@ -55,23 +64,16 @@ POST_TEXT_LIMIT = 1200
 PAGE_SIZE = 1000
 SAVE_CHUNK = 400  # dòng mỗi câu UPDATE: dữ liệu đi qua 1 tham số JSON nên không vướng giới hạn 100 tham số của D1
 SAVE_CONCURRENCY = 4
-EXTRA_COLUMNS = (("sentiment_source", "TEXT"), ("sentiment_confidence", "REAL"))
 
 
 class Classifier:
     def __init__(self, batch_size: int, model: str) -> None:
         import torch
-        from transformers import AutoModelForSequenceClassification, PreTrainedTokenizerFast
+        from transformers import AutoModelForSequenceClassification
 
         self._torch = torch
-        if torch.cuda.is_available():
-            self.device = "cuda"
-        elif torch.backends.mps.is_available():
-            self.device = "mps"
-        else:
-            self.device = "cpu"
-        # AutoTokenizer của transformers 5 lỗi với tokenizer XLM-R của repo này - nạp thẳng tokenizer.json.
-        self.tokenizer = PreTrainedTokenizerFast.from_pretrained(model)
+        self.device = pick_device(torch)
+        self.tokenizer = load_tokenizer(model)
         self.model = AutoModelForSequenceClassification.from_pretrained(model).to(self.device).eval()
         self.name = model
         self.id2label = {int(k): LABELS[v] for k, v in self.model.config.id2label.items()}
@@ -95,17 +97,6 @@ class Classifier:
         return [results[i] for i in range(len(texts))]
 
 
-async def _ensure_columns(table: str) -> None:
-    if table == "posts":
-        await ensure_post_voice_columns()
-    cols = await d1_query(f"PRAGMA table_info({table})")
-    existing = {row.get("name") for row in cols or []}
-    for column, kind in EXTRA_COLUMNS:
-        if column not in existing:
-            await d1_query(f"ALTER TABLE {table} ADD COLUMN {column} {kind}", quiet=True)
-            logger.info("visobert_column_added", table=table, column=column)
-
-
 def _select_stmt(table: str, *, labeled: bool, relabel: bool = False, relabel_other: bool = False):
     """Câu chọn dòng để gán nhãn (SQLAlchemy Core). `relabel`: dòng ViSoBERT đã gán (để model mới gán đè), bỏ qua nhãn
     AI / luật. `relabel_other` (chỉ bài đăng): dòng đã có nhãn từ nguồn KHÁC ViSoBERT (AI cũ) để model gán đè."""
@@ -117,7 +108,7 @@ def _select_stmt(table: str, *, labeled: bool, relabel: bool = False, relabel_ot
                 func.coalesce(literal_column("p.sentiment_source"), "") != SOURCE,
             )
         elif relabel:
-            # posts.sentiment_source thêm bằng ALTER TABLE (_ensure_columns), không có trong bảng SQLAlchemy.
+            # posts.sentiment_source có trong bảng sinh ra (generated_tables), giữ literal_column như cũ để SQL không đổi.
             cond = literal_column("p.sentiment_source") == SOURCE
         else:
             cond = p.c.sentiment.is_not(None) if labeled else p.c.sentiment.is_(None)
@@ -201,10 +192,13 @@ async def _save(
     # planner chọn index sentiment - quét mọi dòng chưa có nhãn (~470k) mỗi câu, 4-5 giây, làm D1 nghẽn (19/10/2026).
     # Dấu "+" chặn index trên sentiment.
     result = await d1_query(
-        f"UPDATE {table} SET sentiment = j.s, sentiment_confidence = j.c, "
-        f"sentiment_source = '{source}', sentiment_classified_at = CURRENT_TIMESTAMP "
-        f"FROM (SELECT value ->> 'id' AS id, value ->> 's' AS s, value ->> 'c' AS c FROM json_each(?1)) AS j "
-        f"WHERE {table}.id = j.id AND {guard}",
+        json_update_sql(
+            table,
+            f"sentiment = j.s, sentiment_confidence = j.c, sentiment_source = '{source}', "
+            "sentiment_classified_at = CURRENT_TIMESTAMP",
+            {"id": "id", "s": "s", "c": "c"},
+            guard,
+        ),
         [payload],
         timeout=60.0,
     )
@@ -225,28 +219,39 @@ async def evaluate(clf: Classifier, table: str, n: int) -> None:
     started = time.monotonic()
     preds = clf.predict([r["message"] for r in rows])
     elapsed = time.monotonic() - started
-    print(f"\n{len(rows)} dòng có nhãn · {elapsed:.1f}s · {len(rows) / max(elapsed, 1e-6):.0f} câu/giây · {clf.device}")
-    print("phân bố nhãn cũ:", dict(Counter(r["sentiment"] for r in rows)))
-    print("phân bố ViSoBERT:", dict(Counter(p for p, _ in preds)))
-    print("\nngưỡng  phủ    khớp")
+    logger.info(
+        "visobert_eval_summary",
+        rows=len(rows),
+        seconds=round(elapsed, 1),
+        sentences_per_second=round(len(rows) / max(elapsed, 1e-6)),
+        device=clf.device,
+        old_labels=dict(Counter(r["sentiment"] for r in rows)),
+        visobert_labels=dict(Counter(p for p, _ in preds)),
+    )
     for threshold in (0.0, 0.6, 0.7, 0.8, 0.9, 0.95):
         kept = [(r["sentiment"], p) for r, (p, c) in zip(rows, preds, strict=True) if c >= threshold]
         if kept:
             agree = sum(a == b for a, b in kept) / len(kept)
-            print(f"{threshold:<6.2f}  {len(kept) / len(rows):5.1%}  {agree:5.1%}")
-    print("\nma trận (hàng = nhãn cũ, cột = ViSoBERT):")
+            logger.info(
+                "visobert_eval_threshold",
+                threshold=threshold,
+                coverage_percent=round(len(kept) / len(rows) * 100, 1),
+                agreement_percent=round(agree * 100, 1),
+            )
     sentiments = ("positive", "neutral", "negative")
     matrix = Counter((r["sentiment"], p) for r, (p, _) in zip(rows, preds, strict=True))
-    print(" " * 10 + "".join(f"{s:>10}" for s in sentiments))
-    for a in sentiments:
-        print(f"{a:<10}" + "".join(f"{matrix[(a, b)]:>10}" for b in sentiments))
+    # Hàng = nhãn cũ, cột = ViSoBERT.
+    for old_label in sentiments:
+        logger.info(
+            "visobert_eval_matrix_row",
+            old_label=old_label,
+            **{new_label: matrix[(old_label, new_label)] for new_label in sentiments},
+        )
 
 
 async def run(args: argparse.Namespace) -> None:
     """Gán cảm xúc hàng loạt bằng ViSoBERT chạy tại máy cho dòng `sentiment IS NULL`, chỉ ghi khi model đủ chắc
     (`--min-conf`) cùng `sentiment_source='visobert'`."""
-    from datetime import UTC, datetime, timedelta
-
     if args.model is None and not FINETUNED_DIR.exists() and not args.eval:
         raise SystemExit("Chưa có model fine-tune - chạy python -m scripts.ml.visobert_finetune trước (hoặc --model).")
     clf = Classifier(args.batch_size, args.model or (str(FINETUNED_DIR) if FINETUNED_DIR.exists() else BASE_MODEL))
@@ -254,9 +259,7 @@ async def run(args: argparse.Namespace) -> None:
     if args.eval:
         await evaluate(clf, args.table, args.eval)
         return
-    if not args.dry_run:
-        await _ensure_columns(args.table)
-    since = (datetime.now(tz=UTC) - timedelta(days=args.days)).isoformat() if args.days else None
+    since = since_iso(args.days)
     totals: Counter[str] = Counter()
     cursor: tuple[str, str] | None = None
     sem = asyncio.Semaphore(max(1, args.save_concurrency))
@@ -302,15 +305,16 @@ async def run(args: argparse.Namespace) -> None:
                 totals["low_confidence"] += 1  # để AI
         if args.dry_run:
             pred_by_id = {row["id"]: pred for row, pred in zip(model_rows, preds, strict=True)}
-            for row in rows[:50]:
+            preview = []
+            for row in rows:
                 label, conf = ruled.get(row["id"]) or pred_by_id[row["id"]]
                 tag = "rule" if row["id"] in ruled else f"{conf:.2f}"
-                print(f"{label:>8} {tag:>5}  {' '.join(str(row['message']).split())[:110]}")
+                preview.append({"label": label, "confidence": tag, "message": one_line(row["message"], 110)})
+            log_preview("visobert_label", preview, limit=50)
             break
         for source, labels in ((SOURCE, confident), (RULE_SOURCE, ruled)):
-            items = list(labels.items())
-            for i in range(0, len(items), SAVE_CHUNK):
-                pending.append(asyncio.create_task(save_chunk(dict(items[i : i + SAVE_CHUNK]), source)))
+            for chunk in chunked(list(labels.items()), SAVE_CHUNK):
+                pending.append(asyncio.create_task(save_chunk(dict(chunk), source)))
         # Không để quá nhiều câu UPDATE chờ: lô kế tiếp chọn lại sentiment IS NULL nên phải ghi xong trước.
         totals["saved"] += sum(await asyncio.gather(*pending))
         pending.clear()
@@ -348,11 +352,11 @@ if __name__ == "__main__":
         help="chỉ ghi khi model chắc từ mức này (mặc định 0 khi bình luận không dùng AI - settings.comment_ai_enabled; "
         "không thì 0.7)",
     )
-    parser.add_argument("--batch-size", type=int, default=64)
+    add_batch_argument(parser, 64)
     parser.add_argument("--days", type=float, help="chỉ dòng thu thập trong N ngày gần nhất")
     parser.add_argument("--platform", help="chỉ một nền tảng (facebook/threads/tiktok)")
     parser.add_argument("--limit", type=int, help="tối đa ngần này dòng lượt này")
-    parser.add_argument("--dry-run", action="store_true", help="gán nhãn một trang và in ra, không ghi")
+    add_dry_run_argument(parser, "gán nhãn một trang và log ra, không ghi")
     # 29/11/2026: thay model (v3 học thêm 5.600 bài đăng) - gán lại tại chỗ, không xoá nhãn trước nên dashboard không
     # có lúc trống. Câu model mới không đủ chắc thì giữ nhãn cũ.
     parser.add_argument(

@@ -6,6 +6,8 @@ Hai bộ bảng (27/11/2026, lúc chuyển từ Worker sang cinemark-api):
 - "live": movie_post_daily + movie_post_rollup_days - bảng Social Buzz của Worker đọc. Chỉ bật khi đã gỡ processPostRollup khỏi
   worker.ts trong cùng lần deploy (hai bên không được cùng ghi một bảng).
 
+Cột `run` của movie_post_daily do migration của cinemark tạo (Python không chạy DDL); cột `version` của movie_post_rollup_days Python không ghi.
+
 Ghi một ngày không có lúc nào trống (Worker xoá rồi chèn trong một batch; HTTP API không batch được): upsert các dòng mới kèm
 `run`, rồi xoá các dòng của ngày đó có `run` khác - như comment_rollup.
 """
@@ -32,32 +34,9 @@ _COLUMNS = ("day", "seen_age", "movie_id", "platform", "organic", "posts", "disc
 ROWS_PER_INSERT = 9
 TIER_CHUNK = 90
 
-_ready: set[str] = set()
-
-
-async def ensure_schema(mode: str) -> bool:
-    """Bảng shadow tạo mới; bảng live (Worker đã tạo) chỉ thêm cột `run` (lỗi "duplicate column" khi đã có - bỏ qua)."""
-    if mode in _ready:
-        return True
-    daily, days = TABLES[mode]
-    if mode == "shadow":
-        statements = (
-            f"""CREATE TABLE IF NOT EXISTS {daily} (
-                day TEXT NOT NULL, seen_age INTEGER NOT NULL, movie_id TEXT NOT NULL, platform TEXT NOT NULL,
-                organic INTEGER NOT NULL, posts INTEGER NOT NULL, discussions INTEGER NOT NULL, shares INTEGER NOT NULL,
-                views INTEGER NOT NULL, run TEXT,
-                PRIMARY KEY (day, seen_age, movie_id, platform, organic)
-            )""",
-            f"CREATE TABLE IF NOT EXISTS {days} (day TEXT PRIMARY KEY, computed_at INTEGER NOT NULL)",
-        )
-        for sql in statements:
-            if await d1_query(sql, timeout=60.0) is None:
-                logger.warning("post_rollup_schema_failed", mode=mode, sql=sql.split("(")[0][:80])
-                return False
-    else:
-        await d1_query(f"ALTER TABLE {daily} ADD COLUMN run TEXT", quiet=True, timeout=60.0)
-    _ready.add(mode)
-    return True
+# Chưa ghi `version` vào movie_post_rollup_days ở mode "live": bản Python chưa loại bài xu hướng (posts.trend_post = 1) như quy tắc
+# v2/v3 của Worker. Phải chuyển quy tắc đó sang Python trước khi mode "live" ghi version, nếu không Worker sẽ không bao giờ dựng
+# lại những ngày này (version đã bằng bản của Worker).
 
 
 async def load_computed(mode: str) -> dict[str, int] | None:
@@ -75,7 +54,10 @@ async def _load_tiers(handles: list[str]) -> dict[str, str] | None:
         chunk = handles[i : i + TIER_CHUNK]
         marks = ", ".join("?" for _ in chunk)
         rows = await d1_query(
-            f"SELECT handle, tier FROM author_classifications WHERE handle IN ({marks})", chunk, database="app", timeout=30.0
+            f"SELECT handle, tier FROM author_classifications WHERE handle IN ({marks})",
+            chunk,
+            database="app",
+            timeout=30.0,
         )
         if rows is None:
             return None
@@ -126,8 +108,18 @@ async def write_day(mode: str, day: str, rows: list[RollupRow], computed_at: int
         chunk = rows[i : i + ROWS_PER_INSERT]
         params: list[Any] = []
         for row in chunk:
-            params += [day, row.seen_age, row.movie_id, row.platform, row.organic, row.posts, row.discussions, row.shares,
-                       row.views, run]
+            params += [
+                day,
+                row.seen_age,
+                row.movie_id,
+                row.platform,
+                row.organic,
+                row.posts,
+                row.discussions,
+                row.shares,
+                row.views,
+                run,
+            ]
         values = ", ".join("(" + ", ".join("?" for _ in _COLUMNS) + ")" for _ in chunk)
         sql = (
             f"INSERT INTO {daily} ({columns}) VALUES {values} "
@@ -137,14 +129,14 @@ async def write_day(mode: str, day: str, rows: list[RollupRow], computed_at: int
         if await d1_query(sql, params, timeout=60.0) is None:
             logger.warning("post_rollup_day_failed", mode=mode, day=day, step="insert")
             return False
-    if await d1_query(f"DELETE FROM {daily} WHERE day = ?1 AND (run IS NULL OR run != ?2)", [day, run], timeout=60.0) is None:
+    if (
+        await d1_query(f"DELETE FROM {daily} WHERE day = ?1 AND (run IS NULL OR run != ?2)", [day, run], timeout=60.0)
+        is None
+    ):
         logger.warning("post_rollup_day_failed", mode=mode, day=day, step="delete")
         return False
-    marked = await d1_query(
-        f"INSERT INTO {days} (day, computed_at) VALUES (?1, ?2) ON CONFLICT (day) DO UPDATE SET computed_at = excluded.computed_at",
-        [day, computed_at],
-        timeout=30.0,
-    )
+    mark_sql = f"INSERT INTO {days} (day, computed_at) VALUES (?1, ?2) ON CONFLICT (day) DO UPDATE SET computed_at = excluded.computed_at"
+    marked = await d1_query(mark_sql, [day, computed_at], timeout=30.0)
     if marked is None:
         logger.warning("post_rollup_day_failed", mode=mode, day=day, step="mark")
         return False
@@ -156,23 +148,10 @@ async def write_day(mode: str, day: str, rows: list[RollupRow], computed_at: int
 POST_METRICS = ("posts", "replies", "shares", "views", "organic_posts")
 COMMENT_METRICS = ("comments", "meaningful", "positive", "negative", "neutral", "watched", "anticipating")
 
-_read_index_ready = False
-
-
-async def _ensure_read_index() -> None:
-    """Bảng của Worker chỉ có khoá (day, seen_age, movie_id, ...): đọc theo phim sẽ quét cả bảng - thêm index theo phim."""
-    global _read_index_ready
-    if not _read_index_ready:
-        await d1_query(
-            "CREATE INDEX IF NOT EXISTS idx_movie_post_daily_movie ON movie_post_daily(movie_id, seen_age, day)", timeout=120.0
-        )
-        _read_index_ready = True
-
 
 async def load_movie_post_days(movie_id: str) -> list[dict[str, Any]] | None:
     """Số hiện tại (seen_age = -1) theo ngày đăng của một phim, cộng mọi nền tảng. replies = discussions - posts (bảng tính mỗi
     bài 1 + số trả lời)."""
-    await _ensure_read_index()
     return await d1_query(
         """SELECT day, SUM(posts) AS posts, SUM(discussions) - SUM(posts) AS replies, SUM(shares) AS shares,
                   SUM(views) AS views, SUM(CASE WHEN organic = 1 THEN posts ELSE 0 END) AS organic_posts

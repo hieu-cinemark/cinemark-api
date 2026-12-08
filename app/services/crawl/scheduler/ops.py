@@ -6,7 +6,8 @@ from datetime import UTC, datetime
 
 from app.core.config import settings
 from app.core.logging import get_logger
-from app.services.crawl.scheduler.core import POLL_INTERVAL_SECONDS, TIMEZONE, claim, spawn
+from app.core.time import now_vn
+from app.services.crawl.scheduler.core import POLL_INTERVAL_SECONDS, claim, spawn
 from app.services.ops import health_checks, ops_alerts
 from app.services.stats.rollup import comment_rollup, helper, post_rollup
 from app.services.stats.rollup.constant import NIGHTLY_HOUR
@@ -52,7 +53,7 @@ async def health_checks_tick() -> None:
 
 
 async def stats_reconcile_tick() -> None:
-    now = datetime.now(TIMEZONE)
+    now = now_vn()
     slot = now.minute // _STATS_RECONCILE_EVERY_MINUTES
     if not await claim(f"stats_reconcile:{now:%Y-%m-%dT%H}:{slot}", 2 * 3600):
         return
@@ -70,7 +71,7 @@ async def post_rollup_tick() -> None:
     không cùng đọc D1 một lúc. Tắt khi settings.post_rollup_mode = "off"."""
     if settings.post_rollup_mode not in post_rollup.MODES:
         return
-    now = datetime.now(TIMEZONE)
+    now = now_vn()
     if now.minute % _STATS_RECONCILE_EVERY_MINUTES < 5:
         return
     slot = now.minute // _STATS_RECONCILE_EVERY_MINUTES
@@ -95,7 +96,7 @@ async def report_schedule_tick() -> None:
     global _report_schedule_running
     if _report_schedule_running:
         return
-    if await claim("report_schedule", REPORT_SCHEDULE_CHECK_SECONDS, datetime.now(TIMEZONE).isoformat()):
+    if await claim("report_schedule", REPORT_SCHEDULE_CHECK_SECONDS, now_vn().isoformat()):
         _report_schedule_running = True
         spawn(_run_report_schedule())
 
@@ -104,5 +105,5 @@ async def ai_runtime_tick() -> None:
     """Chép cấu hình AI sang D1 cho Worker cinemark (app/services/ops/ai_runtime_sync.py)."""
     from app.services.ops.ai_runtime_sync import sync_ai_runtime
 
-    if await claim("ai_runtime_sync", AI_RUNTIME_SYNC_SECONDS, datetime.now(TIMEZONE).isoformat()):
+    if await claim("ai_runtime_sync", AI_RUNTIME_SYNC_SECONDS, now_vn().isoformat()):
         spawn(sync_ai_runtime())

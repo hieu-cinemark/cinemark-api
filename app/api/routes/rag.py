@@ -6,9 +6,9 @@ from typing import Any, Literal
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
+from app.services.rag.ask_comments import ask_comments
 from app.core.errors import UpstreamError
 from app.core.logging import get_logger
-from app.services.rag.ask_comments import ask_comments
 
 logger = get_logger(__name__)
 router = APIRouter(prefix="/rag", tags=["rag"])
@@ -29,7 +29,9 @@ async def ask_comments_route(body: AskCommentsRequest) -> dict[str, Any]:
             body.question, movie_id=body.movie_id, platform=body.platform, sentiment=body.sentiment, limit=body.limit
         )
     except RuntimeError as exc:  # call_llm: AI tắt/cấu hình sai/provider lỗi
-        raise UpstreamError(f"AI could not answer: {exc}") from exc
+        raise UpstreamError(
+            f"AI could not answer: {exc}", error_code="ai_answer_failed", params={"detail": str(exc)}
+        ) from exc
     except Exception as exc:
         logger.warning("rag_vector_store_failed", error=exc)
-        raise UpstreamError("Vector store unavailable") from exc
+        raise UpstreamError("Vector store unavailable", error_code="vector_store_unavailable") from exc

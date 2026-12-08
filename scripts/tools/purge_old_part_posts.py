@@ -28,11 +28,14 @@ from typing import Any
 from sqlalchemy import delete, func, literal_column, select
 
 from app.clients.lake import lake_configured, put_object
+from app.core.logging import get_logger
 from app.repositories.d1.sql import json_values
 from app.repositories.d1.tables import comments as comments_table
 from app.repositories.d1.tables import posts as posts_table
 from app.services.relevance.cleanup import _BACKUP_TABLE_OBJECTS, _BACKUP_TABLES, _run_stmt
 from app.services.stats.stats_reconcile import subtract_deleted
+
+logger = get_logger(__name__)
 
 # Lô nhỏ + nghỉ giữa các lô: một bài Thám Tử Kiên có ~36 bình luận, lô 500 bài xoá cả chục nghìn dòng trong một câu - dễ quá 60 giây
 # hoặc làm D1 báo quá tải (7429). 150 bài mỗi lô (~5.000 bình luận) và nghỉ 1,5 giây.
@@ -137,8 +140,8 @@ async def delete_with_backup(ids: list[str], run_key: str, offset: int) -> dict[
         try:
             await subtract_deleted(backup["posts"], backup["comments"])
         except Exception as exc:  # noqa: BLE001 - dữ liệu đã xoá; số thống kê lệch chỉ được báo
-            print(f"  cảnh báo: trừ số thống kê lỗi ({str(exc)[:80]})")
-        print(f"  lô {index}: xoá {len(batch)} bài", flush=True)
+            logger.warning("purge_old_part_stats_subtract_failed", error=exc)
+        logger.info("purge_old_part_batch_deleted", batch=index, posts=len(batch))
         await asyncio.sleep(BATCH_PAUSE_SECONDS)
     return totals
 
@@ -156,20 +159,31 @@ async def run(apply: bool, only: str | None) -> None:
         by_platform: dict[str, int] = {}
         for row in old:
             by_platform[row["platform"]] = by_platform.get(row["platform"], 0) + 1
-        print(f"\n== {rule.name} | mốc {rule.cutoff}")
-        print(f"   phần cũ: {len(ids)} bài {by_platform} | giữ (trước mốc nhưng nhắc phần mới): {kept}")
+        logger.info(
+            "purge_old_part_rule",
+            rule=rule.name,
+            cutoff=rule.cutoff,
+            old_posts=len(ids),
+            by_platform=by_platform,
+            kept_mentioning_new_part=kept,
+        )
         for row in old[:: max(1, len(old) // 6)][:6]:
-            print(f"     mẫu {row['posted_at'][:10]} {row['platform']}: {(row['content'] or '')[:80]!r}")
+            logger.info(
+                "purge_old_part_sample",
+                posted_on=row["posted_at"][:10],
+                platform=row["platform"],
+                content=(row["content"] or "")[:80],
+            )
         if not apply:
-            print(f"   bình luận đi kèm: {await count_comments(ids)}")
+            logger.info("purge_old_part_comments", comments=await count_comments(ids))
             continue
         totals = await delete_with_backup(ids, run_key, offset)
         offset += totals["batches"]
-        print(f"   ĐÃ XOÁ {totals['posts']} bài, {totals['comments']} bình luận")
+        logger.info("purge_old_part_deleted", posts=totals["posts"], comments=totals["comments"])
     if apply:
-        print(f"\nSao lưu R2: {run_key}")
+        logger.info("purge_old_part_backup", run_key=run_key)
     else:
-        print("\nChạy thử - chưa xoá gì. Thêm --apply để xoá (có sao lưu R2).")
+        logger.info("purge_old_part_dry_run", hint="thêm --apply để xoá (có sao lưu R2)")
 
 
 if __name__ == "__main__":

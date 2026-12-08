@@ -24,12 +24,15 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import and_, exists, func, or_, select, update
 
 from app.core.config import settings
+from app.core.logging import get_logger
 from app.repositories.d1.movies import MOVIE_CONTEXT_FIELDS
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import movies
 from app.repositories.d1.tables import posts as posts_table
-from app.repositories.d1.transcripts import ensure_table, post_transcripts, save_transcript, transcript_has_film_context
+from app.repositories.d1.transcripts import post_transcripts, save_transcript, transcript_has_film_context
 from app.services.relevance.relevance_rules import has_film_context
+
+logger = get_logger(__name__)
 
 # Bị chặn (429 / RequestBlocked) liên tiếp chừng này video thì dừng - chạy lại sau hoặc từ máy khác.
 MAX_CONSECUTIVE_ERRORS = 15
@@ -63,7 +66,6 @@ def _fetch(video_id: str) -> dict | None:
 
 
 async def _candidates(days: int, limit: int) -> list[dict]:
-    await ensure_table()
     p, t = posts_table, post_transcripts
     seen_at = func.coalesce(p.c.first_seen_at, p.c.scraped_at)
     since = (datetime.now(tz=UTC) - timedelta(days=days)).isoformat()
@@ -103,7 +105,7 @@ async def run(args: argparse.Namespace) -> None:
     `post_transcripts`, rồi xét lại nhãn liên quan của phim "chặt" bằng transcript đó."""
     films = await _movies()
     rows = await _candidates(args.days, args.limit if args.apply else args.sample)
-    print(f"{len(rows)} bài YouTube chưa có transcript")
+    logger.info("youtube_transcript_backfill_plan", posts=len(rows))
     sem = asyncio.Semaphore(args.concurrency)
     stats: Counter[str] = Counter()
     errors = 0
@@ -119,7 +121,12 @@ async def run(args: argparse.Namespace) -> None:
             except Exception as exc:  # noqa: BLE001 - bị chặn / mạng: đếm rồi bỏ qua bài này
                 errors += 1
                 stats["lỗi"] += 1
-                print(f"  lỗi {row['external_id']}: {type(exc).__name__}: {str(exc).splitlines()[0][:100]}")
+                logger.warning(
+                    "youtube_transcript_fetch_failed",
+                    video_id=row["external_id"],
+                    error_type=type(exc).__name__,
+                    error=str(exc).splitlines()[0][:100],
+                )
                 return
         stats["có transcript" if transcript else "không có phụ đề"] += 1
         movie = films.get(row["movie_id"]) or {}
@@ -127,10 +134,22 @@ async def run(args: argparse.Namespace) -> None:
         title = " ".join(str(row["content"] or "").split())[:70]
         if label:
             stats[f"-> {label}"] += 1
-            print(f"  {movie.get('title')}: {row['relevance_label']} -> {label} | {title}")
+            logger.info(
+                "youtube_transcript_relabel",
+                movie=movie.get("title"),
+                old_label=row["relevance_label"],
+                new_label=label,
+                title=title,
+            )
         if not args.apply:
             if transcript:
-                print(f"  [{transcript['language']} {transcript['char_count']}] {title} :: {transcript['text'][:90]}")
+                logger.info(
+                    "youtube_transcript_preview",
+                    language=transcript["language"],
+                    chars=transcript["char_count"],
+                    title=title,
+                    text=transcript["text"][:90],
+                )
             return
         if transcript:
             await save_transcript("youtube", row["external_id"], transcript)
@@ -143,10 +162,10 @@ async def run(args: argparse.Namespace) -> None:
 
     await asyncio.gather(*(one(row) for row in rows))
     if errors >= MAX_CONSECUTIVE_ERRORS:
-        print(f"Dừng sớm: {MAX_CONSECUTIVE_ERRORS} lỗi liên tiếp (YouTube có thể đang chặn IP này).")
-    print(dict(stats))
+        logger.warning("youtube_transcript_stopped_early", consecutive_errors=MAX_CONSECUTIVE_ERRORS)
+    logger.info("youtube_transcript_backfill_finished", stats=dict(stats))
     if not args.apply:
-        print("Chạy thử - chưa ghi gì. Thêm --apply để lấy hết và ghi.")
+        logger.info("youtube_transcript_dry_run", hint="thêm --apply để lấy hết và ghi")
 
 
 if __name__ == "__main__":
