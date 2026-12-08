@@ -8,4 +8,5 @@ Client mỏng tới hệ thống bên ngoài, không chứa nghiệp vụ.
 | `kafka.py` | Đẩy yêu cầu cào lên Kafka |
 | `redis.py` | Redis dùng chung (tiền tố `social_crawler:`) |
 | `lake.py` | R2 qua S3 API |
-| `telegram.py` | Gửi cảnh báo Telegram |
+| `telegram.py` | Gửi cảnh báo Telegram qua HTTPX async |
+| `external_http.py` | Đọc JSON từ TMDB, Trakt, OMDb và chuyển lỗi HTTP về lỗi ứng dụng |

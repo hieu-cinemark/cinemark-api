@@ -14,16 +14,12 @@ TELEGRAM_CHAT_ID = settings.telegram_chat_id
 
 
 def telegram_enabled() -> bool:
+    """Kiểm tra đã cấu hình bot và kênh cảnh báo."""
     return bool(TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID)
 
 
 async def send_telegram_message(text: str) -> None:
-    """Async (httpx, giống mọi lời gọi ra ngoài khác trong service này - xem
-    app/repositories/d1/store.py) thay vì `requests` đồng bộ mà trước đây gọi kèm `await` -
-    `requests` thậm chí không phải dependency của project (httpx==0.28.1 mới là - xem
-    pyproject.toml), nên trước đây lỗi ModuleNotFoundError ngay lúc import, và kể cả có
-    cài thì cũng lỗi TypeError ở chỗ await (hàm đồng bộ trả về None, không phải
-    awaitable)."""
+    """Gửi cảnh báo qua HTTPX async và ghi log khi Telegram không nhận được tin."""
     if not telegram_enabled():
         return
     try:
