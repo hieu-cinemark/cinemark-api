@@ -11,6 +11,7 @@ from app.core.config.core import CoreSettings
 from app.core.config.crawl import CrawlSettings
 from app.core.config.d1 import D1Settings
 from app.core.config.infra import InfraSettings
+from app.core.config.media import MediaSettings
 from app.core.config.omar import OmarSettings
 from app.core.config.ops import OpsSettings
 from app.core.config.paths import _REPO_ROOT
@@ -28,6 +29,7 @@ class Settings(
     CrawlSettings,
     OmarSettings,
     SearchSettings,
+    MediaSettings,
     BaseSettings,
 ):
     """Toàn bộ cấu hình của cinemark-api: mỗi thuộc tính là một biến môi trường (hoặc dòng trong `.env` của repo). Chỉ

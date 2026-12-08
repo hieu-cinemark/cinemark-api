@@ -29,6 +29,7 @@ scripts/_*.csv
 /data/summaries/
 /data/stage/
 /data/author_tiers/
+data/models/
 
 # dữ liệu sinh cục bộ (embedding SQLite, con trỏ nạp Qdrant)
 /data/

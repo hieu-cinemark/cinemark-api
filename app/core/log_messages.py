@@ -342,6 +342,11 @@ MESSAGES: dict[str, str] = {
     "rag_answered": "RAG: đã trả lời câu hỏi từ bình luận",
     "rag_empty_answer": "RAG: model AI trả về câu trả lời rỗng",
     "rag_vector_store_failed": "RAG: kho vector Qdrant lỗi",
+    # --- gom ảnh theo khuôn mặt (app/services/media_faces) ---
+    "face_model_loading": "Gom mặt: đang nạp model InsightFace",
+    "media_faces_download_failed": "Gom mặt: tải ảnh từ Drive lỗi, lượt sau thử lại",
+    "media_faces_job_failed": "Gom mặt: một lượt job lỗi, lượt sau thử lại",
+    "media_faces_job_finished": "Gom mặt: xong một lượt job",
     # --- script / job chạy tay (scripts/) ---
     "accuracy_metrics": "Độ chính xác nhãn máy so với nhãn người: kết quả",
     "accuracy_run_saved": "Độ chính xác: đã lưu lượt đo vào ai_accuracy_runs",

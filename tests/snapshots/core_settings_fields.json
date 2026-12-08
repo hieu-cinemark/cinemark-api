@@ -879,6 +879,38 @@
       "required": false,
       "alias": null,
       "validation_alias": "None"
+    },
+    "media_faces_enabled": {
+      "annotation": "<class 'bool'>",
+      "default": "False",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "face_models_dir": {
+      "annotation": "<class 'str'>",
+      "default": "'data/models/faces'",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "google_service_account_json": {
+      "annotation": "str | None",
+      "default": "None",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "media_faces_batch": {
+      "annotation": "<class 'int'>",
+      "default": "200",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
     }
   },
   "model_config": {

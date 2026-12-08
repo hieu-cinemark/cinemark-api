@@ -46,3 +46,9 @@ trafilatura==2.3.1
 # scikit-learn đã train (scripts/ml/author_tier_train.py).
 scikit-learn==1.9.1
 qdrant-client==1.20.0
+# Gom ảnh theo khuôn mặt (app/vision/faces, app/services/media_faces). numpy đã có sẵn qua các gói khác.
+# insightface kéo theo opencv-python bản thường; giữ thêm bản headless cho VPS.
+insightface==2.1
+onnxruntime==1.32.0
+opencv-python-headless==4.14.0.94
+google-auth==2.63.3
