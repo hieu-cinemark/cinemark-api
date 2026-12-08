@@ -4,16 +4,12 @@ Mỗi phim: đọc số chê theo giờ (16 ngày) + bình luận chê 48 giờ 
 D (spread), E (claims, bản quy tắc không AI) -> verdict.decide -> một dòng attack_signals. Không gọi AI. Chạy backfill thì ghi thêm
 data/attack_backtest/<movieId>.jsonl (mỗi mốc một dòng) để thử ngưỡng.
 
-Lịch: scheduler/ai_jobs.py (AI_JOB_EVERY["attack_detect"]). Chạy tay:
-    python -m app.services.ai_jobs.attack_detect --backfill-days 30 --step-hours 6   # tính lại quá khứ, GHI D1 (chạy lại không trùng)
-    python -m app.services.ai_jobs.attack_detect --all                               # mọi phim đang chiếu, GHI D1 (như một nhịp)
-    python -m app.services.ai_jobs.attack_detect --movie-id <id> --dry-run           # in kết quả, không ghi
-    python -m app.services.ai_jobs.attack_detect --movie-id <id> --dry-run --at 2026-11-05T14:00:00+00:00   # thử mốc cũ
+Lịch: scheduler/ai_jobs.py (AI_JOB_EVERY["attack_detect"]). Chạy tay: scripts/tools/attack_detect.py
+(--backfill-days, --all, --movie-id ... --dry-run, --at).
 """
 
 from __future__ import annotations
 
-import argparse
 import asyncio
 import json
 from datetime import UTC, datetime, timedelta
@@ -153,7 +149,6 @@ async def backfill(
     end = datetime.now(tz=UTC).replace(minute=0, second=0, microsecond=0)
     start = end - timedelta(days=days)
     step = timedelta(hours=step_hours)
-    await store.ensure_table()
     t = store.attack_signals
     rows = (
         await d1_exec(select(t.c.movie_id, t.c.computed_at).where(t.c.computed_at >= start.isoformat()), timeout=60.0)
@@ -179,44 +174,6 @@ async def backfill(
                 counts["failed"] = counts.get("failed", 0) + 1
                 logger.warning("attack_backfill_failed", movie_id=movie["id"], at=at.isoformat(), error=exc)
             await asyncio.sleep(pause)  # D1 báo 7429 (quá tải) khi tính liền nhiều phim - nhường chỗ cho ingest
-        print(at.isoformat(timespec="minutes"), counts, flush=True)
+        logger.info("attack_backfill_step", at=at.isoformat(timespec="minutes"), counts=counts)
         at += step
     return counts
-
-
-async def _cli(args: argparse.Namespace) -> None:
-    if args.backfill_days:
-        print(
-            "xong:",
-            await backfill(args.backfill_days, args.step_hours, args.movie_id, dry_run=args.dry_run, pause=args.pause),
-        )
-        return
-    if args.all:
-        print("đã ghi theo trạng thái:", await run_tick())  # đúng một lượt của scheduler: mọi phim đang chiếu, ghi D1
-        return
-    now = datetime.fromisoformat(args.at) if args.at else None
-    result = await detect(args.movie_id, now)
-    if not args.dry_run:
-        print("ghi:", await store.save(result))
-    for signal in result["signals"]:
-        signal.get("detail", {}).pop("series", None)  # chuỗi 72 giờ dài, không in
-    print(json.dumps(result, ensure_ascii=False, indent=2)[:6000])
-
-
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--movie-id", help="một phim (bắt buộc nếu không dùng --all)")
-    parser.add_argument("--all", action="store_true", help="chạy ngay một lượt cho MỌI phim đang chiếu và GHI D1")
-    parser.add_argument("--dry-run", action="store_true")
-    parser.add_argument(
-        "--backfill-days", type=float, help="tính lại cho N ngày qua (mọi phim đang chiếu ở từng mốc, hoặc --movie-id)"
-    )
-    parser.add_argument(
-        "--step-hours", type=float, default=6.0, help="khoảng cách giữa các mốc khi --backfill-days (mặc định 6)"
-    )
-    parser.add_argument("--pause", type=float, default=3.0, help="giây nghỉ giữa hai lần tính khi --backfill-days")
-    parser.add_argument("--at", help="thời điểm tính (ISO, mặc định bây giờ) - để thử trên dữ liệu cũ")
-    parsed = parser.parse_args()
-    if not parsed.all and not parsed.movie_id and not parsed.backfill_days:
-        parser.error("cần --movie-id hoặc --all")
-    asyncio.run(_cli(parsed))

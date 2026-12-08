@@ -6,14 +6,19 @@ from pathlib import Path
 
 from app.core.log_messages import MESSAGES, describe
 
-ROOT = Path(__file__).resolve().parent.parent / "app"
+REPO = Path(__file__).resolve().parent.parent
+# Quét cả app/ lẫn scripts/ (job và công cụ chạy tay cũng log theo cùng chuẩn)
+SCAN_DIRS = [REPO / "app", REPO / "scripts"]
 LEVELS = {"debug", "info", "warning", "error", "critical", "exception"}
 SNAKE = re.compile(r"^[a-z][a-z0-9_]*$")
 
 
 def _events() -> dict[str, str]:
     found = {}
-    for path in ROOT.rglob("*.py"):
+    paths = []
+    for scan_dir in SCAN_DIRS:
+        paths.extend(scan_dir.rglob("*.py"))
+    for path in paths:
         if "__pycache__" in path.parts:
             continue
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
@@ -31,7 +36,7 @@ def _events() -> dict[str, str]:
             # literal, hoặc `"a" if cond else "b"` với hai nhánh literal
             for branch in ast.walk(first) if isinstance(first, ast.IfExp) else [first]:
                 if isinstance(branch, ast.Constant) and isinstance(branch.value, str):
-                    found.setdefault(branch.value, f"{path.relative_to(ROOT.parent)}:{node.lineno}")
+                    found.setdefault(branch.value, f"{path.relative_to(REPO)}:{node.lineno}")
     return found
 
 

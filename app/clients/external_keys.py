@@ -29,10 +29,3 @@ async def get_key(name: str) -> str:
         return hit[1] if hit else ""
     _cache[name] = (now, key)
     return key
-
-
-def forget(name: str | None = None) -> None:
-    if name is None:
-        _cache.clear()
-    else:
-        _cache.pop(name, None)

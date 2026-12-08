@@ -1,6 +1,4 @@
-"""Kiểm tra sống (liveness) + một route debug cố ý raise AppError, để có thể kiểm tra
-nhanh phần xử lý lỗi trong main.py chỉ bằng một lệnh curl, không cần tìm một tài
-nguyên thật nào đó bị lỗi."""
+"""Kiểm tra sống (liveness) và số đo vận hành (tải máy, hàng đợi job)."""
 
 from __future__ import annotations
 
@@ -9,7 +7,6 @@ from typing import Any
 from fastapi import APIRouter
 from pydantic import BaseModel
 
-from app.core.errors import NotFoundError
 from app.services.ops.ops_metrics import record_and_list_samples
 
 router = APIRouter(tags=["health"])
@@ -44,8 +41,3 @@ async def health_metrics() -> OpsMetricsResponse:
         current=OpsMetricPoint(**data["current"]),
         series=[OpsMetricPoint(**row) for row in data["series"]],
     )
-
-
-@router.get("/health/error-demo")
-async def error_demo() -> None:
-    raise NotFoundError("This is what a custom AppError looks like as a response.")

@@ -125,7 +125,7 @@ gộp từ ≥ 2 góc thì nhờ AI đặt lại tên. Lưu bảng id cũ → id
 **Bước làm:**
 
 1. File mới `app/services/ai_jobs/review_angles_merge.py`.
-2. Embed bằng `app.ai.local.embedding.embed_texts` (e5-small, đã chuẩn hoá vector, cosine = tích vô hướng). Văn bản:
+2. Embed bằng `app.ml.embedding.embed_texts` (e5-small, đã chuẩn hoá vector, cosine = tích vô hướng). Văn bản:
    `f"{aspect}: {name}. {description}"`.
 3. Nối cạnh khi cosine ≥ `MERGE_SIM` (bắt đầu 0,86) **và** cùng `aspect`. Riêng `tong_the` / `khuyen_xem` cho nối với
    nhau. Gom bằng union-find (thành phần liên thông).
@@ -397,7 +397,7 @@ app/services/ai_jobs/attack_detect.py   run_tick(): mỗi giờ, cho từng phim
   (`AI_JOB_EVERY["attack_detect"] = 3600`, dùng `claim(...)` để chỉ một tiến trình chạy), chạy sau khi embedding cập
   nhật (phút 15 mỗi giờ nếu timer embed chạy phút 0).
 - Chế độ `--dry-run` để chạy tay: in trạng thái và dấu hiệu, không ghi D1:
-  `python -m app.services.ai_jobs.attack_detect --movie-id <id> --dry-run`.
+  `python -m scripts.tools.attack_detect --movie-id <id> --dry-run`.
 - AI (dấu hiệu E và câu `summary`) chỉ gọi khi trạng thái là `suspicious` hoặc `coordinated`. Lượt bình thường không
   tốn token.
 

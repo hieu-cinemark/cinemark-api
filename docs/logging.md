@@ -1,6 +1,6 @@
 # Chuẩn log và lỗi
 
-Một quy tắc chung cho cinemark-api, spider-hub và Worker cinemark: **log tiếng Việt, lỗi tiếng Anh, cùng một cấu trúc**.
+Một quy tắc chung cho cinemark-api, spider-hub và Worker cinemark: **log tiếng Việt, lỗi API song ngữ (Anh + Việt), exception nội bộ tiếng Anh, cùng một cấu trúc**.
 `tests/test_logging_standard.py` (cinemark-api) và test cùng tên ở spider-hub quét mã nguồn, nên lệch chuẩn là CI đỏ.
 
 ## 1. Log (tiếng Việt)
@@ -42,21 +42,29 @@ logger.warning("proxy_degraded", platform=platform, proxy_url=url, error=exc)
 | `warning` | Lỗi tạm thời đã retry hoặc phần việc suy giảm nhưng hệ thống vẫn chạy. |
 | `error` | Thao tác hỏng, cần người xử lý (kèm `telegram=True` khi cần báo). |
 
-## 2. Lỗi (tiếng Anh)
+## 2. Lỗi (API song ngữ, exception nội bộ tiếng Anh)
 
-Mọi exception và message trả cho client **bằng tiếng Anh**: câu đầy đủ, viết hoa đầu, không chấm cuối, có định danh khi hữu ích.
+Message của mọi exception **bằng tiếng Anh**: câu đầy đủ, viết hoa đầu, không chấm cuối, có định danh khi hữu ích. Riêng lỗi trả
+về cho client qua API còn có **mã lỗi** trong danh mục song ngữ `app/core/error_messages.py` (cùng ý tưởng với
+`packages/contracts/src/lib/errorMessages.ts` của Worker): mỗi mã có đủ câu `vi` và `en`, `{tên}` là chỗ chèn giá trị từ `params`.
 
 ```python
-raise NotFoundError(f"Account {account_id} not found")
-raise ValidationError("Run times must use the HH:MM format")
-raise UpstreamError(f"Google returned HTTP {resp.status_code} at {label}")
+raise NotFoundError(f"Account {account_id} not found", error_code="account_not_found", params={"account_id": account_id})
+raise ValidationError("Release date must be YYYY-MM-DD", error_code="release_date_invalid")
+raise UpstreamError(f"Google returned HTTP {status} at {label}", error_code="google_http_status", params={"status": status, "label": label})
 ```
 
-- cinemark-api: dùng cây `AppError` (`app/core/errors.py`): `NotFoundError` 404, `ValidationError` 400, `ConflictError` 409,
-  `UpstreamError` 502. Body HTTP luôn là JSON phẳng `{"error": "<message tiếng Anh>", "code": "not_found", "request_id": "..."}`,
-  cùng dạng với Worker cinemark; `code` là mã máy đọc được, `request_id` có khi request đi qua middleware.
-- Giao diện hiện nguyên message tiếng Anh của lỗi. Chữ tiếng Việt trên giao diện là nhãn của giao diện, không đi qua message lỗi.
-- Không dùng `HTTPException` trực tiếp trong code mới.
+- cinemark-api: dùng cây `AppError` (`app/core/errors.py`): `NotFoundError` 404, `ValidationError` 400, `UnprocessableError` 422,
+  `ConflictError` 409, `UpstreamError` 502. Mọi chỗ `raise` lỗi API **bắt buộc** có `error_code="..."` là chuỗi literal có trong
+  `ERROR_CATALOG` (`tests/test_error_catalog.py` quét AST). Không dùng `HTTPException`.
+- Body HTTP là JSON phẳng, giữ nguyên các trường cũ để dashboard / Worker không vỡ:
+  `{"error": "<câu tiếng Anh>", "code": "not_found", "error_code": "account_not_found", "message_vi": "<câu tiếng Việt>", "params": {...}, "request_id": "..."}`.
+  `error` + `code` (mã thô theo lớp lỗi, tập đóng mà dashboard dịch) KHÔNG đổi; `error_code` là mã cụ thể trong danh mục,
+  `message_vi` là câu tiếng Việt đã thay params, `params` chỉ có khi nơi raise truyền.
+- Thêm lỗi mới: thêm mục `{vi, en}` (cùng tập placeholder) vào `ERROR_CATALOG` rồi raise kèm `error_code`.
+- Client đọc `message_vi` / `error_code` để hiển thị tiếng Việt; client cũ chỉ đọc `error` + `code` vẫn chạy như trước.
+- Giao diện: chữ tiếng Việt trên giao diện vẫn là nhãn của giao diện; khi cần hiện câu từ API thì dùng `message_vi`.
+- Exception nội bộ (không ra client: `RuntimeError`, `ValueError`, lỗi dừng job...) giữ message tiếng Anh, `test_error_messages_are_english` vẫn ép.
 
 ## 3. Ghi lỗi vào log
 
@@ -85,7 +93,7 @@ thay vì biến mất.
 
 ## 5. Ngoại lệ có lý do
 
-- `print()` chỉ trong script CLI; trong `app/` chỉ `app/services/ai_jobs/attack_detect.py` (CLI in kết quả ra terminal).
-- `logging.getLogger` chỉ để cấu hình logger của thư viện bên thứ ba (`app/services/google_news.py` che API key trong log của httpx).
+- `print()` chỉ trong script CLI (`scripts/`); trong `app/` không dùng `print()`.
+- `logging.getLogger` chỉ để cấu hình logger của thư viện bên thứ ba (`app/services/press/google_news.py` che API key trong log của httpx).
 
 Danh sách ngoại lệ nằm ở đầu `tests/test_logging_standard.py`; thêm ngoại lệ mới phải sửa test cùng lý do.

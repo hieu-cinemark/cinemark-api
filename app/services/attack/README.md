@@ -38,7 +38,7 @@ trùng khoảng giờ). Độ tin cậy (`high|medium|low`) theo độ phủ d�
 
 ## Muốn sửa / thêm thì
 
-- **Chạy thử một phim** (không ghi): `python -m app.services.ai_jobs.attack_detect --movie-id <id> --dry-run` (`--at <ISO>` thử mốc cũ).
+- **Chạy thử một phim** (không ghi): `python -m scripts.tools.attack_detect --movie-id <id> --dry-run` (`--at <ISO>` thử mốc cũ).
 - **Chỉnh ngưỡng**: hằng số đầu `spikes.py` / `similar.py` / `verdict.py`. Chưa thử trên dữ liệu cũ (Bước 4 trong tài liệu) nên ngưỡng
   hiện là đề xuất; chỉnh xong phải cập nhật test `tests/test_attack.py`.
 - **Thêm dấu hiệu mới** (đã có A-E; làm theo cách C/D/E trong `accounts.py`, `spread.py`, `claims.py`): file mới trả `Signal` (`signals.py`), thêm vào danh
