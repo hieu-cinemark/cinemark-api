@@ -308,6 +308,7 @@ movie_post_daily = Table(
     Column("discussions", Integer, nullable=False),
     Column("shares", Integer, nullable=False),
     Column("views", Integer, nullable=False),
+    Column("run", Text),
 )
 
 movie_post_daily_shadow = Table(
