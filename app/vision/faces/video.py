@@ -5,13 +5,14 @@ Lấy mẫu khung hình, tái sử dụng phát hiện trong cảnh tĩnh và gh
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from math import ceil, isfinite
 
 import cv2
 import numpy as np
 
-from app.vision.faces.pipeline import analyze_image
+from app.vision.faces.pipeline import MAX_SIDE, analyze_image
+from app.vision.faces.quality import is_core
 from app.vision.faces.types import Face, FaceThresholds
 
 # Ảnh xám thu nhỏ để so khung gần trùng: chênh trung bình (thang 0-255) dưới ngưỡng thì bỏ khung.
@@ -44,20 +45,30 @@ class _OpenTrack:
 
     t_start_ms: int
     t_last_ms: int
-    embedding_sum: np.ndarray
+    embedding_sum_all: np.ndarray
+    embedding_sum_frontal: np.ndarray
     hits: int
     best_face: Face
     best_t_ms: int
     crop_jpeg: bytes
+    # Track có ít nhất một mặt đủ chuẩn "core" theo ngưỡng video.
+    has_core: bool = False
+    # Track có ít nhất một mặt nhìn thẳng (không profile).
+    has_frontal: bool = False
 
     def mean_embedding(self) -> np.ndarray:
-        """Embedding trung bình, chuẩn hoá lại L2."""
-        norm = float(np.linalg.norm(self.embedding_sum))
+        """Embedding trung bình, chuẩn hoá lại L2. Có mặt nhìn thẳng thì chỉ dùng các mặt đó, không thì dùng tất cả."""
+        if self.has_frontal:
+            total = self.embedding_sum_frontal
+        else:
+            total = self.embedding_sum_all
+
+        norm = float(np.linalg.norm(total))
 
         if norm == 0.0:
-            return self.embedding_sum
+            return total
 
-        return (self.embedding_sum / norm).astype(np.float32)
+        return (total / norm).astype(np.float32)
 
 
 def _is_similar_frame(small_gray: np.ndarray, previous: np.ndarray | None) -> bool:
@@ -71,13 +82,19 @@ def _is_similar_frame(small_gray: np.ndarray, previous: np.ndarray | None) -> bo
 
 
 def _to_track(open_track: _OpenTrack) -> VideoFaceTrack:
-    """Đổi track đang mở thành kết quả cuối."""
+    """Đổi track đang mở thành kết quả cuối. Mặt đại diện mang cờ của cả track (core / profile)."""
+    best_face = replace(
+        open_track.best_face,
+        is_core=open_track.has_core,
+        profile=not open_track.has_frontal,
+    )
+
     return VideoFaceTrack(
         t_start_ms=open_track.t_start_ms,
         t_end_ms=open_track.t_last_ms,
         hits=open_track.hits,
         embedding=open_track.mean_embedding(),
-        best_face=open_track.best_face,
+        best_face=best_face,
         best_t_ms=open_track.best_t_ms,
         crop_jpeg=open_track.crop_jpeg,
     )
@@ -102,8 +119,28 @@ def _crop_face(frame: np.ndarray, face: Face) -> bytes:
     return jpeg.tobytes()
 
 
-def _add_face(open_tracks: list[_OpenTrack], frame: np.ndarray, face: Face, t_ms: int) -> _OpenTrack:
+def _is_video_core(frame: np.ndarray, face: Face, th: FaceThresholds) -> bool:
+    """Như is_core của ảnh nhưng dùng ngưỡng nét của video (khung video nhoè hơn ảnh)."""
+    height, width = frame.shape[:2]
+
+    # Đo cỡ mặt trên ảnh đã thu về MAX_SIDE như pipeline ảnh, không phải khung 4K gốc
+    # (không thì mặt trong video 4K được tính to gấp ~2,4 lần so với cùng mặt trong ảnh).
+    scale = MAX_SIDE / max(height, width)
+    if scale > 1:
+        scale = 1.0
+
+    size = min(face.bbox[2] * width, face.bbox[3] * height) * scale
+    video_th = replace(th, min_blur=th.video_min_blur)
+
+    return is_core(size, face.blur, face.profile, video_th)
+
+
+def _add_face(
+    open_tracks: list[_OpenTrack], frame: np.ndarray, face: Face, t_ms: int, th: FaceThresholds
+) -> _OpenTrack:
     """Nối mặt vào track giống nhất (nếu đủ giống), không thì mở track mới."""
+    face_is_core = _is_video_core(frame, face, th)
+    face_is_frontal = not face.profile
     best_track: _OpenTrack | None = None
     best_sim = TRACK_SIM
 
@@ -120,18 +157,28 @@ def _add_face(open_tracks: list[_OpenTrack], frame: np.ndarray, face: Face, t_ms
         best_track = _OpenTrack(
             t_start_ms=t_ms,
             t_last_ms=t_ms,
-            embedding_sum=face.embedding.copy(),
+            embedding_sum_all=face.embedding.copy(),
+            embedding_sum_frontal=face.embedding.copy() if face_is_frontal else np.zeros_like(face.embedding),
             hits=1,
             best_face=face,
             best_t_ms=t_ms,
             crop_jpeg=_crop_face(frame, face),
+            has_core=face_is_core,
+            has_frontal=face_is_frontal,
         )
         open_tracks.append(best_track)
         return best_track
 
     best_track.t_last_ms = t_ms
-    best_track.embedding_sum = best_track.embedding_sum + face.embedding
+    best_track.embedding_sum_all = best_track.embedding_sum_all + face.embedding
     best_track.hits += 1
+
+    if face_is_frontal:
+        best_track.embedding_sum_frontal = best_track.embedding_sum_frontal + face.embedding
+        best_track.has_frontal = True
+
+    if face_is_core:
+        best_track.has_core = True
 
     if face.quality > best_track.best_face.quality:
         best_track.best_face = face
@@ -218,12 +265,10 @@ def analyze_video(
 
             open_tracks = still_open
 
-            # Chỉ giữ mặt đủ chất lượng (mặt chính, nhìn rõ) để embedding trung bình sạch.
+            # Nhận mọi mặt đã qua ngưỡng phát hiện; cờ core/profile được tổng hợp theo track
+            # (track nghiêng/mờ vẫn được giữ nhưng không tạo nhóm, chỉ gán vào nhóm có sẵn).
             for face in analyze_image(frame, th):
-                if not face.is_core:
-                    continue
-
-                visible_tracks.append(_add_face(open_tracks, frame, face, current_ms))
+                visible_tracks.append(_add_face(open_tracks, frame, face, current_ms, th))
     finally:
         capture.release()
 

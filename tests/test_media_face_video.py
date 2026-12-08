@@ -24,6 +24,13 @@ def _face(direction=0, quality=0.9):
     return Face((0.1, 0.1, 0.3, 0.3), 0.99, 150, 0, 0, quality, True, False, embedding)
 
 
+def _video_face(direction=0, blur=150, profile=False, quality=0.9):
+    """Mặt giả cỡ lớn (bbox 0.9 khung) để kiểm tra cờ core/profile của track video."""
+    embedding = np.zeros(512, dtype=np.float32)
+    embedding[direction] = 1.0
+    return Face((0.0, 0.0, 0.9, 0.9), 0.99, blur, 50 if profile else 0, 0, quality, False, profile, embedding)
+
+
 def _movie(path, levels):
     """Ghi một video cục bộ để kiểm tra bộ lấy mẫu OpenCV thật."""
     writer = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"mp4v"), 1.0, (128, 128))
@@ -45,6 +52,38 @@ def test_static_video_keeps_track_and_cropped_frame(tmp_path, monkeypatch):
     assert (track.t_start_ms, track.t_end_ms, track.hits) == (0, 6000, 7)
     crop = cv2.imdecode(np.frombuffer(track.crop_jpeg, np.uint8), cv2.IMREAD_COLOR)
     assert crop.shape[:2] == (38, 38)
+
+
+def test_blurry_profile_track_is_kept_but_not_core(tmp_path, monkeypatch):
+    """Track toàn mặt nghiêng + mờ (blur 30) vẫn được giữ, nhưng profile=True và is_core=False."""
+    path = _movie(tmp_path / "profile.mp4", [65] * 4)
+    monkeypatch.setattr(video, "analyze_image", lambda *_args: [_video_face(blur=30, profile=True)])
+    [track] = video.analyze_video(path)
+    assert track.best_face.profile is True
+    assert track.best_face.is_core is False
+
+
+def test_frontal_track_with_video_blur_is_core(tmp_path, monkeypatch):
+    """Mặt nhìn thẳng, blur 25 (>= video_min_blur) thì track là core."""
+    path = _movie(tmp_path / "frontal.mp4", [65] * 4)
+    monkeypatch.setattr(video, "analyze_image", lambda *_args: [_video_face(blur=25)])
+    [track] = video.analyze_video(path)
+    assert track.best_face.profile is False
+    assert track.best_face.is_core is True
+
+
+def test_track_embedding_uses_frontal_faces_when_available(tmp_path, monkeypatch):
+    """Có mặt nhìn thẳng thì embedding track chỉ gồm các mặt đó; mặt nghiêng bị bỏ khỏi trung bình."""
+    path = _movie(tmp_path / "mixed.mp4", [30, 100, 200])
+    embedding = np.zeros(512, dtype=np.float32)
+    embedding[0], embedding[1] = 0.8, 0.6
+    side = _video_face(direction=0, profile=True, quality=0.95)
+    side.embedding = embedding
+    detections = iter([[side], [_video_face(direction=0)], [_video_face(direction=0)]])
+    monkeypatch.setattr(video, "analyze_image", lambda *_args: next(detections))
+    [track] = video.analyze_video(path)
+    assert track.best_face.profile is False
+    assert float(track.embedding[0]) == pytest.approx(1.0)
 
 
 def test_single_frame_cannot_make_two_hits(tmp_path, monkeypatch):
