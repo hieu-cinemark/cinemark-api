@@ -43,7 +43,9 @@ def test_prefix_matches_brute_force_on_every_range():
     days = [f"2026-11-{d:02d}" for d in range(1, 31)]
     for i, start in enumerate(days):
         for end in days[i:]:
-            assert series.range_sum("posts", start, end) == sum(by_day.get(day, 0) for day in days if start <= day <= end)
+            assert series.range_sum("posts", start, end) == sum(
+                by_day.get(day, 0) for day in days if start <= day <= end
+            )
 
 
 def test_previous_range_has_same_length():
@@ -59,12 +61,24 @@ def test_movie_totals_reads_each_table_once_and_flags_incomplete_ranges(monkeypa
         return await compute()
 
     async def posts(_movie):
-        return [{"day": "2026-11-01", "posts": 2, "replies": 3, "shares": 0, "views": 9, "organic_posts": 1},
-                {"day": "2026-11-08", "posts": 5, "replies": 1, "shares": 1, "views": 1, "organic_posts": 5}]
+        return [
+            {"day": "2026-11-01", "posts": 2, "replies": 3, "shares": 0, "views": 9, "organic_posts": 1},
+            {"day": "2026-11-08", "posts": 5, "replies": 1, "shares": 1, "views": 1, "organic_posts": 5},
+        ]
 
     async def comments(_movie):
-        return [{"day": "2026-11-08", "comments": 4, "meaningful": 3, "positive": 2, "negative": 1, "neutral": 0, "watched": 1,
-                 "anticipating": 0}]
+        return [
+            {
+                "day": "2026-11-08",
+                "comments": 4,
+                "meaningful": 3,
+                "positive": 2,
+                "negative": 1,
+                "neutral": 0,
+                "watched": 1,
+                "anticipating": 0,
+            }
+        ]
 
     async def computed(_mode="live"):
         return [f"2026-11-{d:02d}" for d in range(8, 15)]  # khoảng 01-07/11 chưa có trong bảng tổng hợp

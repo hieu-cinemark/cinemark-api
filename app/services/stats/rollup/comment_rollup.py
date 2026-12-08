@@ -18,6 +18,7 @@ from app.services.stats.rollup.constant import PAUSE_SECONDS
 logger = get_logger(__name__)
 _lock = asyncio.Lock()
 
+
 async def rebuild_days(days: list[str]) -> dict[str, int]:
     """Tính lại lần lượt từng ngày; bỏ lượt nếu một lượt khác đang chạy (lượt đêm dài không chồng lên lượt 10 phút)."""
     if _lock.locked():

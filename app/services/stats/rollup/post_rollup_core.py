@@ -39,7 +39,7 @@ def num(value: Any) -> int | float:
         return int(value or 0)
     try:
         number = float(value)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return 0
     if math.isnan(number) or number == 0:
         return 0
@@ -94,7 +94,9 @@ class _Acc:
         row.views += num(views)
 
 
-def build_rollup_rows(day: str, posts: list[dict[str, Any]], snapshots: list[dict[str, Any]], now: int) -> list[RollupRow]:
+def build_rollup_rows(
+    day: str, posts: list[dict[str, Any]], snapshots: list[dict[str, Any]], now: int
+) -> list[RollupRow]:
     """Các dòng tổng hợp của một ngày đăng (buildRollupRows của Worker).
 
     posts: {id, movie_id, platform, scraped_at, replies, shares, views, organic}; snapshots: {post_id, recorded_at, replies, shares,
