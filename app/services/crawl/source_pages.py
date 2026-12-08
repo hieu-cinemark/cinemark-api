@@ -26,8 +26,6 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import urlparse
 
-from app.core.time import DAY_SECONDS
-
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.sqlite import insert
 

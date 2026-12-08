@@ -44,7 +44,6 @@ from app.services.discovery.decisions import (
     decisions_table,
     record_decision,
 )
-from app.core.constants import META_PLATFORMS as PLATFORMS
 from app.services.relevance.text_rules import normalize_title
 
 logger = get_logger(__name__)
