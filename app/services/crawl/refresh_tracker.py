@@ -19,13 +19,12 @@ from typing import Any, Literal
 
 from app.clients.redis import REDIS_KEY_PREFIX, get_redis_client
 from app.core.config import settings
-from app.core.logging import get_logger
+from app.core.logging import get_logger, strip_ansi
 
 logger = get_logger(__name__)
 
 Status = Literal["idle", "running", "success", "failed"]
 
-_ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
 _RUN_ID_RE = re.compile(r"\brun_id=(\S+)")
 _SUCCESS_EVENTS = frozenset({"token_refresh_finished", "tiktok_identity_refreshed"})
 _FAILURE_EVENTS = frozenset({"token_refresh_failed"})
@@ -245,7 +244,7 @@ async def _tail_until_done(platform: str, run_id: str, path: Path, start_offset:
                     offset = f.tell()
 
                 for raw_line in chunk.splitlines():
-                    parsed = _parse_log_line(_ANSI_RE.sub("", raw_line))
+                    parsed = _parse_log_line(strip_ansi(raw_line))
                     if parsed is None:
                         continue
                     line, line_run_id, event = parsed

@@ -28,7 +28,14 @@ SERVICE_NAME = "cinemark-api"
 
 _configured = False
 
-_ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
+ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
+
+
+def strip_ansi(text: str) -> str:
+    """Loại bỏ mã màu ANSI khỏi chuỗi log console."""
+    return ANSI_RE.sub("", text)
+
+
 # Độ dài tối đa của trường `error` trong một dòng log (một mức chung cho mọi chỗ gọi).
 _ERROR_MAX_CHARS = 300
 # Trang Nhật ký chỉ đọc vài trăm dòng cuối - 20MB là dư, và một bản .1 giữ lượt trước.
@@ -57,7 +64,7 @@ class _TeeStream:
         sys.stdout.write(text)
         if self._file is not None:
             with self._lock:
-                self._file.write(_ANSI_RE.sub("", text))
+                self._file.write(strip_ansi(text))
         return len(text)
 
     def flush(self) -> None:

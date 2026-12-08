@@ -11,6 +11,8 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 VN_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
+DAY_SECONDS = 86_400
+DAY_MS = 86_400_000
 
 
 def now_vn() -> datetime:

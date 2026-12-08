@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import unquote
 
+from app.core.time import DAY_SECONDS
 from app.services.accounts.user_agent import split_user_agent
 
 REQUIRED_COOKIES = ("c_user", "xs", "datr")
@@ -50,7 +51,7 @@ def _xs_age_days(xs: str, now: float) -> float | None:
     fields = unquote(xs).split(":")
     if len(fields) < 4 or not re.fullmatch(r"\d{10}", fields[3]):
         return None
-    return round((now - int(fields[3])) / 86400, 1)
+    return round((now - int(fields[3])) / DAY_SECONDS, 1)
 
 
 def assess_cookie(cookie: str, account_id: str = "", *, now: float | None = None) -> CookieAssessment:

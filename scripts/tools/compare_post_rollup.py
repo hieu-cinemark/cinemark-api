@@ -1,9 +1,9 @@
 """Đối chiếu bảng tổng hợp bài do cinemark-api tính (movie_post_daily_shadow) với bảng của Worker (movie_post_daily) - bước kiểm
 tra trước khi chuyển hẳn việc tính sang cinemark-api (app/services/stats/rollup/post_rollup.py).
 
-    python -m scripts.jobs.compare_post_rollup               # 14 ngày đăng gần nhất, mọi seen_age
-    python -m scripts.jobs.compare_post_rollup --days 30 --current-only
-    python -m scripts.jobs.compare_post_rollup --compute 2026-11-20   # tính ngay một ngày vào bảng shadow rồi so
+    python -m scripts.tools.compare_post_rollup               # 14 ngày đăng gần nhất, mọi seen_age
+    python -m scripts.tools.compare_post_rollup --days 30 --current-only
+    python -m scripts.tools.compare_post_rollup --compute 2026-11-20   # tính ngay một ngày vào bảng shadow rồi so
 
 Hai bên tính ở hai thời điểm khác nhau, nên với ngày đăng gần đây chênh lệch nhỏ là bình thường (bài/bản chụp mới về giữa hai lần
 tính). Ngày đăng cũ (đã ổn định) phải khớp đúng. Mỗi ngày in thời điểm tính của hai bên để đọc chênh lệch cho đúng.
@@ -19,8 +19,9 @@ from datetime import UTC, datetime
 
 from app.clients.d1 import d1_query
 from app.core.logging import get_logger
+from app.core.time import DAY_MS
 from app.repositories.d1.post_rollup import TABLES
-from app.services.stats.rollup.helper import DAY_MS, day_label
+from app.services.stats.rollup.helper import day_label
 from app.services.stats.rollup.post_rollup import compute_and_write
 
 logger = get_logger(__name__)

@@ -28,6 +28,7 @@ from sqlalchemy import func, select
 
 from app.ai.domain.movie_context import cast_list, movie_context_block
 from app.ai.runtime import call_llm, parse_json_response
+from app.core.constants import META_PLATFORMS as PLATFORMS
 from app.core.logging import get_logger
 from app.repositories.d1.keywords import add_keyword, enable_keyword
 from app.repositories.d1.post_filters import relevant_post
@@ -43,12 +44,12 @@ from app.services.discovery.decisions import (
     decisions_table,
     record_decision,
 )
+from app.core.constants import META_PLATFORMS as PLATFORMS
 from app.services.relevance.text_rules import normalize_title
 
 logger = get_logger(__name__)
 
 TASK = "query_discovery"
-PLATFORMS = ("facebook", "threads")
 # Nền tảng được THÊM câu mới. Threads chỉ nhận câu THEO MẪU (QUERY_TEMPLATES): câu AI tự sinh cho Threads gần như không ra
 # bài (log: "cừu Shaun Halloween", "Shaun quái thú", "Steve Cox Shaun"... 0-1 bài, 9-34 bài lạc đề mỗi câu) nên
 # bị tắt hẳn ngày 19/10; bật lại cho câu theo mẫu từ 20/10. QUERY_DISCOVERY_THREADS=0 tắt Threads.

@@ -29,6 +29,7 @@ from typing import Any
 from sqlalchemy import case, func, select
 
 from app.clients.redis import REDIS_KEY_PREFIX, get_redis_client
+from app.core.constants import META_PLATFORMS as PLATFORMS
 from app.core.jsonutil import loads_or_none
 from app.core.logging import get_logger
 from app.repositories.d1.keywords import enable_keyword
@@ -39,7 +40,6 @@ from app.repositories.d1.tables import posts
 
 logger = get_logger(__name__)
 
-PLATFORMS = ("facebook", "threads")
 WINDOW_DAYS = 14
 MIN_SAMPLE = 150
 PAUSE_BELOW = 0.10

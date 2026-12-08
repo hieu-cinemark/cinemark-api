@@ -10,11 +10,11 @@ from datetime import date, timedelta
 from typing import Any
 
 from fastapi import APIRouter, Query
-from pydantic import BaseModel, Field
 
 from app.clients import omdb, tmdb, trakt, trakt_detail, wikidata
 from app.core.errors import NotFoundError
 from app.core.time import today_vn
+from app.schemas.metadata import ReleaseCheckRequest
 from app.services import release_date_check
 
 router = APIRouter(prefix="/metadata", tags=["metadata"])
@@ -122,16 +122,6 @@ async def tmdb_calendar(
     """Phim ra rạp tại `region` trong `days` ngày từ `start` (mặc định hôm nay)."""
     first = start or today_vn()
     return _tmdb(await tmdb.release_calendar(first, first + timedelta(days=days - 1), region=region))
-
-
-class ReleaseCheckMovie(BaseModel):
-    id: str = Field(min_length=1, max_length=80)
-    title: str = Field(min_length=1, max_length=200)
-    released_at: date
-
-
-class ReleaseCheckRequest(BaseModel):
-    movies: list[ReleaseCheckMovie] = Field(max_length=40)
 
 
 @router.post("/tmdb/release-check")

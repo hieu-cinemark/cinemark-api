@@ -2,7 +2,9 @@ from __future__ import annotations
 
 from datetime import date
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+
+from app.core.constants import Platform, Sentiment
 
 
 class RunScraperRequest(BaseModel):
@@ -94,3 +96,27 @@ class KeywordOut(BaseModel):
     movie_id: str
     movie_title: str
     keyword: str
+
+
+class KeywordCreateRequest(BaseModel):
+    movie_id: str
+    keyword: str
+
+
+class SourcePageCreate(BaseModel):
+    url: str
+    # None/rỗng = trang chung (nhiều phim) - ingest tự tìm phim theo nội dung bài.
+    movie_id: str | None = None
+    name: str | None = None
+
+
+class SourcePageUpdate(BaseModel):
+    enabled: bool
+
+
+class AskCommentsRequest(BaseModel):
+    movie_id: str = Field(min_length=1)
+    question: str = Field(min_length=3, max_length=500)
+    platform: Platform | None = None
+    sentiment: Sentiment | None = None
+    limit: int = Field(default=8, ge=1, le=20)

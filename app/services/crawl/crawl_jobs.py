@@ -13,6 +13,7 @@ from typing import Any
 
 from app.clients.redis import REDIS_KEY_PREFIX, get_redis_client
 from app.core.jsonutil import loads_or_none
+from app.core.time import DAY_SECONDS
 from app.services.crawl.task_queue import clear_pending, remove_pending
 
 # Cờ dừng còn hiệu lực trong bao lâu - phủ trường hợp consumer của spider-hub tạm sập/
@@ -28,7 +29,7 @@ BFS_DRAIN_TTL_SECONDS = 900
 
 # Mốc thời gian của lần bấm Dừng, độc lập với cờ drain (cờ bị một lần Run mới gỡ): spider-hub luôn bỏ message publish trước
 # mốc này. Sống lâu hơn thời gian giữ message của Kafka (mặc định 7 ngày) để hàng tồn cũ không bao giờ được nhận lại.
-STOP_CUTOFF_TTL_SECONDS = 8 * 86400
+STOP_CUTOFF_TTL_SECONDS = 8 * DAY_SECONDS
 
 
 async def get_running_job(platform: str) -> dict[str, Any] | None:

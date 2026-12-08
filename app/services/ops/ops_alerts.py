@@ -28,7 +28,7 @@ from app.clients.redis import REDIS_KEY_PREFIX, get_redis_client
 from app.clients.telegram import send_telegram_message
 from app.core.config import settings
 from app.core.logging import get_logger
-from app.core.time import VN_TZ, vn_day
+from app.core.time import DAY_SECONDS, VN_TZ, vn_day
 
 logger = get_logger(__name__)
 
@@ -104,7 +104,7 @@ def omar_quota_alerts(usage: dict[str, Any] | None, now: datetime) -> list[Alert
         )
     expires = parse_time(usage.get("expires_at"))
     if expires is not None:
-        days_left = (expires - now).total_seconds() / 86400
+        days_left = (expires - now).total_seconds() / DAY_SECONDS
         when = expires.astimezone(VN_TZ).strftime("%H:%M %d/%m/%Y")
         if days_left <= 0:
             tier, text = "expired", f"🚨 Gói Omar ({usage.get('plan') or '?'}) ĐÃ HẾT HẠN lúc {when}. Gia hạn ngay."

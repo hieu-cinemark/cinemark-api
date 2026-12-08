@@ -22,6 +22,7 @@ from typing import Any
 
 from sqlalchemy import func, select, update
 
+from app.core.constants import PROTECTED_TIERS
 from app.core.jsonutil import loads_or_none
 from app.core.time import vn_day
 from app.repositories.d1.post_filters import relevant_post
@@ -36,7 +37,6 @@ MIN_REPEAT_AUTHORS = 3
 MIN_TITLE_KEY = 5
 UPDATE_CHUNK = 90  # D1 tối đa 100 tham số mỗi câu
 _HASHTAG = re.compile(r"#\S+")
-PROTECTED_TIERS = frozenset({"owned", "pro", "media"})  # chính chủ, diễn viên/KOC trả phí, trang tin
 
 
 def plain(text: str | None) -> str:

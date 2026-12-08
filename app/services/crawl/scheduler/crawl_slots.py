@@ -16,8 +16,10 @@ from app.clients.d1 import d1_strict
 from app.clients.kafka import publish_crawl_request, publish_nurture_request
 from app.clients.redis import get_redis_client
 from app.core.config import settings
+from app.core.constants import META_PLATFORMS
+from app.core.constants import SCHEDULED_NURTURE_PLATFORMS as NURTURE_PLATFORMS
 from app.core.logging import get_logger
-from app.core.time import now_vn
+from app.core.time import DAY_SECONDS, now_vn
 from app.repositories.d1.keywords import get_enabled_keywords
 from app.schemas.settings import parse_run_times
 from app.services.accounts.config_db.schedules import list_crawl_schedules, mark_crawl_schedule_triggered
@@ -28,15 +30,14 @@ from app.services.crawl.youtube_focus import prefer_hashtag_keywords
 
 logger = get_logger(__name__)
 
-NURTURE_PLATFORMS = {"threads", "tiktok"}
 # Lượt sau trong ngày (không phải giờ đầu tiên của lịch) với FB/Threads chỉ lấy bài mới nhất - lượt đầu đã đào sâu theo độ
 # liên quan; kết quả kiểu đó lặp lại giữa các lượt, còn xếp theo thời gian thì bắt được bài mới đăng trong ngày.
-RECENT_LATER_SLOT_PLATFORMS = {"facebook", "threads"}
+RECENT_LATER_SLOT_PLATFORMS = frozenset(META_PLATFORMS)
 
 CRAWL_FIRED_PREFIX = f"{KEY_PREFIX}crawl_fired:"
 CRAWL_LEASE_PREFIX = f"{KEY_PREFIX}crawl_lease:"
 CRAWL_PROGRESS_PREFIX = f"{KEY_PREFIX}crawl_progress:"
-_FIRED_TTL_SECONDS = 2 * 24 * 3600
+_FIRED_TTL_SECONDS = 2 * DAY_SECONDS
 _LEASE_SECONDS = 600
 RETRY_BACKOFF_SECONDS = 120
 crawl_fired: set[str] = set()

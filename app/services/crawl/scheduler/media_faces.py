@@ -7,7 +7,7 @@ import time
 from app.clients import google_drive
 from app.core.config import settings
 from app.core.logging import get_logger
-from app.core.time import now_vn
+from app.core.time import DAY_SECONDS, now_vn
 from app.services.crawl.scheduler.core import claim, spawn
 from app.services.media_faces import job
 
@@ -65,5 +65,5 @@ async def media_faces_tick() -> None:
 
     hour = now_vn().hour
 
-    if 2 <= hour < 4 and await claim("media_faces_nightly", 86400):
+    if 2 <= hour < 4 and await claim("media_faces_nightly", DAY_SECONDS):
         _run("nightly", job.run_nightly)

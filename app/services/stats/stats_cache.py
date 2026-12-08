@@ -16,11 +16,12 @@ from typing import Any
 
 from app.clients.redis import REDIS_KEY_PREFIX, get_redis_client
 from app.core.logging import get_logger
+from app.core.time import DAY_SECONDS
 
 logger = get_logger(__name__)
 
 _FRESH_SECONDS = 60
-_STALE_SECONDS = 2 * 86400
+_STALE_SECONDS = 2 * DAY_SECONDS
 _QUERY_TIMEOUT_SECONDS = 8.0
 _CACHE_KEY = f"{REDIS_KEY_PREFIX}stats_cache:{{name}}"
 

@@ -11,8 +11,8 @@ from collections import Counter
 from typing import Any
 
 from app.ai.domain.aspects import ASPECTS, parse_aspects, parse_stage
+from app.core.constants import SENTIMENTS
 
-SENTIMENTS = ("positive", "negative", "neutral")
 _SENTIMENT_ALIASES = {
     "positive": "positive",
     "tich_cuc": "positive",

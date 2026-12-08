@@ -18,15 +18,14 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
+from app.core.constants import SPONTANEOUS_TIERS
+from app.core.time import DAY_MS
 from app.services.ai_jobs.channels import extract_handle
-from app.services.stats.rollup.helper import DAY_MS, HOUR_MS, MINUTE_MS, day_label, day_start, parse_ms
+from app.services.stats.rollup.helper import HOUR_MS, MINUTE_MS, day_label, day_start, parse_ms
 
 CURRENT_AGE = -1
 SEEN_AGES = (0, 1, 2, 3, 4, 5, 6, 7, 10, 14, 21, 30, 45, 60, 90, 180, 365)
 BACKFILL_DAYS = 730
-
-# Hạng tác giả tính là bài "tự nhiên" (organic); tác giả chưa có hạng coi như 'outsider'.
-SPONTANEOUS_TIERS = frozenset({"fan", "outsider"})
 
 
 def seen_cutoff(day: str, age: int) -> int:

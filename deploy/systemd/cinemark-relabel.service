@@ -1,0 +1,20 @@
+[Unit]
+Description=cinemark-api background post relevance relabeller (--follow)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/cinemark-api
+ExecStart=/opt/cinemark-api/.venv/bin/python -m scripts.jobs.relabel_post_relevance --since 2026-10-06 --follow
+EnvironmentFile=/opt/cinemark-api/.env
+Restart=on-failure
+RestartSec=10
+User=app
+Group=app
+Nice=10
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

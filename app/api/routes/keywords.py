@@ -8,21 +8,15 @@ token_refresh.build_token_refresh_routes."""
 from __future__ import annotations
 
 from fastapi import APIRouter
-from pydantic import BaseModel
 from sqlalchemy import select
 
 from app.core.errors import NotFoundError, UpstreamError, ValidationError
 from app.repositories.d1.keywords import get_or_create_keyword, list_keywords, set_keyword_enabled
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import movies
-from app.schemas.scraper import KeywordEnabledUpdate, KeywordOut
+from app.schemas.scraper import KeywordCreateRequest, KeywordEnabledUpdate, KeywordOut
 from app.services.crawl.keyword_yield import PLATFORMS as YIELD_PLATFORMS
 from app.services.crawl.keyword_yield import keyword_yields, paused_keywords
-
-
-class KeywordCreateRequest(BaseModel):
-    movie_id: str
-    keyword: str
 
 
 def build_keyword_routes(router: APIRouter, platform: str) -> None:

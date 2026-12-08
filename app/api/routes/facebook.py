@@ -17,11 +17,11 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter
-from pydantic import BaseModel
 
 from app.api.routes.keywords import build_keyword_routes
 from app.api.routes.platform_scraper import build_comments_run_route, build_run_route
 from app.api.routes.token_refresh import build_token_refresh_routes
+from app.schemas.scraper import SourcePageCreate, SourcePageUpdate
 from app.services.crawl import source_pages
 
 router = APIRouter(prefix="/facebook", tags=["facebook"])
@@ -32,17 +32,6 @@ build_comments_run_route(router, "facebook")
 
 
 # --- Trang nguồn (cào theo nguồn, app/services/crawl/source_pages.py) ---------------------------------------------------
-
-
-class SourcePageCreate(BaseModel):
-    url: str
-    # None/rỗng = trang chung (nhiều phim) - ingest tự tìm phim theo nội dung bài.
-    movie_id: str | None = None
-    name: str | None = None
-
-
-class SourcePageUpdate(BaseModel):
-    enabled: bool
 
 
 @router.get("/sources")

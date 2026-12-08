@@ -16,7 +16,6 @@ from app.services.stats.rollup.constant import NIGHTLY_DAYS, RECENT_DAYS
 
 MINUTE_MS = 60_000
 HOUR_MS = 60 * MINUTE_MS
-DAY_MS = 24 * HOUR_MS
 _VN_OFFSET_MS = 7 * HOUR_MS
 _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 

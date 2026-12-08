@@ -16,6 +16,8 @@ from pyotp import TOTP
 from app.api.routes.settings_cookies import record_cookie_saved, refuse_bad_cookie, with_user_agent
 from app.clients.kafka import publish_nurture_request, publish_tiktok_identity_reset
 from app.clients.redis import REDIS_KEY_PREFIX, get_redis_client
+from app.core.constants import MANUAL_NURTURE_PLATFORMS as _NURTURE_PLATFORMS
+from app.core.constants import META_PLATFORMS
 from app.core.errors import NotFoundError, UpstreamError, ValidationError
 from app.core.logging import get_logger
 from app.schemas.settings import (
@@ -133,7 +135,7 @@ _ACCOUNT_REDIS_KEYS = ("session_cache", "storage_state", "comments_query", "repl
 async def delete_account(account_id: int) -> dict[str, bool]:
     account = await accounts_db.get_account(account_id)
     await accounts_db.delete_account(account_id)
-    if account is not None and account.get("platform") in ("facebook", "threads"):
+    if account is not None and account.get("platform") in META_PLATFORMS:
         # Không dọn thì session cache + con trỏ active_account của tài khoản đã xoá vẫn còn: token-status vẫn báo tài
         # khoản đó và crawler vẫn dùng tiếp session của nó.
         platform, key = account["platform"], _account_key(account).strip().lower()
@@ -144,9 +146,6 @@ async def delete_account(account_id: int) -> dict[str, bool]:
             await client.delete(active_key)
         logger.info("account_deleted_sessions_purged", platform=platform, account=key)
     return {"ok": True}
-
-
-_NURTURE_PLATFORMS = ("threads",)
 
 
 @router.post("/accounts/nurture", response_model=NurtureResponse)

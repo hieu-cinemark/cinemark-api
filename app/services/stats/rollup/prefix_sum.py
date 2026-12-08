@@ -15,7 +15,8 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
-from app.services.stats.rollup.helper import DAY_MS, day_label, day_start
+from app.core.time import DAY_MS
+from app.services.stats.rollup.helper import day_label, day_start
 
 
 @dataclass(frozen=True)

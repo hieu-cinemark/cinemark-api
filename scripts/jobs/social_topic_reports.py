@@ -169,7 +169,7 @@ def build_parser(default_mode: str) -> argparse.ArgumentParser:
 
 
 def run_cli(default_mode: str = "reports", argv: list[str] | None = None) -> int:
-    """Phân tích tham số rồi chạy mode tương ứng; trả mã thoát. Các điểm vào cũ (topic_clusters, generate_social_topic_reports) gọi hàm này."""
+    """Phân tích tham số rồi chạy mode tương ứng; trả mã thoát. Điểm vào cũ (topic_clusters) gọi hàm này."""
     args = build_parser(default_mode).parse_args(argv)
     runners = {"reports": run_reports, "clusters": run_clusters, "top-topics": run_top_topics}
     return asyncio.run(runners[args.mode](args))

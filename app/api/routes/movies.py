@@ -8,51 +8,17 @@ from __future__ import annotations
 import re
 
 from fastapi import APIRouter
-from pydantic import BaseModel, Field
 
 from app.core.errors import NotFoundError, UpstreamError, ValidationError
 from app.repositories.d1.movies import create_movie, disable_movie, list_movies, update_movie
 from app.repositories.d1.report_data import MIN_COMMENTS_FOR_REPORT
+from app.schemas.movies import MovieCreate, MovieOut, MovieUpdate
 from app.services.reports.report_queue import enqueue_report_job, get_report_job
 from app.services.reports.social_topic import get_movie_for_report
 
 router = APIRouter(prefix="/movies", tags=["movies"])
 
 _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-
-
-class MovieOut(BaseModel):
-    id: str
-    title: str
-    slug: str | None = None
-    released_at: str | None = None
-    poster_url: str | None = None
-    description: str | None = None
-    director: str | None = None
-    cast: str | None = None
-    distributor: str | None = None
-
-
-class MovieCreate(BaseModel):
-    title: str = Field(min_length=1)
-    slug: str | None = None
-    released_at: str | None = None
-    poster_url: str | None = None
-    description: str | None = None
-    director: str | None = None
-    cast: str | None = None
-    distributor: str | None = None
-
-
-class MovieUpdate(BaseModel):
-    title: str | None = None
-    slug: str | None = None
-    released_at: str | None = None
-    poster_url: str | None = None
-    description: str | None = None
-    director: str | None = None
-    cast: str | None = None
-    distributor: str | None = None
 
 
 def _check_released_at(value: str | None) -> None:

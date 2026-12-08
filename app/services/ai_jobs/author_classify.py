@@ -18,6 +18,7 @@ from sqlalchemy.dialects.sqlite import insert
 
 from app.ai.prompts.author_tiers import AUTHOR_TIERS_SYSTEM
 from app.ai.runtime import call_llm_json
+from app.core.constants import AUTHOR_TIERS as TIERS
 from app.core.logging import get_logger
 from app.repositories.d1.post_filters import relevant_post
 from app.repositories.d1.sql import d1_exec, d1_insert_many
@@ -38,7 +39,6 @@ CONTINUE_AFTER = timedelta(minutes=10)
 REASK_AFTER = timedelta(days=14)
 # Bảng nhãn ~56 nghìn dòng: cache 10 phút thay vì đọc lại mỗi lượt.
 _CACHE_SECONDS = 600
-TIERS = ("owned", "pro", "media", "outsider")
 
 
 _tiers_cache: tuple[float, set[str]] | None = None

@@ -8,13 +8,13 @@ import asyncio
 from typing import Any
 
 from fastapi import APIRouter, Query
-from pydantic import BaseModel
 
 from app.clients.omar import OmarStop
 from app.core.config import settings
 from app.core.errors import NotFoundError, UpstreamError, ValidationError
 from app.core.logging import get_logger
 from app.repositories.d1.keywords import get_enabled_keywords, get_or_create_keyword, set_keyword_enabled
+from app.schemas.omar import OmarCommentKeywordsRequest, OmarHashtagRequest
 from app.services.accounts.config_db.omar import get_omar_api_settings, omar_limits
 from app.services.omar import omar_comments, omar_fetch, omar_hashtag, omar_hashtag_stats, omar_pause, omar_tiktok
 
@@ -110,12 +110,6 @@ async def omar_comments_run() -> dict[str, Any]:
     }
 
 
-class OmarCommentKeywordsRequest(BaseModel):
-    keyword_ids: list[str]
-    # None = giữ nguyên tuỳ chọn đã lưu.
-    all_videos: bool | None = None
-
-
 @router.get("/comments/keywords")
 async def omar_comment_keywords() -> dict[str, Any]:
     """Ô chọn từ khoá cào bình luận ở tab Omar: danh sách đã chọn (rỗng = mọi hashtag TikTok đang bật) + tuỳ chọn cào
@@ -132,11 +126,6 @@ async def omar_set_comment_keywords(payload: OmarCommentKeywordsRequest) -> dict
     if payload.all_videos is not None:
         await omar_comments.set_all_videos(payload.all_videos)
     return {"keyword_ids": saved, "all_videos": await omar_comments.all_videos_enabled()}
-
-
-class OmarHashtagRequest(BaseModel):
-    movie_id: str
-    hashtag: str
 
 
 @router.post("/hashtags")

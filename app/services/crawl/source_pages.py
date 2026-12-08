@@ -26,6 +26,8 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import urlparse
 
+from app.core.time import DAY_SECONDS
+
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.sqlite import insert
 
@@ -35,6 +37,7 @@ from app.clients.redis import REDIS_KEY_PREFIX, get_redis_client
 from app.core.config import settings
 from app.core.errors import NotFoundError, ValidationError
 from app.core.logging import get_logger
+from app.core.time import DAY_SECONDS
 from app.repositories.d1.keywords import get_or_create_keyword
 from app.repositories.d1.post_filters import relevant_post
 from app.repositories.d1.sql import d1_exec
@@ -292,7 +295,7 @@ async def _public_since_days(url: str, now: datetime) -> int | None:
         return None
     if not last.get("at"):
         return None
-    days = (now.timestamp() - float(last["at"])) / 86400
+    days = (now.timestamp() - float(last["at"])) / DAY_SECONDS
     return min(SINCE_DAYS, int(days) + 2)
 
 

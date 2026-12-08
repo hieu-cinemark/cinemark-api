@@ -36,8 +36,9 @@ from app.ai.tasks.review_angles import angle_id_of, has_text, js_json, parse_bat
 from app.clients import lake
 from app.clients.redis import REDIS_KEY_PREFIX, get_redis_client
 from app.core.config import settings
+from app.core.constants import ALL_PLATFORMS as PLATFORMS
 from app.core.logging import get_logger
-from app.core.time import vn_day, vn_midnight_utc
+from app.core.time import DAY_SECONDS, vn_day, vn_midnight_utc
 from app.repositories.d1.post_filters import relevant_post
 from app.repositories.d1.sql import d1_exec, json_values
 from app.repositories.d1.tables import movie_measure_settings, movies
@@ -59,7 +60,6 @@ ACTIVE_DAYS = 60
 # YouTube: caption gửi AI = tiêu đề + mô tả (cắt) + đoạn đầu transcript.
 YOUTUBE_TEXT_CHARS = 1500
 TRANSCRIPT_CHARS = 2500
-PLATFORMS = ("facebook", "tiktok", "threads", "youtube")
 MAX_BATCH_FAILURES = 3
 # Góc nhìn tối đa mỗi khía cạnh (prompt nói 8, ở đây chừa dư): quá số này thì bài được gán vào góc gần nhất thay vì thêm góc mới -
 # chặn việc danh sách góc phình ra từng lô và vụn thành hàng chục góc gần nghĩa.
@@ -490,7 +490,7 @@ async def _ask_angles(
     tokens = round((len(REVIEW_ANGLES_SYSTEM) + len(user_prompt) + len(content)) / 3)
     parsed = parse_batch(raw, readable, state["angles"])
     if parsed:
-        await redis.set(cache_key, json.dumps(parsed, ensure_ascii=False), ex=30 * 86400)
+        await redis.set(cache_key, json.dumps(parsed, ensure_ascii=False), ex=30 * DAY_SECONDS)
         state["model"] = "bee"
         return parsed, True, tokens, False
 
@@ -764,7 +764,7 @@ async def _one_rotation_step(redis: Any) -> dict[str, Any] | None:
         await _add_tokens(movie_ids[index], result.get("tokens", 0))
         if result.get("ai_called"):
             await redis.incr(cap_key)
-            await redis.expire(cap_key, 2 * 86400)
+            await redis.expire(cap_key, 2 * DAY_SECONDS)
         if result["read"] or result.get("ai_called"):
             await redis.set(pointer_key, (index + 1) % len(movie_ids))
             return result

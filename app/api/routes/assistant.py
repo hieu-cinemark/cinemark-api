@@ -8,30 +8,15 @@ from typing import Any, NoReturn
 
 from fastapi import APIRouter
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
 
 from app.ai.tasks.assistant_chat import ask_assistant_chat, open_assistant_stream
 from app.core.error_messages import translate_error
 from app.core.errors import UpstreamError, ValidationError
 from app.core.logging import get_logger
+from app.schemas.assistant import AssistantChatRequest
 
 logger = get_logger(__name__)
 router = APIRouter(prefix="/assistant", tags=["assistant"])
-
-
-class AssistantChatTurn(BaseModel):
-    """Một lượt hội thoại trước (câu hỏi của người dùng và câu trả lời của trợ lý)."""
-
-    question: str = Field(min_length=1, max_length=4000)
-    answer: str = Field(min_length=1, max_length=8000)
-
-
-class AssistantChatRequest(BaseModel):
-    """Body request của `POST /assistant/chat`."""
-
-    question: str = Field(default="", max_length=12000)
-    history: list[AssistantChatTurn] = Field(default_factory=list, max_length=12)
-    stream: bool = False
 
 
 def _format_sse(event: str, payload: dict[str, Any]) -> str:

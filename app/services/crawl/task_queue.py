@@ -11,9 +11,8 @@ import time
 from typing import Any
 
 from app.clients.redis import REDIS_KEY_PREFIX, get_redis_client
+from app.core.constants import ALL_PLATFORMS as PLATFORMS
 from app.core.jsonutil import loads_or_none
-
-PLATFORMS = ("facebook", "threads", "tiktok", "youtube")
 
 
 def _pending_key(platform: str) -> str:

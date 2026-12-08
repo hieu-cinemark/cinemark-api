@@ -6,14 +6,13 @@ Chỉ trả bản xem trước để người vận hành sửa; việc ghi vào
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Any
 
 from app.ai.runtime import call_llm, parse_json_response
+from app.core.constants import ImportTarget
 from app.core.logging import get_logger
 
 logger = get_logger(__name__)
-
-ImportTarget = Literal["accounts", "proxies"]
 
 ACCOUNT_FIELDS = ("account_id", "password", "totp_secret", "email", "email_password", "cookie", "user_agent", "token")
 PROXY_FIELDS = ("proxy_url", "username", "password", "login_use_proxy")

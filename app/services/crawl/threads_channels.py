@@ -25,6 +25,7 @@ from app.clients import crawl_queues as queues
 from app.clients.redis import REDIS_KEY_PREFIX, get_redis_client
 from app.core.config import settings
 from app.core.logging import get_logger
+from app.core.time import DAY_SECONDS
 from app.repositories.d1.keywords import get_or_create_keyword
 from app.repositories.d1.post_filters import relevant_post
 from app.repositories.d1.sql import d1_exec
@@ -101,7 +102,7 @@ async def _since_days(source: dict[str, Any], now: datetime) -> int:
     last = await _last_run(source["url"])
     if last.get("status") != "ok" or last.get("stop_reason") not in ("since", "exhausted") or not last.get("at"):
         return SINCE_DAYS
-    return max(1, min(SINCE_DAYS, int((now.timestamp() - float(last["at"])) / 86400) + 2))
+    return max(1, min(SINCE_DAYS, int((now.timestamp() - float(last["at"])) / DAY_SECONDS) + 2))
 
 
 async def queue_channel(source: dict[str, Any], now: datetime) -> bool:

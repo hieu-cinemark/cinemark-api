@@ -10,9 +10,9 @@ chặn index (vd. `visobert_label._save`, `aspect_label._save`), và `INSERT ...
 
 `social_topic_reports.py` là runner duy nhất, chọn việc bằng `--mode`: `reports` (mặc định, timer `cinemark-reports` 01:30: embed -> gom cụm -> đặt tên
 -> tổng kết -> đưa lên D1 -> đặt tên cảnh cho phim đang / vừa chiếu), `clusters` (cùng chuỗi nhưng chạy trong một tiến trình, tối đa 3 phim mỗi
-lượt) và `top-topics` (tạo lại report "top 10 topic"). `topic_clusters.py` (timer `cinemark-clusters`, 03:30) và
-`generate_social_topic_reports.py` chỉ là điểm vào mỏng gọi `social_topic_reports` với mode tương ứng. Các bước nằm ở `scripts/clusters/`;
-cần embedding trên cùng máy (`embed_comments`).
+lượt) và `top-topics` (tạo lại report "top 10 topic"). `topic_clusters.py` (timer `cinemark-clusters`, 03:30) là điểm vào mỏng
+gọi `social_topic_reports` với mode tương ứng. Các bước nằm ở `scripts/clusters/`; cần embedding trên cùng máy
+(`embed_comments`).
 
 ## Job gán nhãn
 

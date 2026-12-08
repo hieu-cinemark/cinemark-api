@@ -3,7 +3,9 @@
 | Unit | Việc |
 |---|---|
 | `cinemark-ingest-consumer.service` | Ingest Kafka -> D1 |
+| `cinemark-lake-writer.service` | Lưu trữ message Kafka thô lên R2 bronze (`app/workers/lake_writer/main.py`) |
 | `cinemark-scheduler.service` | Lịch cào và job nền |
+| `cinemark-relabel.service` | Gán lại độ liên quan bài đăng chạy nền (`scripts/jobs/relabel_post_relevance.py`) |
 | `cinemark-aspects.timer` | Gán khía cạnh bình luận |
 | `cinemark-visobert.timer` | Gán cảm xúc bằng ViSoBERT |
 | `cinemark-visuals.timer` | Ảnh bìa bài viết |

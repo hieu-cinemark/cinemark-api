@@ -16,24 +16,15 @@ nào dành cho người dùng phụ thuộc vào nó."""
 from __future__ import annotations
 
 import asyncio
-import re
 from pathlib import Path
 
 from fastapi import APIRouter, Query
-from pydantic import BaseModel
 
 from app.core.config import settings
+from app.core.logging import strip_ansi
+from app.schemas.ops import LogTailResponse
 
 router = APIRouter(prefix="/logs", tags=["logs"])
-
-_ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
-
-
-class LogTailResponse(BaseModel):
-    ok: bool
-    source: str
-    lines: list[str]
-
 
 _TAIL_CHUNK = 64 * 1024
 
@@ -54,7 +45,7 @@ def _tail(path_str: str, lines: int) -> LogTailResponse | None:
             f.seek(pos)
             data = f.read(step) + data
     last_lines = data.decode("utf-8", errors="replace").splitlines()[-lines:]
-    cleaned = [_ANSI_RE.sub("", line) for line in last_lines]
+    cleaned = [strip_ansi(line) for line in last_lines]
     return LogTailResponse(ok=True, source=str(path), lines=cleaned)
 
 

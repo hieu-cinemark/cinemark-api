@@ -5,7 +5,7 @@ from __future__ import annotations
 from app.clients.redis import get_redis_client
 from app.core.config import settings
 from app.core.logging import get_logger
-from app.core.time import now_vn
+from app.core.time import DAY_SECONDS, now_vn
 from app.services import youtube_hashtag_stats
 from app.services.crawl import channel_profiles, priority_channels, tracked_posts, watch_pages
 from app.services.crawl.scheduler.core import KEY_PREFIX, claim, cycle_ttl, spawn
@@ -59,7 +59,7 @@ async def tracked_posts_tick() -> None:
     now = now_vn()
     if now.hour < TRACKED_POSTS_HOUR or tracked_posts.is_running():
         return
-    if await claim(f"tracked_posts:{now.date().isoformat()}", 2 * 86400, now.isoformat()):
+    if await claim(f"tracked_posts:{now.date().isoformat()}", 2 * DAY_SECONDS, now.isoformat()):
         logger.info("tracked_posts_firing")
         spawn(_run_tracked_posts())
 
