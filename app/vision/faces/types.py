@@ -8,6 +8,7 @@ import numpy as np
 
 # Đổi khi đổi model hoặc cách căn mặt: file đã quét bằng bản cũ sẽ được quét lại.
 MODEL_VERSION = "insightface-buffalo_l-v1"
+MODEL_VIDEO_VERSION = MODEL_VERSION + "+video-v1"
 EMBEDDING_DIM = 512
 
 
@@ -44,3 +45,5 @@ class Face:
     is_core: bool
     profile: bool
     embedding: np.ndarray
+    t_start_ms: int | None = None
+    t_end_ms: int | None = None

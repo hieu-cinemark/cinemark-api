@@ -347,6 +347,7 @@ MESSAGES: dict[str, str] = {
     "media_faces_download_failed": "Gom mặt: tải ảnh từ Drive lỗi, lượt sau thử lại",
     "media_faces_job_failed": "Gom mặt: một lượt job lỗi, lượt sau thử lại",
     "media_faces_job_finished": "Gom mặt: xong một lượt job",
+    "media_faces_video_scan_failed": "Gom mặt: quét video lỗi, lượt sau thử lại",
     # --- script / job chạy tay (scripts/) ---
     "accuracy_metrics": "Độ chính xác nhãn máy so với nhãn người: kết quả",
     "accuracy_run_saved": "Độ chính xác: đã lưu lượt đo vào ai_accuracy_runs",

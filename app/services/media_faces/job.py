@@ -8,7 +8,7 @@ from app.core.config import settings
 from app.repositories.d1 import media_faces as repo
 from app.services.media_faces.assign import best_person
 from app.services.media_faces.cluster import cluster_faces, merge_groups
-from app.services.media_faces.scan import scan_project
+from app.services.media_faces.scan import scan_project, scan_videos
 from app.vision.faces import FaceThresholds
 
 TH = FaceThresholds()
@@ -96,10 +96,13 @@ async def run_tick() -> dict[str, int]:
 
     for project_id in await repo.active_projects():
         scanned = await scan_project(project_id, settings.media_faces_batch)
+        video_scanned = await scan_videos(project_id)
         totals["files"] += scanned["files"]
         totals["faces"] += scanned["faces"]
+        totals["files"] += video_scanned["files"]
+        totals["faces"] += video_scanned["faces"]
 
-        if scanned["faces"]:
+        if scanned["faces"] or video_scanned["faces"]:
             assigned = await assign_project(project_id)
             totals["assigned"] += assigned["assigned"]
             totals["suggested"] += assigned["suggested"]

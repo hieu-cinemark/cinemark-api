@@ -10,8 +10,10 @@ from typing import Any
 
 import numpy as np
 from sqlalchemy import delete, func, or_, select, update
+from sqlalchemy.dialects.sqlite import insert
 
-from app.repositories.d1.sql import d1_exec, d1_insert_many, json_values
+from app.clients.d1 import d1_app_batch
+from app.repositories.d1.sql import D1_MAX_PARAMS, compile_sql, d1_exec, d1_insert_many, json_values
 from app.repositories.d1.tables import (
     frame_drives,
     frame_files,
@@ -20,7 +22,7 @@ from app.repositories.d1.tables import (
     media_faces,
     media_people,
 )
-from app.vision.faces.types import MODEL_VERSION, Face
+from app.vision.faces.types import MODEL_VERSION, MODEL_VIDEO_VERSION, Face
 
 DB = "app"
 
@@ -54,7 +56,15 @@ async def active_projects() -> list[str]:
     return [row["project_id"] for row in rows or []]
 
 
-async def pending_files(project_id: str, limit: int) -> list[dict[str, Any]]:
+def model_for_kind(kind: str) -> str:
+    """Trả model dùng cho kind (image/video)."""
+    if kind == "video":
+        return MODEL_VIDEO_VERSION
+
+    return MODEL_VERSION
+
+
+async def pending_files(project_id: str, limit: int, kind: str = "image") -> list[dict[str, Any]]:
     """Ảnh của project chưa quét, hoặc đã đổi trên Drive, hoặc quét bằng model cũ."""
     f, d, s = frame_files.c, frame_drives.c, media_face_scans.c
 
@@ -64,10 +74,10 @@ async def pending_files(project_id: str, limit: int) -> list[dict[str, Any]]:
         .where(
             d.project_id == project_id,
             d.missing_at.is_(None),
-            f.kind == "image",
+            f.kind == kind,
             or_(
                 s.file_id.is_(None),
-                s.model != MODEL_VERSION,
+                s.model != model_for_kind(kind),
                 func.ifnull(s.google_modified_at, "") != func.ifnull(f.google_modified_at, ""),
             ),
         )
@@ -79,22 +89,25 @@ async def pending_files(project_id: str, limit: int) -> list[dict[str, Any]]:
     return rows or []
 
 
-async def save_scan(project_id: str, file_id: str, modified_at: str | None, faces: list[Face]) -> bool:
-    """Thay toàn bộ mặt của một file bằng kết quả quét mới, rồi đánh dấu file đã quét."""
-    deleted = await d1_exec(delete(media_faces).where(media_faces.c.file_id == file_id), database=DB)
+def scan_face_id(project_id: str, file_id: str, modified_at: str | None, kind: str, index: int) -> str:
+    """Tạo cùng mã mặt khi thử lại một lần quét trên cùng bản file."""
+    identity = json.dumps([project_id, file_id, modified_at, model_for_kind(kind), index])
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, identity))
 
-    if deleted is None:
-        return False
 
+async def save_scan(
+    project_id: str, file_id: str, modified_at: str | None, faces: list[Face], kind: str = "image"
+) -> bool:
+    """Ghi kết quả quét và dấu hoàn thành cùng giao dịch, giữ các quyết định đã duyệt."""
     rows = []
 
-    for face in faces:
+    for index, face in enumerate(faces):
         bbox = []
         for value in face.bbox:
             bbox.append(round(value, 5))
 
         row = {
-            "id": str(uuid.uuid4()),
+            "id": scan_face_id(project_id, file_id, modified_at, kind, index),
             "file_id": file_id,
             "project_id": project_id,
             "bbox": json.dumps(bbox),
@@ -106,22 +119,50 @@ async def save_scan(project_id: str, file_id: str, modified_at: str | None, face
             "quality": face.quality,
             "is_core": int(face.is_core),
             "embedding": pack(face.embedding),
+            "t_start_ms": face.t_start_ms,
+            "t_end_ms": face.t_end_ms,
+            "created_at": func.datetime("now"),
         }
         rows.append(row)
-
-    ok = await d1_insert_many(media_faces, rows, database=DB)
-
-    if not ok:
-        return False
 
     scan = {
         "file_id": file_id,
         "google_modified_at": modified_at,
-        "model": MODEL_VERSION,
+        "model": model_for_kind(kind),
         "face_count": len(faces),
+        "scanned_at": func.datetime("now"),
     }
 
-    return await d1_insert_many(media_face_scans, [scan], conflict=["file_id"], database=DB)
+    previous = delete(media_faces).where(
+        media_faces.c.file_id == file_id,
+        func.ifnull(media_faces.c.assign_source, "") != "manual",
+        ~select(media_face_rejects.c.face_id).where(media_face_rejects.c.face_id == media_faces.c.id).exists(),
+        media_faces.c.id.not_in(json_values(row["id"] for row in rows)),
+    )
+    statements = [compile_sql(previous)]
+    if rows:
+        batch_size = D1_MAX_PARAMS // len(rows[0])
+        for start in range(0, len(rows), batch_size):
+            stmt = insert(media_faces).values(rows[start : start + batch_size])
+            statements.append(
+                compile_sql(
+                    stmt.on_conflict_do_update(
+                        index_elements=["id"],
+                        set_={
+                            key: stmt.excluded[key]
+                            for key in rows[0]
+                            if key not in ("id", "file_id", "project_id", "created_at")
+                        },
+                    )
+                )
+            )
+    mark = insert(media_face_scans).values(scan)
+    mark = mark.on_conflict_do_update(
+        index_elements=["file_id"],
+        set_={key: mark.excluded[key] for key in scan if key != "file_id"},
+    )
+    statements.append(compile_sql(mark))
+    return await d1_app_batch(statements)
 
 
 async def person_samples(project_id: str, per_person: int = 30) -> dict[str, np.ndarray]:

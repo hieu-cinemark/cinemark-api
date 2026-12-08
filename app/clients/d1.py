@@ -216,15 +216,19 @@ def _request_failed(exc: httpx.HTTPError, attempt: int, quiet: bool) -> None:
 
 
 async def _post_query(
-    url: str, headers: dict[str, str], sql: str, params: list[Any] | None, timeout: float
+    url: str, headers: dict[str, str], sql: str | list[tuple[str, list[Any]]], params: list[Any] | None, timeout: float
 ) -> httpx.Response:
     """Gửi một request tới HTTP API của D1 qua HTTP client dùng chung, trong giới hạn số request đồng thời."""
+    if isinstance(sql, str):
+        body = {"sql": sql, "params": params or []}
+    else:
+        body = {"batch": [{"sql": statement, "params": args} for statement, args in sql]}
     async with _remote_sem:
         client = await _get_http_client()
         return await client.post(
             url,
             headers=headers,
-            json={"sql": sql, "params": params or []},
+            json=body,
             timeout=timeout,
         )
 
@@ -259,11 +263,18 @@ def _parse_response(resp: httpx.Response, quiet: bool) -> list[dict[str, Any]] |
         return _unavailable("d1_query_failed")
 
     results = data.get("result") or []
+    if any(result.get("success") is False for result in results):
+        return _unavailable("d1_query_failed")
     return results[0].get("results", []) if results else []
 
 
 async def _query_remote(
-    sql: str, params: list[Any] | None, database_id: str | None, quiet: bool, timeout: float, max_retries: int
+    sql: str | list[tuple[str, list[Any]]],
+    params: list[Any] | None,
+    database_id: str | None,
+    quiet: bool,
+    timeout: float,
+    max_retries: int,
 ) -> list[dict[str, Any]] | None:
     """Gửi câu SQL tới HTTP API của Cloudflare D1, thử lại khi timeout (câu đọc) hoặc 429 backoff storage (mã 7429)."""
     url = f"{_BASE_URL}/accounts/{settings.cloudflare_account_id}/d1/database/{database_id}/query"
@@ -274,7 +285,7 @@ async def _query_remote(
         try:
             resp = await _post_query(url, headers, sql, params, timeout)
         except httpx.HTTPError as exc:
-            if _is_retryable_read_timeout(sql, exc, attempt):
+            if isinstance(sql, str) and _is_retryable_read_timeout(sql, exc, attempt):
                 attempt += 1
                 logger.info("d1_read_timeout_retry", attempt=attempt, timeout=timeout)
                 await asyncio.sleep(attempt)
@@ -330,6 +341,18 @@ async def d1_query(
     if settings.db_mode == "local" and database == "scraper":
         return await _query_local(sql, params, quiet)
     return await _query_remote(sql, params, database_id, quiet, timeout, max_retries)
+
+
+async def d1_app_batch(statements: list[tuple[str, list[Any]]]) -> bool:
+    """Ghi một batch nguyên tử vào D1 app, dùng chung client và backoff của truy vấn đơn."""
+    database_id = _database_id("app")
+    if not database_id or not settings.cloudflare_account_id or not settings.cloudflare_api_token:
+        _unavailable("d1_app_not_configured")
+        return False
+
+    _log_db_target_once()
+    result = await _query_remote(statements, None, database_id, False, 30.0, _D1_STORAGE_BACKOFF_MAX_RETRIES)
+    return result is not None
 
 
 def _as_int(value: Any) -> int:

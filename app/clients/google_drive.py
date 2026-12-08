@@ -5,7 +5,9 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+from pathlib import Path
 
+import anyio
 import httpx
 from google.auth.transport.requests import Request
 from google.oauth2 import service_account
@@ -15,6 +17,10 @@ from app.core.config import settings
 _SCOPES = ["https://www.googleapis.com/auth/drive.readonly"]
 _API = "https://www.googleapis.com/drive/v3/files"
 _MAX_ORIGINAL_BYTES = 40 * 1024 * 1024
+
+# Giới hạn kích thước video và bộ đệm khi tải.
+_MAX_VIDEO_BYTES = 2 * 1024**3  # 2 GiB
+_DOWNLOAD_CHUNK_SIZE = 1024 * 1024  # 1 MiB
 
 _creds: service_account.Credentials | None = None
 _client: httpx.AsyncClient | None = None
@@ -100,3 +106,77 @@ async def fetch_image(file_id: str, size: int = 1600) -> bytes | None:
         return None
 
     return resp.content
+
+
+async def download_file(
+    file_id: str,
+    dest_path: str | Path,
+) -> bool:
+    """Tải file gốc theo stream, tối đa 2 GiB.
+    Trả về True nếu thành công, False nếu không tải được.
+    """
+    path = Path(dest_path)
+    downloaded = 0
+    completed = False
+
+    try:
+        headers = {"Authorization": f"Bearer {await _token()}"}
+        # Kiểm tra dung lượng trước khi tải
+        meta = await _http().get(
+            f"{_API}/{file_id}",
+            params={
+                "fields": "size",
+                "supportsAllDrives": "true",
+            },
+            headers=headers,
+        )
+
+        if meta.status_code != 200:
+            return False
+
+        size = int(meta.json().get("size") or 0)
+
+        if size > _MAX_VIDEO_BYTES:
+            return False
+
+        # Tải file gốc theo từng chunk
+        async with _http().stream(
+            "GET",
+            f"{_API}/{file_id}",
+            params={
+                "alt": "media",
+                "supportsAllDrives": "true",
+            },
+            headers=headers,
+            timeout=120.0,
+        ) as resp:
+            if resp.status_code != 200:
+                return False
+
+            async with await anyio.open_file(path, "wb") as output:
+                async for chunk in resp.aiter_bytes(
+                    chunk_size=_DOWNLOAD_CHUNK_SIZE,
+                ):
+                    downloaded += len(chunk)
+
+                    if downloaded > _MAX_VIDEO_BYTES:
+                        return False
+
+                    await output.write(chunk)
+
+        # Kiểm tra file tải xuống
+        if downloaded == 0:
+            return False
+
+        if size and downloaded != size:
+            return False
+
+        completed = True
+        return True
+
+    except httpx.HTTPError, OSError, ValueError:
+        return False
+
+    finally:
+        if not completed:
+            await anyio.Path(path).unlink(missing_ok=True)
