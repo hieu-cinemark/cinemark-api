@@ -7,10 +7,18 @@
 from __future__ import annotations
 
 import time
+from collections.abc import AsyncIterator
 from typing import Any
 
 from app.ai.prompts.defaults import default_system_prompts
-from app.ai.providers.client import call_ai, invalidate_provider_cache, parse_json_response
+from app.ai.providers.client import (
+    ProviderConfig,
+    call_ai,
+    invalidate_provider_cache,
+    parse_json_response,
+    resolve_active_provider,
+    stream_ai_messages,
+)
 from app.core.logging import get_logger
 
 __all__ = [
@@ -19,6 +27,8 @@ __all__ = [
     "invalidate_ai_runtime_cache",
     "load_ai_runtime",
     "parse_json_response",
+    "prepare_llm_chat",
+    "stream_llm_chat",
 ]
 
 logger = get_logger(__name__)
@@ -133,3 +143,49 @@ async def call_llm_json(
     except ValueError:
         logger.warning("llm_json_unparsed", task=task, preview=content[:200])
         return None, content
+
+
+async def prepare_llm_chat(
+    *,
+    task: str,
+    system_prompt: str | None = None,
+    force: bool = False,
+    provider: str | None = None,
+    model: str | None = None,
+) -> tuple[ProviderConfig, str, str]:
+    """Chuẩn bị cấu hình provider, tên model và system prompt trước khi mở phiên chat hoặc stream."""
+    cfg = await load_ai_runtime()
+    if not cfg["enabled"] and not force:
+        raise RuntimeError("ai_temporarily_disabled")
+    resolved_prompt = resolve_system_prompt(task, system_prompt, cfg["prompts"])
+    provider_cfg, resolved_model = await resolve_active_provider(provider, model)
+    return provider_cfg, resolved_model, resolved_prompt
+
+
+async def stream_llm_chat(
+    *,
+    task: str = "chat",
+    system_prompt: str | None = None,
+    user_prompt: str,
+    history: list[dict[str, str]] | None = None,
+    max_tokens: int = 1500,
+    temperature: float = 0.4,
+    force: bool = False,
+) -> tuple[str, AsyncIterator[str]]:
+    """Mở luồng stream chat nhiều lượt; kiểm tra sẵn cấu hình provider trước khi trả về bộ phát chunk."""
+    provider_cfg, resolved_model, resolved_prompt = await prepare_llm_chat(
+        task=task,
+        system_prompt=system_prompt,
+        force=force,
+    )
+    stream = stream_ai_messages(
+        provider_cfg,
+        task=task,
+        model=resolved_model,
+        system_prompt=resolved_prompt,
+        user_prompt=user_prompt,
+        history=history,
+        temperature=temperature,
+        max_tokens=max_tokens,
+    )
+    return resolved_model, stream

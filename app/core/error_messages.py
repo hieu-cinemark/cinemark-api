@@ -290,6 +290,18 @@ ERROR_CATALOG: dict[str, dict[str, str]] = {
         "vi": "AI không trả lời được: {detail}.",
         "en": "AI could not answer: {detail}",
     },
+    "ai_not_configured": {
+        "vi": "Chưa cấu hình nhà cung cấp AI đang hoạt động.",
+        "en": "No active AI provider is configured",
+    },
+    "ai_temporarily_unavailable": {
+        "vi": "AI tạm không dùng được, hãy thử lại sau.",
+        "en": "AI is temporarily unavailable, please try again later",
+    },
+    "assistant_question_required": {
+        "vi": "Cần nhập câu hỏi cho trợ lý.",
+        "en": "A question is required",
+    },
     "ai_models_fetch_failed": {
         "vi": "Không lấy được danh sách model từ {url}/models ({error_type}).",
         "en": "Could not fetch the model list from {url}/models ({error_type})",

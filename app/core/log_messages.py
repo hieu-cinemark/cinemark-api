@@ -66,6 +66,7 @@ MESSAGES: dict[str, str] = {
     "ai_runtime_synced": "Đã đồng bộ cấu hình AI sang D1",
     "ai_settings_load_failed": "Không đọc được cài đặt AI",
     "ai_settings_updated": "Đã cập nhật cài đặt AI",
+    "assistant_stream_failed": "Stream Trợ lý chat thất bại giữa chừng",
     "author_model_labelled": "Mô hình tầng tác giả: đã gắn nhãn tác giả chưa phân loại",
     "author_model_missing": "Mô hình tầng tác giả: chưa có file model, bỏ qua lượt gắn nhãn",
     "llm_json_call_failed": "Gọi AI lấy JSON thất bại",

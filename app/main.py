@@ -11,6 +11,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.ai.retrieval.factory import close_retriever
+from app.api.routes.assistant import router as assistant_router
 from app.api.routes.auth import router as auth_router
 from app.api.routes.facebook import router as facebook_router
 from app.api.routes.health import router as health_router
@@ -82,6 +83,7 @@ app.include_router(settings_import_router)
 app.include_router(omar_router)
 app.include_router(research_router)
 app.include_router(metadata_router)
+app.include_router(assistant_router)
 
 
 # ensure_default_crawl_schedules chỉ tạo sẵn một dòng mặc định cho tiện (xem docstring

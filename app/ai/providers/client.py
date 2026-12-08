@@ -13,6 +13,7 @@ import json
 import random
 import re
 import time
+from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from types import SimpleNamespace
 from typing import Any
@@ -418,6 +419,178 @@ async def call_ai(
                 await _fail_call(provider, task, resolved_model, platform, exc)
                 raise
     raise AssertionError("unreachable: retry loop always returns or raises")
+
+
+async def resolve_active_provider(provider: str | None = None, model: str | None = None) -> tuple[ProviderConfig, str]:
+    """Đọc cấu hình nhà cung cấp đang chọn và tên model từ cinemark-config-db; raise RuntimeError nếu thiếu."""
+    cfg = await load_provider(provider)
+    if cfg is None:
+        raise RuntimeError("ai_provider_not_configured")
+    resolved_model = (model or cfg.model or "").strip()
+    if not resolved_model:
+        raise RuntimeError(f"ai_provider_model_not_configured:{cfg.key}")
+    return cfg, resolved_model
+
+
+def _build_stream_params(
+    cfg: ProviderConfig,
+    *,
+    model: str,
+    messages: list[dict[str, str]],
+    temperature: float,
+    max_tokens: int | None,
+) -> dict[str, Any]:
+    """Tạo bộ tham số gửi tới OpenAI chat.completions cho luồng hội thoại nhiều lượt."""
+    params: dict[str, Any] = {
+        "model": model,
+        "messages": messages,
+        "temperature": temperature,
+    }
+    if max_tokens is not None:
+        params["max_tokens"] = max_tokens
+    if cfg.reasoning_effort:
+        params["reasoning_effort"] = cfg.reasoning_effort
+        if max_tokens is not None:
+            params["max_tokens"] = max_tokens + REASONING_TOKEN_HEADROOM
+    return params
+
+
+def _stream_in_thread(
+    cfg: ProviderConfig,
+    params: dict[str, Any],
+    loop: asyncio.AbstractEventLoop,
+    queue: asyncio.Queue[tuple[str, Any]],
+) -> None:
+    """Đọc stream OpenAI trong worker thread rồi đẩy từng mẩu chữ sang asyncio.Queue."""
+    client = client_for(cfg)
+
+    def push(kind: str, payload: Any) -> None:
+        loop.call_soon_threadsafe(queue.put_nowait, (kind, payload))
+
+    def drain(call_params: dict[str, Any]) -> tuple[Any, Any, int]:
+        emitted = 0
+        finish_reason = None
+        usage = None
+        for chunk in client.chat.completions.create(**call_params, stream=True, stream_options={"include_usage": True}):
+            if getattr(chunk, "usage", None) is not None:
+                usage = chunk.usage
+            if not chunk.choices:
+                continue
+            choice = chunk.choices[0]
+            if choice.delta and choice.delta.content:
+                emitted += 1
+                push("chunk", choice.delta.content)
+            finish_reason = choice.finish_reason or finish_reason
+        return finish_reason, usage, emitted
+
+    try:
+        try:
+            finish_reason, usage, _ = drain(params)
+        except Exception as exc:
+            if "temperature" not in str(exc).lower() or "temperature" not in params:
+                raise
+            without_temp = {key: value for key, value in params.items() if key != "temperature"}
+            finish_reason, usage, _ = drain(without_temp)
+        push("done", (finish_reason, usage))
+    except Exception as exc:  # noqa: BLE001 - đẩy ngoại lệ về vòng async để retry/log đúng chuẩn
+        push("error", exc)
+
+
+async def stream_ai_messages(
+    cfg: ProviderConfig,
+    *,
+    task: str,
+    model: str,
+    system_prompt: str,
+    user_prompt: str,
+    history: list[dict[str, str]] | None = None,
+    temperature: float = 0.4,
+    max_tokens: int | None = 1500,
+    platform: str | None = None,
+) -> AsyncIterator[str]:
+    """Stream từng mẩu nội dung của chat completion nhiều lượt có semaphore, retry 429 và ghi log usage."""
+    provider = cfg.key
+    messages: list[dict[str, str]] = [{"role": "system", "content": system_prompt or ""}]
+    if history:
+        messages.extend(history)
+    messages.append({"role": "user", "content": user_prompt})
+    params = _build_stream_params(
+        cfg,
+        model=model,
+        messages=messages,
+        temperature=temperature,
+        max_tokens=max_tokens,
+    )
+
+    logger.info(
+        "ai_call_started",
+        provider=provider,
+        task=task,
+        model=model,
+        platform=platform,
+        temperature=temperature,
+        max_tokens=max_tokens,
+        system_prompt_chars=len(system_prompt or ""),
+        user_prompt_chars=len(user_prompt or ""),
+        system_prompt=_preview(system_prompt or "", _PROMPT_LOG_CHARS),
+        user_prompt=_preview(user_prompt or "", _PROMPT_LOG_CHARS),
+    )
+
+    async with _concurrency_for(provider):
+        for attempt in range(1, _MAX_RATE_LIMIT_RETRIES + 1):
+            started = time.perf_counter()
+            loop = asyncio.get_running_loop()
+            queue: asyncio.Queue[tuple[str, Any]] = asyncio.Queue()
+            worker = loop.run_in_executor(None, _stream_in_thread, cfg, params, loop, queue)
+            pieces: list[str] = []
+            try:
+                while True:
+                    kind, payload = await queue.get()
+                    if kind == "chunk":
+                        pieces.append(payload)
+                        yield payload
+                        continue
+                    if kind == "error":
+                        raise payload
+                    finish_reason, raw_usage = payload
+                    break
+                await worker
+                latency_ms = int((time.perf_counter() - started) * 1000)
+                content = "".join(pieces)
+                usage = _usage_of(SimpleNamespace(usage=raw_usage))
+                result = AIResponse(
+                    ok=bool(content),
+                    provider=provider,
+                    task=task,
+                    model=model,
+                    content=content,
+                    finish_reason=str(finish_reason) if finish_reason else None,
+                    usage=usage,
+                    latency_ms=latency_ms,
+                    platform=platform,
+                )
+                logger.info("ai_call_finished", **result.as_log_fields())
+                if not content and str(finish_reason) == "length":
+                    logger.warning(
+                        "ai_call_truncated_empty",
+                        provider=provider,
+                        task=task,
+                        model=model,
+                        max_tokens=max_tokens,
+                        reasoning_effort=cfg.reasoning_effort or None,
+                    )
+                last_call_usage.set(usage)
+                return
+            except openai.RateLimitError as exc:
+                await asyncio.gather(worker, return_exceptions=True)
+                if pieces or attempt == _MAX_RATE_LIMIT_RETRIES:
+                    await _fail_rate_limited(provider, task, model, platform, exc, attempt)
+                    raise
+                await _wait_before_retry(provider, task, attempt)
+            except Exception as exc:
+                await asyncio.gather(worker, return_exceptions=True)
+                await _fail_call(provider, task, model, platform, exc)
+                raise
 
 
 def parse_json_response(response: str) -> dict | list:
