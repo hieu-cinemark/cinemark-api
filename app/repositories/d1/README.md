@@ -10,7 +10,8 @@ SQL trên D1 `cinemark-scraper`.
 | `topics.py` | chủ đề bình luận Worker đọc |
 | `press_reviews.py` | tin báo chí sau công chiếu |
 | `sql.py` | `compile_sql`, `d1_exec`, `d1_insert_many`, `json_values` |
-| `tables.py` | bảng dùng chung (khai ở đây để dựng query) |
+| `tables.py` | tên bảng dùng chung, mỗi tên trỏ tới Table trong `generated_tables.py` |
+| `generated_tables.py` | FILE SINH TỰ ĐỘNG: mọi bảng của 3 database D1 với đầy đủ cột (đừng sửa tay) |
 | `overview.py` | Số liệu tổng quan cho dashboard (đếm bài/bình luận theo nền tảng, chuỗi theo ngày) và hashtag đi kèm của từ khoá TikTok. |
 | `movies.py` | Phim: danh sách, tạo, sửa, tắt (bảng movies của D1 scraper) và slug. |
 | `report_data.py` | Dữ liệu cho báo cáo Social Topic: mẫu bình luận/bài, thống kê khía cạnh, đếm cảm xúc và ghi báo cáo. |
@@ -22,12 +23,35 @@ SQL trên D1 `cinemark-scraper`.
 Lưu ý: D1 tính tiền và giới hạn theo số dòng đọc. Đọc theo phim nên đi qua index `(movie_id, posted_at)` hoặc chia lô
 theo `post_id`; tránh `UPDATE ... WHERE sentiment IS NULL` quét toàn bảng.
 
+## Nơi khai báo bảng (một nguồn duy nhất)
+
+- Bảng D1 được khai báo MỘT chỗ: Drizzle ở `cinemark/apps/api/src/schema` (+ migration bên cinemark); `pnpm db:drift`
+  trong `cinemark/apps/api` kiểm tra Drizzle khớp D1 thật.
+- Phía Python không gõ tay danh sách cột. `generated_tables.py` được sinh từ schema D1 thật (chỉ đọc, PRAGMA) cho cả 3
+  database `scraper`, `app`, `config`. Tên biến trùng giữa các database thì thêm tiền tố database (`scraper_settings`,
+  `config_settings`); `TABLE_DATABASE` / `database_of(table)` cho biết bảng thuộc database nào.
+- Đổi schema xong (Drizzle + migration đã áp dụng lên D1) thì sinh lại file, từ thư mục gốc cinemark-api:
+
+      .venv/bin/python -m scripts.tools.gen_d1_tables           # ghi lại generated_tables.py
+      .venv/bin/python -m scripts.tools.gen_d1_tables --check   # chỉ kiểm tra có lệch D1 thật không
+
+  Test online `tests/test_generated_tables.py::test_generated_file_matches_live_d1` làm cùng việc (chạy với
+  `D1_ONLINE_TESTS=1`).
+- Quy tắc: Python không CREATE/ALTER bảng mới. Cần bảng/cột mới thì làm ở Drizzle + migration của cinemark, rồi sinh lại
+  file này. Mã runtime không còn hàm `_ensure_*` / `CREATE` / `ALTER` lên D1 (gỡ ở đợt 3, 07/12/2026); chỗ duy nhất còn
+  ALTER là cột `run` của `movie_post_daily` (post_rollup.py, chế độ live) vì cột đó chưa có trong D1.
+- `tables.py` giữ tên import quen thuộc (`posts`, `comments`, `config_settings`...) trỏ vào bảng sinh ra. Module không
+  còn tự khai `Table(...)`: cần bảng nào thì thêm một dòng alias vào `tables.py` rồi import từ đó.
+- `posts.py` / `comments.py`: gọi qua `post_repo` / `comment_repo` (ví dụ `post_repo.persist_post(...)`), không còn hàm tự do
+  bọc ngoài.
+
 ## Viết query
 
-Code mới dùng SQLAlchemy Core: bảng khai bằng `Table(..., metadata)` (bảng dùng chung ở `tables.py`, bảng riêng của
-module khai ngay trong module đó), dựng câu bằng `select` / `insert` / `update` rồi gọi `d1_exec`. SQLAlchemy chỉ dựng
-câu SQL, việc gửi, thử lại khi D1 quá tải và chọn database vẫn do `d1_query` làm. Bảng khai trong Python chỉ để dựng
-query, schema thật do migrations bên cinemark quản lý; không gọi `metadata.create_all`.
+Code mới dùng SQLAlchemy Core: bảng lấy từ `tables.py` (trỏ vào `generated_tables.py`), dựng câu bằng `select` / `insert` /
+`update` rồi gọi `d1_exec`. SQLAlchemy chỉ dựng câu SQL, việc gửi, thử lại khi D1 quá tải và chọn database vẫn do `d1_query`
+làm. Bảng trong Python chỉ để dựng query, schema thật do Drizzle + migrations bên cinemark quản lý; không gọi
+`metadata.create_all`. Test cần bảng trong SQLite thì dựng từ bảng sinh ra (`CreateTable(bảng)`), hoặc dùng
+`tests/d1_schema.py` (DDL thật của database config, có DEFAULT).
 
 Helper trong `sql.py`:
 
@@ -39,7 +63,7 @@ Helper trong `sql.py`:
 
 Viết SQL thuần với `d1_query` (kèm comment một dòng lý do) khi cần mẹo riêng của D1:
 
-- DDL và `PRAGMA` (`CREATE TABLE/INDEX`, `ALTER TABLE ... ADD COLUMN`, `PRAGMA table_info`).
+- `PRAGMA` đọc schema (`PRAGMA table_info`). KHÔNG viết DDL (`CREATE` / `ALTER`) trong mã runtime.
 - Dấu `+` chặn planner dùng index (vd. `+sentiment IS NULL`, `+aspects IS NULL`) - không dựng được bằng SQLAlchemy Core.
 - `INSERT ... SELECT ... FROM json_each` / `UNION` (ghi hàng loạt, upsert `channel_profiles` / `channel_niches`).
 
