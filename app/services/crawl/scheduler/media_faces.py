@@ -14,8 +14,14 @@ from app.services.media_faces import job
 logger = get_logger(__name__)
 
 TICK_EVERY = 600
+
+# Còn backlog (lượt trước có file) thì chỉ nghỉ ngắn rồi chạy tiếp.
+BACKLOG_PAUSE = 5
 _running: set[str] = set()
-_last_run: dict[str, float] = {}
+
+# Thời điểm lượt trước XONG, và lượt đó còn làm được việc hay không.
+_finished_at: dict[str, float] = {}
+_backlog: dict[str, bool] = {}
 
 
 def _run(name: str, coro_factory) -> None:
@@ -24,15 +30,21 @@ def _run(name: str, coro_factory) -> None:
         return
 
     _running.add(name)
-    _last_run[name] = time.monotonic()
 
     async def runner() -> None:
+        _backlog[name] = False
+
         try:
-            if result := await coro_factory():
+            result = await coro_factory()
+
+            if result:
                 logger.info("media_faces_job_finished", job=name, result=result)
+                _backlog[name] = result.get("files", 0) > 0
         except Exception as exc:  # noqa: BLE001 - lượt sau thử lại
             logger.warning("media_faces_job_failed", job=name, error=exc)
+            _backlog[name] = False
         finally:
+            _finished_at[name] = time.monotonic()
             _running.discard(name)
 
     spawn(runner())
@@ -43,7 +55,12 @@ async def media_faces_tick() -> None:
     if not settings.media_faces_enabled or not google_drive.configured():
         return
 
-    if time.monotonic() - _last_run.get("scan", 0.0) >= TICK_EVERY:
+    if _backlog.get("scan", False):
+        wait = BACKLOG_PAUSE
+    else:
+        wait = TICK_EVERY
+
+    if time.monotonic() - _finished_at.get("scan", float("-inf")) >= wait:
         _run("scan", job.run_tick)
 
     hour = now_vn().hour

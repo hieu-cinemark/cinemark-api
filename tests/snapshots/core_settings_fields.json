@@ -911,6 +911,14 @@
       "required": false,
       "alias": null,
       "validation_alias": "None"
+    },
+    "media_faces_video_batch": {
+      "annotation": "<class 'int'>",
+      "default": "5",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
     }
   },
   "model_config": {

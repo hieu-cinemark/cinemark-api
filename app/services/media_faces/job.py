@@ -96,7 +96,7 @@ async def run_tick() -> dict[str, int]:
 
     for project_id in await repo.active_projects():
         scanned = await scan_project(project_id, settings.media_faces_batch)
-        video_scanned = await scan_videos(project_id)
+        video_scanned = await scan_videos(project_id, settings.media_faces_video_batch)
         totals["files"] += scanned["files"]
         totals["faces"] += scanned["faces"]
         totals["files"] += video_scanned["files"]

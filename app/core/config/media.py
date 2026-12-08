@@ -19,3 +19,6 @@ class MediaSettings(BaseModel):
 
     # Số file quét mỗi lượt.
     media_faces_batch: int = 200
+
+    # Số video quét mỗi lượt mỗi project.
+    media_faces_video_batch: int = 5
