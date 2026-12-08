@@ -21,7 +21,7 @@ from app.ai.prompts.report import (
     TOPICS_DATA_PROMPT,
     TOPICS_SYSTEM_PROMPT,
 )
-from app.ai.providers.client import JSON_FENCE_RE, active_provider_key
+from app.ai.providers.client import active_provider_key
 from app.ai.runtime import call_llm, parse_json_response
 from app.core.logging import get_logger
 from app.repositories.d1.report_data import REPORT_POST_TEXT_CHARS
@@ -54,20 +54,8 @@ async def _generate[T](
     raise last_error
 
 
-def _first_json_object(response: str) -> Any:
-    """Như parse_json_response, nhưng model viết thêm chữ / một object thứ hai sau JSON ("Extra data")
-    thì vẫn lấy object đầu tiên."""
-    try:
-        return parse_json_response(response)
-    except json.JSONDecodeError as exc:
-        if exc.msg != "Extra data":
-            raise
-        text = JSON_FENCE_RE.sub("", response.strip())
-        return json.JSONDecoder().raw_decode(text)[0]
-
-
 def _parse_topics(response: str) -> dict[str, Any]:
-    parsed = _first_json_object(response)
+    parsed = parse_json_response(response)
     if not isinstance(parsed, dict) or not isinstance(parsed.get("top_10_topics"), list) or not parsed["top_10_topics"]:
         raise ValueError(f"unexpected topics shape: {json.dumps(parsed)[:200]!r}")
     # Thiếu trích dẫn (một phần của mẫu lớn) vẫn dùng được chủ đề; lời gọi gộp chọn trích dẫn từ phần khác.

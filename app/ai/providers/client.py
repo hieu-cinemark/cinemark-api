@@ -421,8 +421,24 @@ async def call_ai(
 
 
 def parse_json_response(response: str) -> dict | list:
-    """Bỏ khối code Markdown nếu model lỡ bọc câu trả lời JSON trong đó dù đã được dặn
-    không làm vậy, rồi json.loads(). Raise với mọi dữ liệu sai định dạng - bên gọi
-    nên bắt rộng và fail open."""
+    """Đọc JSON từ câu trả lời của model, rộng rãi theo thứ tự: bỏ khối code Markdown nếu model lỡ bọc câu trả lời trong đó
+    dù đã được dặn không làm vậy; json.loads; nếu dư dữ liệu ("Extra data": chữ hoặc object thứ hai phía sau) thì lấy giá trị
+    JSON đầu tiên; nếu có chữ phía trước thì đọc từ dấu "{" đầu tiên. Chỉ nhận object hoặc mảng. Raise json.JSONDecodeError
+    (lỗi của lần đọc đầu) với mọi dữ liệu còn lại sai định dạng - bên gọi nên bắt rộng và fail open."""
     cleaned = JSON_FENCE_RE.sub("", response.strip())
-    return json.loads(cleaned)
+    try:
+        return json.loads(cleaned)
+    except json.JSONDecodeError:
+        decoder = json.JSONDecoder()
+        starts = [0]
+        brace = cleaned.find("{")
+        if brace > 0:
+            starts.append(brace)
+        for start in starts:
+            try:
+                value = decoder.raw_decode(cleaned[start:])[0]
+            except json.JSONDecodeError:
+                continue  # vị trí này không đọc được: thử vị trí khác, hết chỗ thì ném lỗi của lần đọc đầu
+            if isinstance(value, dict | list):
+                return value
+        raise
