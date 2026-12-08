@@ -1,7 +1,9 @@
 """Hồi quy quét video, lưu đoạn và giữ kết quả khi ghi batch thất bại."""
 
 import asyncio
+import shutil
 import sqlite3
+import subprocess
 from pathlib import Path
 from unittest.mock import AsyncMock
 
@@ -191,3 +193,44 @@ def test_save_scan_is_atomic_and_preserves_manual_cover(monkeypatch):
         4000,
     )
     database.close()
+
+
+def test_output_size_scales_long_side_and_swaps_rotation():
+    """Cạnh dài thu về MAX_SIDE, rotation 90/270 đổi chỗ rộng/cao, ảnh nhỏ giữ nguyên."""
+    assert video._output_size(2160, 3840, 0) == (900, 1600)
+    assert video._output_size(3840, 2160, -90) == (900, 1600)
+    assert video._output_size(640, 480, 0) == (640, 480)
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None or shutil.which("ffprobe") is None, reason="ffmpeg not installed")
+def test_frames_ffmpeg_samples_one_frame_per_interval(tmp_path):
+    """Video 3 giây lấy mẫu 1000ms ra ~3 khung đúng kích thước, mốc thời gian cách đều."""
+    path = str(tmp_path / "test.mp4")
+    command = ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=duration=3:size=320x240:rate=25", path]
+    subprocess.run(command, check=True)
+
+    frames = list(video._frames_ffmpeg(path, 1000, 600))
+
+    assert 2 <= len(frames) <= 4
+    assert [t_ms for t_ms, _ in frames] == [index * 1000 for index in range(len(frames))]
+    assert frames[0][1].shape == (240, 320, 3)
+    assert frames[0][1].dtype == np.uint8
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None or shutil.which("ffprobe") is None, reason="ffmpeg not installed")
+def test_frames_ffmpeg_rejects_non_video(tmp_path):
+    """File không phải video thì báo lỗi, không trả khung."""
+    path = tmp_path / "bad.mp4"
+    path.write_bytes(b"not a video")
+
+    with pytest.raises(ValueError):
+        list(video._frames_ffmpeg(str(path), 1000, 10))
+
+
+def test_analyze_video_falls_back_to_opencv_without_ffmpeg(tmp_path, monkeypatch):
+    """Không có ffmpeg thì vẫn quét được bằng OpenCV."""
+    path = _movie(tmp_path / "fallback.mp4", [65] * 4)
+    monkeypatch.setattr(video.shutil, "which", lambda _name: None)
+    monkeypatch.setattr(video, "analyze_image", lambda *_args: [_face()])
+    [track] = video.analyze_video(path)
+    assert (track.t_start_ms, track.hits) == (0, 4)

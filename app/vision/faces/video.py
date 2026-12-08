@@ -5,15 +5,25 @@ Lấy mẫu khung hình, tái sử dụng phát hiện trong cảnh tĩnh và gh
 
 from __future__ import annotations
 
+import json
+import shutil
+import subprocess
+from collections.abc import Iterator
 from dataclasses import dataclass, replace
 from math import ceil, isfinite
 
 import cv2
 import numpy as np
 
+from app.core.logging import get_logger
 from app.vision.faces.pipeline import MAX_SIDE, analyze_image
 from app.vision.faces.quality import is_core
 from app.vision.faces.types import Face, FaceThresholds
+
+logger = get_logger(__name__)
+
+# Chỉ cảnh báo "không có ffmpeg" một lần cho mỗi tiến trình.
+_warned_no_ffmpeg = False
 
 # Ảnh xám thu nhỏ để so khung gần trùng: chênh trung bình (thang 0-255) dưới ngưỡng thì bỏ khung.
 DIFF_SIZE = (64, 36)
@@ -188,6 +198,171 @@ def _add_face(
     return best_track
 
 
+def _output_size(width: int, height: int, rotation: int) -> tuple[int, int]:
+    """Kích thước khung ra: xoay 90/270 thì đổi chỗ rộng/cao, cạnh dài thu về tối đa MAX_SIDE, làm tròn về số chẵn."""
+    if abs(rotation) % 180 == 90:
+        width, height = height, width
+
+    long_side = max(width, height)
+    scale = 1.0
+
+    if long_side > MAX_SIDE:
+        scale = MAX_SIDE / long_side
+
+    out_width = max(2, 2 * round(width * scale / 2))
+    out_height = max(2, 2 * round(height * scale / 2))
+
+    return out_width, out_height
+
+
+def _probe_video(path: str) -> tuple[int, int, int]:
+    """Dùng ffprobe lấy (rộng, cao, rotation) của luồng video đầu tiên."""
+    command = [
+        "ffprobe",
+        "-v",
+        "error",
+        "-select_streams",
+        "v:0",
+        "-show_entries",
+        "stream=width,height:stream_side_data=rotation",
+        "-of",
+        "json",
+        path,
+    ]
+    result = subprocess.run(command, capture_output=True, timeout=60, check=False)
+
+    if result.returncode != 0:
+        raise ValueError("Could not open video")
+
+    try:
+        streams = json.loads(result.stdout).get("streams") or []
+        stream = streams[0]
+        width = int(stream["width"])
+        height = int(stream["height"])
+    except ValueError, KeyError, IndexError, TypeError:
+        raise ValueError("Could not open video")
+
+    rotation = 0
+
+    for side_data in stream.get("side_data_list") or []:
+        if "rotation" in side_data:
+            rotation = round(float(side_data["rotation"]))
+
+    return width, height, rotation
+
+
+def _frames_ffmpeg(path: str, sample_every_ms: int, max_frames: int) -> Iterator[tuple[int, np.ndarray]]:
+    """Giải mã bằng ffmpeg, xuất mỗi sample_every_ms một khung BGR đã thu nhỏ. Khung thứ i có t_ms = i * sample_every_ms."""
+    width, height, rotation = _probe_video(path)
+    out_width, out_height = _output_size(width, height, rotation)
+    frame_bytes = out_width * out_height * 3
+    command = [
+        "ffmpeg",
+        "-nostdin",
+        "-v",
+        "error",
+        "-i",
+        path,
+        "-an",
+        "-sn",
+        "-vf",
+        f"fps=1000/{sample_every_ms},scale={out_width}:{out_height}",
+        "-frames:v",
+        str(max_frames),
+        "-f",
+        "rawvideo",
+        "-pix_fmt",
+        "bgr24",
+        "pipe:1",
+    ]
+    process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    frames_done = 0
+
+    try:
+        while frames_done < max_frames:
+            data = process.stdout.read(frame_bytes)
+
+            if len(data) < frame_bytes:
+                break
+
+            frame = np.frombuffer(data, dtype=np.uint8).reshape(out_height, out_width, 3)
+            yield frames_done * sample_every_ms, frame
+            frames_done += 1
+    finally:
+        if process.poll() is None:
+            process.kill()
+
+        process.stdout.close()
+        process.wait()
+
+    # Không ra được khung nào (lỗi giải mã hoặc video rỗng) thì báo lỗi như nhánh OpenCV.
+    if frames_done == 0:
+        raise ValueError("Could not decode video")
+
+
+def _frames_opencv(path: str, sample_every_ms: int, max_frames: int) -> Iterator[tuple[int, np.ndarray]]:
+    """Dự phòng khi không có ffmpeg: seek từng mốc bằng OpenCV (chậm với video 4K HEVC)."""
+    capture = cv2.VideoCapture(path)
+
+    if not capture.isOpened():
+        capture.release()
+        raise ValueError("Could not open video")
+
+    frames_done = 0
+    t_ms = 0
+
+    try:
+        while frames_done < max_frames:
+            if not capture.set(cv2.CAP_PROP_POS_MSEC, t_ms):
+                raise ValueError("Could not seek video")
+
+            ok, frame = capture.read()
+
+            if not ok:
+                if not frames_done:
+                    raise ValueError("Could not decode video")
+                break
+
+            yield t_ms, frame
+            frames_done += 1
+            t_ms += sample_every_ms
+    finally:
+        capture.release()
+
+
+def _sample_interval(path: str, sample_every_ms: int, max_frames: int) -> int:
+    """Khoảng cách giữa hai mốc lấy mẫu: video dài thì giãn ra để trải đều trong ngân sách max_frames."""
+    capture = cv2.VideoCapture(path)
+
+    try:
+        if not capture.isOpened():
+            raise ValueError("Could not open video")
+
+        fps = capture.get(cv2.CAP_PROP_FPS)
+        frame_count = capture.get(cv2.CAP_PROP_FRAME_COUNT)
+    finally:
+        capture.release()
+
+    interval = sample_every_ms
+
+    if fps > 0 and frame_count > 0 and isfinite(fps) and isfinite(frame_count):
+        duration_ms = ceil(frame_count * 1000 / fps)
+        interval = max(sample_every_ms, ceil(duration_ms / max_frames))
+
+    return interval
+
+
+def _warn_no_ffmpeg() -> None:
+    """Cảnh báo một lần: không có ffmpeg/ffprobe nên phải dùng seek OpenCV (chậm)."""
+    global _warned_no_ffmpeg
+
+    if _warned_no_ffmpeg:
+        return
+
+    _warned_no_ffmpeg = True
+    logger.warning("face_video_no_ffmpeg")
+
+
 def analyze_video(
     path: str,
     th: FaceThresholds | None = None,
@@ -203,41 +378,23 @@ def analyze_video(
     if min(sample_every_ms, max_frames, min_hits) <= 0:
         raise ValueError("Sampling options must be positive")
     th = th or FaceThresholds()
-    capture = cv2.VideoCapture(path)
+    interval = _sample_interval(path, sample_every_ms, max_frames)
+    gap_limit = max(MAX_GAP_MS, 2 * interval)
 
-    if not capture.isOpened():
-        capture.release()
-        raise ValueError("Could not open video")
+    if shutil.which("ffmpeg") and shutil.which("ffprobe"):
+        frames = _frames_ffmpeg(path, interval, max_frames)
+    else:
+        _warn_no_ffmpeg()
+        frames = _frames_opencv(path, interval, max_frames)
 
     open_tracks: list[_OpenTrack] = []
     finished: list[VideoFaceTrack] = []
     previous_gray: np.ndarray | None = None
     visible_tracks: list[_OpenTrack] = []
-    frames_done = 0
-    t_ms = 0
 
     try:
-        fps = capture.get(cv2.CAP_PROP_FPS)
-        frame_count = capture.get(cv2.CAP_PROP_FRAME_COUNT)
-        interval = sample_every_ms
-        if fps > 0 and frame_count > 0 and isfinite(fps) and isfinite(frame_count):
-            # Phân bố mốc trên cả video dài trong ngân sách lấy mẫu.
-            duration_ms = ceil(frame_count * 1000 / fps)
-            interval = max(sample_every_ms, ceil(duration_ms / max_frames))
-        gap_limit = max(MAX_GAP_MS, 2 * interval)
-        while frames_done < max_frames:
-            if not capture.set(cv2.CAP_PROP_POS_MSEC, t_ms):
-                raise ValueError("Could not seek video")
-            ok, frame = capture.read()
-
-            if not ok:
-                if not frames_done:
-                    raise ValueError("Could not decode video")
-                break
-
+        for t_ms, frame in frames:
             current_ms = t_ms
-            t_ms += interval
-            frames_done += 1
 
             # Bỏ khung gần trùng khung đã giữ để cảnh tĩnh không quét lặp.
             gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
@@ -270,7 +427,7 @@ def analyze_video(
             for face in analyze_image(frame, th):
                 visible_tracks.append(_add_face(open_tracks, frame, face, current_ms, th))
     finally:
-        capture.release()
+        frames.close()
 
     for track in open_tracks:
         if track.hits >= min_hits:

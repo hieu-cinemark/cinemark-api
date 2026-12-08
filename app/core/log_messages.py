@@ -344,6 +344,7 @@ MESSAGES: dict[str, str] = {
     "rag_vector_store_failed": "RAG: kho vector Qdrant lỗi",
     # --- gom ảnh theo khuôn mặt (app/services/media_faces) ---
     "face_model_loading": "Gom mặt: đang nạp model InsightFace",
+    "face_video_no_ffmpeg": "Gom mặt: máy không có ffmpeg/ffprobe, quét video bằng OpenCV seek (chậm với video 4K)",
     "media_faces_download_failed": "Gom mặt: tải ảnh từ Drive lỗi, lượt sau thử lại",
     "media_faces_job_failed": "Gom mặt: một lượt job lỗi, lượt sau thử lại",
     "media_faces_job_finished": "Gom mặt: xong một lượt job",
