@@ -1,6 +1,6 @@
 import httpx
 
-from app.services.news_articles import analysis_input, extract_article, parse_article
+from app.services.press.news_articles import analysis_input, extract_article, parse_article
 
 
 def html():

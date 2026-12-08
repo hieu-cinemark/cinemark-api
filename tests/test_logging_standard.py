@@ -21,7 +21,7 @@ VI = re.compile(r"[À-ỹ]")
 BANNED_KWARGS = {"exc", "err", "e", "cause", "message", "msg", "detail", "details", "error_message", "error_msg"}
 # Ngoại lệ có lý do: cấu hình logger của thư viện bên thứ ba (che API key của httpx).
 PRINT_ALLOWED: set[str] = set()
-STDLIB_LOGGING_ALLOWED = {"app/services/google_news.py"}
+STDLIB_LOGGING_ALLOWED = {"app/services/press/google_news.py"}
 
 
 def _files():

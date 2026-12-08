@@ -1,4 +1,4 @@
-from app.services.press_groups import select_groups, sync_enriched
+from app.services.press.press_groups import select_groups, sync_enriched
 
 
 def test_keeps_search_and_news_separate_with_shared_references():

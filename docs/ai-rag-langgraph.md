@@ -11,7 +11,7 @@ Tài liệu này chỉ chỗ đặt code, khung mẫu và các bẫy cần trán
 | Provider (Bee, tương thích OpenAI) | `app/ai/providers/client.py` | Đã tính chi phí vào ví Bee, trang "Ngân sách AI" đọc từ đây |
 | Cấu hình bật/tắt + prompt ghi đè | bảng `ai_settings` | `runtime.load_ai_runtime()`, cache 60 giây |
 | System prompt mặc định theo task | `app/ai/prompts/defaults.py` | Task không có prompt ghi đè thì rơi về đây |
-| Embedding | `app/ai/local/embedding.py` | `embed_texts(list[str]) -> np.ndarray (n, 384)`, đã chuẩn hoá, model `multilingual-e5-small` |
+| Embedding | `app/ml/embedding.py` | `embed_texts(list[str]) -> np.ndarray (n, 384)`, đã chuẩn hoá, model `multilingual-e5-small` |
 | Interface RAG | `app/ai/retrieval/base.py` | `Document`, `ScoredDocument`, `Embedder`, `VectorStore`, `Retriever`, `build_context` |
 | Job nền | `app/services/ai_jobs/` | Ví dụ nhiều bước: `review_angles.py` |
 
@@ -55,7 +55,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from app.ai.local.embedding import DIM, embed_texts
+from app.ml.embedding import DIM, embed_texts
 
 
 class E5Embedder:
@@ -76,7 +76,7 @@ from typing import Any
 
 from qdrant_client import AsyncQdrantClient, models
 
-from app.ai.local.embedding import DIM
+from app.ml.embedding import DIM
 from app.ai.retrieval.base import Document, ScoredDocument
 
 COLLECTION = "comments"

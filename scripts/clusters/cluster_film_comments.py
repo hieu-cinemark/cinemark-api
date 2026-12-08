@@ -24,8 +24,8 @@ from sqlalchemy import case, func, select
 
 from app.ai.tasks.sentiment_rules import rule_sentiment, strip_placeholders
 from app.core.logging import get_logger
-from app.services.topics.clustering import kmeans
-from app.ai.local.embedding import embed_texts
+from app.ml.clustering import kmeans
+from app.ml.embedding import embed_texts
 from app.repositories.d1.post_filters import relevant_post
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import comments as comments_table

@@ -6,7 +6,7 @@ from fastapi import APIRouter, Query
 
 from app.clients import google as google_free
 from app.schemas.research import GoogleNewsRequest
-from app.services import google_news, post_release_news, press_paging
+from app.services.press import google_news, post_release_news, press_paging
 
 router = APIRouter(prefix="/research", tags=["research"])
 

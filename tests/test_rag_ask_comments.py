@@ -11,7 +11,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from qdrant_client import AsyncQdrantClient
 
-from app.ai.local.embedding import DIM
+from app.ai.rag import ask_comments as service
 from app.ai.retrieval import factory, qdrant_store
 from app.ai.retrieval.base import Document, ScoredDocument
 from app.ai.retrieval.qdrant_store import QdrantVectorStore
@@ -19,7 +19,7 @@ from app.ai.retrieval.retriever import VectorRetriever
 from app.ai.tasks import ask_comments as task
 from app.api.routes import rag as rag_route
 from app.core.errors import UpstreamError, register_exception_handlers
-from app.services.rag import ask_comments as service
+from app.ml.embedding import DIM
 from scripts.jobs import load_qdrant
 
 _LOOP = asyncio.new_event_loop()

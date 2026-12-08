@@ -15,10 +15,10 @@ import numpy as np
 import pytest
 from qdrant_client import AsyncQdrantClient
 
-from app.ai.local.embedding import DIM
 from app.ai.retrieval import qdrant_store
 from app.ai.retrieval.base import Document, build_context
 from app.ai.retrieval.retriever import VectorRetriever
+from app.ml.embedding import DIM
 
 # Chấp nhận cả tên cũ (QdRantVectorStore) lẫn tên đã sửa (QdrantVectorStore).
 Store = getattr(qdrant_store, "QdrantVectorStore", None) or qdrant_store.QdRantVectorStore

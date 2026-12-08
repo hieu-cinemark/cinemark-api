@@ -9,7 +9,7 @@ Mọi thứ liên quan tới LLM và model AI.
 | `prompts/` | System prompt và khung user prompt của từng task |
 | `tasks/` | Logic từng tác vụ: phân loại, sinh report, kiểm tra câu trả lời AI |
 | `domain/` | Tri thức nghiệp vụ dùng trong prompt và hậu xử lý |
-| `local/` | Model chạy tại chỗ: ViSoBERT, embedding e5 |
+| `rag/` | Hỏi đáp trên bình luận (RAG) dùng `retrieval/` + `app/ml/embedding.py` |
 | `retrieval/` | Interface RAG; kho vector đã chọn là Qdrant (chưa cài đặt) |
 
 ## Thêm một task AI mới

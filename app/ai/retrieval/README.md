@@ -3,7 +3,7 @@
 Khung cho RAG (truy hồi ngữ cảnh rồi đưa vào prompt). Hiện chỉ có interface trong `base.py`, **chưa có bản cài đặt**:
 
 - `Document`, `ScoredDocument`: đoạn văn bản và điểm tương đồng.
-- `Embedder`: biến văn bản thành vector đã chuẩn hoá (bọc `app.ai.local.embedding`).
+- `Embedder`: biến văn bản thành vector đã chuẩn hoá (bọc `app.ml.embedding`).
 - `VectorStore`: lưu và tìm vector, lọc theo metadata (`movie_id`, `platform`...).
 - `Retriever`: trả tài liệu liên quan nhất cho một câu hỏi.
 - `build_context`: ghép tài liệu thành khối `[1] ... [2] ...` để chèn vào user prompt.

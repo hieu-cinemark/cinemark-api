@@ -1,5 +1,3 @@
-# app/services/rag/__init__.py  (file rỗng)
-# app/services/rag/ask_comments.py
 from __future__ import annotations
 
 from typing import Any

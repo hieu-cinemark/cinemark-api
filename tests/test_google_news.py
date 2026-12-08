@@ -9,7 +9,7 @@ from app.api.routes.research import router
 from app.core.config import settings
 from app.core.errors import UpstreamError, register_exception_handlers
 from app.schemas.research import GoogleNewsRequest
-from app.services import google_news
+from app.services.press import google_news
 
 
 @pytest.fixture(autouse=True)

@@ -16,7 +16,7 @@ from app.repositories.d1 import press_reviews
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import movies
 from app.schemas.research import GoogleNewsRequest
-from app.services import google_news, news_articles, press_groups, press_relevance
+from app.services.press import google_news, news_articles, press_groups, press_relevance
 
 logger = get_logger(__name__)
 INTERVAL = timedelta(days=3)

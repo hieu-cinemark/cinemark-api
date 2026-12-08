@@ -56,6 +56,18 @@ async def _news_tick() -> None:
     start_tick()
 
 
+async def _media_faces_tick() -> None:
+    """Gom mặt Media Assets. Import muộn: cv2/insightface chỉ cần khi bật media_faces_enabled."""
+    from app.core.config import settings
+
+    if not settings.media_faces_enabled:
+        return
+
+    from app.services.crawl.scheduler.media_faces import media_faces_tick
+
+    await media_faces_tick()
+
+
 async def _deep_crawl_tick() -> None:
     if await facebook_crawl_enabled():
         await crawl_lanes.run_deep_tick(now_vn())
@@ -87,6 +99,7 @@ TICKS: list[tuple[str, Callable[[], Awaitable[None]], bool]] = [
     ("stats_reconcile", ops.stats_reconcile_tick, False),
     ("post_rollup", ops.post_rollup_tick, False),
     ("deep_crawl", _deep_crawl_tick, False),
+    ("media_faces", _media_faces_tick, False),
     ("comment_hourly", attack.comment_hourly_tick, False),
     ("attack_detect", attack.attack_detect_tick, False),
 ]

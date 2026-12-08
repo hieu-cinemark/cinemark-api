@@ -18,7 +18,7 @@ from app.ai.tasks.sentiment_rules import cached_comment_labels, is_tag_or_icon, 
 from app.core.config import settings
 from app.core.logging import get_logger
 from app.core.time import today_vn
-from app.ai.local import visobert
+from app.ml import visobert
 from app.repositories.d1.post_filters import MIN_CONTENT_LENGTH
 
 logger = get_logger(__name__)

@@ -42,7 +42,7 @@ class FakeD1:
 
 def test_no_runtime_ddl_outside_allowed_files():
     offenders = []
-    for folder in ("app",):
+    for folder in ("app", "scripts"):
         for path in sorted((ROOT / folder).rglob("*.py")):
             relative = path.relative_to(ROOT).as_posix()
             if relative in DDL_ALLOWED or relative == "app/repositories/d1/generated_tables.py":

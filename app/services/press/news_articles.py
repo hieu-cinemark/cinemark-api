@@ -9,7 +9,7 @@ import httpx
 import trafilatura
 
 from app.core.logging import get_logger
-from app.services.news_images import HeadImages, allowed_article, image_url
+from app.services.press.news_images import HeadImages, allowed_article, image_url
 
 logger = get_logger(__name__)
 

@@ -5,7 +5,7 @@ import json
 
 from app.clients import google as g
 from app.schemas.research import GoogleNewsRequest
-from app.services import google_news
+from app.services.press import google_news
 
 RSS = """<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>t</title>
 <item><title>Review Mưa Đỏ: xúc động - VnExpress</title>

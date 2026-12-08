@@ -18,7 +18,7 @@ from app.ai.retrieval.base import Document
 from app.ai.retrieval.factory import new_client
 from app.ai.retrieval.qdrant_store import COLLECTION, QdrantVectorStore, ensure_collection
 from app.core.logging import get_logger
-from app.ai.local.embedding import DIM
+from app.ml.embedding import DIM
 from app.repositories.d1.sql import d1_exec, json_values
 from app.repositories.d1.tables import comments as comments_table
 

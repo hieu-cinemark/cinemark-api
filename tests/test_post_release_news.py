@@ -11,7 +11,7 @@ from app.repositories.d1 import press_reviews
 from app.repositories.d1 import sql as d1_sql
 from app.repositories.d1.sql import compile_sql
 from app.repositories.d1.tables import movie_press_reviews
-from app.services import post_release_news as news
+from app.services.press import post_release_news as news
 
 
 @pytest.fixture(autouse=True)

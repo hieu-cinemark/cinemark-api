@@ -24,7 +24,7 @@ from app.ai.domain.aspects import aspect_prompt_lines, parse_aspects
 from app.core.config import settings
 from app.core.jsonutil import read_jsonl
 from app.core.logging import get_logger
-from app.services.topics.text import normalize
+from app.ml.comment_text import normalize
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import movies as movies_table
 from app.repositories.d1.tables import posts as posts_table

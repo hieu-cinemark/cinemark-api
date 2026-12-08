@@ -1,4 +1,4 @@
-"""K-means trên vector bình luận (đã chuẩn hoá độ dài 1) cho bước gom cụm Social Topic - scripts/tools/cluster_film_comments.py.
+"""K-means trên vector bình luận (đã chuẩn hoá độ dài 1) cho bước gom cụm Social Topic - scripts/clusters/cluster_film_comments.py.
 
 14/11/2026: phần gán chủ đề cũ / gộp tâm / gọi Bee đặt tên của pipeline chủ đề trong API đã bỏ (pipeline hiện chạy trên Mac:
 embed_comments -> cluster_film_comments -> name_clusters -> summarize_clusters -> publish_clusters)."""

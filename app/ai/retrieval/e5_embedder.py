@@ -2,16 +2,16 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from app.ai.local.embedding import DIM, embed_texts
+from app.ml.embedding import DIM, embed_texts
 
 
 class E5Embedder:
-    """E5 embedding model."""
+    """Bộ embed văn bản bằng model E5 (bọc hàm embed_texts để dùng qua giao diện retrieval)."""
 
     dim = DIM
 
     def embed(self, texts: Sequence[str]) -> list[list[float]]:
-        """Embed a list of texts."""
+        """Embed danh sách văn bản, trả về list vector (rỗng nếu không có văn bản)."""
         if not texts:
             return []
 

@@ -26,7 +26,7 @@ from sqlalchemy import and_, literal, select
 
 from app.ai.tasks.sentiment_rules import rule_sentiment, with_parent_context
 from app.core.logging import get_logger
-from app.ai.local.embedding import embed_texts
+from app.ml.embedding import embed_texts
 from app.repositories.d1.sql import d1_exec, d1_query
 from app.repositories.d1.tables import comments as comments_table
 from app.repositories.d1.tables import posts as posts_table

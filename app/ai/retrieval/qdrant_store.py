@@ -6,8 +6,8 @@ from typing import Any
 
 from qdrant_client import AsyncQdrantClient, models
 
-from app.ai.local.embedding import DIM
 from app.ai.retrieval.base import Document, ScoredDocument
+from app.ml.embedding import DIM
 
 COLLECTION = "comments"
 _NAMESPACE = uuid.UUID("6f1c2a52-0000-4000-8000-000000000001")  # cố định để upsert lại cùng một điểm

@@ -7,7 +7,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 APP_DIR=/opt/cinemark-api
 
-"$APP_DIR/.venv/bin/python" -c "from app.ai.local.embedding import embed_texts; print(embed_texts(['thử']).shape)" \
+"$APP_DIR/.venv/bin/python" -c "from app.ml.embedding import embed_texts; print(embed_texts(['thử']).shape)" \
   || { echo "embedding model not usable in $APP_DIR/.venv (pip install -r requirements-ml.txt)"; exit 1; }
 sudo mkdir -p "$APP_DIR/data" && sudo chown app:app "$APP_DIR/data"
 

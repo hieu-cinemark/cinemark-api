@@ -1,7 +1,7 @@
 import pytest
 
 from app.core.errors import NotFoundError, UpstreamError
-from app.services import press_paging
+from app.services.press import press_paging
 
 
 def _snapshot(organic, press, sources=None):

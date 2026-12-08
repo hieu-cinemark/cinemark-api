@@ -1,7 +1,7 @@
 import httpx
 import pytest
 
-from app.services.news_images import HeadImages, allowed_article, publisher_image
+from app.services.press.news_images import HeadImages, allowed_article, publisher_image
 
 
 @pytest.mark.parametrize(

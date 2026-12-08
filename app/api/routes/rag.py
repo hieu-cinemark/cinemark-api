@@ -6,7 +6,7 @@ from typing import Any, Literal
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
-from app.services.rag.ask_comments import ask_comments
+from app.ai.rag.ask_comments import ask_comments
 from app.core.errors import UpstreamError
 from app.core.logging import get_logger
 

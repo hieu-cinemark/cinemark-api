@@ -10,7 +10,7 @@ import unicodedata
 from collections.abc import Awaitable, Callable
 from datetime import date, timedelta
 
-from app.services import news_articles
+from app.services.press import news_articles
 
 MIN_CONTENT_MENTIONS = 2
 MAX_DAYS_BEFORE_RELEASE = 365

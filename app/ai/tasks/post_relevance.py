@@ -17,7 +17,7 @@ from app.ai.prompts.post_relevance import POST_RELEVANCE_SYSTEM_PROMPT
 from app.ai.runtime import call_llm, parse_json_response
 from app.core.config import settings
 from app.core.logging import get_logger
-from app.ai.local import visobert_relevance
+from app.ml import visobert_relevance
 
 logger = get_logger(__name__)
 

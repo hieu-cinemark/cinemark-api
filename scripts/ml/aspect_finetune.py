@@ -35,7 +35,7 @@ import torch
 
 from app.core.jsonutil import read_json_file, read_jsonl
 from app.core.logging import get_logger
-from app.services.topics.text import normalize
+from app.ml.comment_text import normalize
 from scripts.common.torch_runtime import load_tokenizer, pick_device, train_steps, warmup_linear_scheduler
 from scripts.common.training_log import log_data, log_progress, log_saved
 from scripts.tools.aspect_probe import DATA_DIR, MIN_SUPPORT, SEED, _split, download

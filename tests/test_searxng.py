@@ -6,7 +6,7 @@ import pytest
 from app.core.config import settings
 from app.core.errors import UpstreamError
 from app.schemas.research import GoogleNewsRequest
-from app.services import google_news
+from app.services.press import google_news
 
 REPLY = {
     "results": [
