@@ -33,7 +33,7 @@ python -m app.workers.scheduler.main       # lịch cào và job nền
 pytest                                      # test
 ```
 
-Biến môi trường đầy đủ ở `.env.example` và `app/core/config.py`.
+Biến môi trường đầy đủ ở `.env.example` và `app/core/config/` (package tách theo mảng).
 
 ## Triển khai
 
@@ -48,7 +48,8 @@ Push lên `main` thì GitHub Actions deploy lên VPS (`deploy/vps/deploy-repo.sh
 | `app/clients/` | Client mỏng: D1, Kafka, Redis, R2, Telegram |
 | `app/repositories/` | Truy vấn SQL theo bảng (D1) và SQLite tại máy |
 | `app/services/` | Nghiệp vụ: cào, job AI, báo cáo, thống kê, vận hành |
-| `app/ai/` | Mọi thứ về LLM/model: provider, prompt, task, model tại chỗ, RAG |
+| `app/ai/` | Mọi thứ về LLM: provider, prompt, task, RAG |
+| `app/ml/` | Model học máy chạy tại chỗ: ViSoBERT, embedding, gom cụm, tầng tác giả |
 | `app/workers/` | Tiến trình chạy lâu: ingest, scheduler, lake writer |
 | `app/vision/` | Model đọc ảnh tại chỗ |
 | `scripts/` | Job chạy định kỳ, script train model, công cụ chạy tay |

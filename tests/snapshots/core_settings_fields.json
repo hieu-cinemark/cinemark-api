@@ -1,0 +1,948 @@
+{
+  "fields": {
+    "log_level": {
+      "annotation": "<class 'str'>",
+      "default": "'INFO'",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "log_format": {
+      "annotation": "<class 'str'>",
+      "default": "'console'",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "telegram_bot_token": {
+      "annotation": "str | None",
+      "default": "None",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "telegram_chat_id": {
+      "annotation": "str | None",
+      "default": "None",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "kafka_bootstrap_servers": {
+      "annotation": "<class 'str'>",
+      "default": "'localhost:9092'",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "redis_host": {
+      "annotation": "<class 'str'>",
+      "default": "'localhost'",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "redis_port": {
+      "annotation": "<class 'int'>",
+      "default": "6379",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "redis_db": {
+      "annotation": "<class 'int'>",
+      "default": "0",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "redis_password": {
+      "annotation": "str | None",
+      "default": "None",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "cors_origins": {
+      "annotation": "<class 'str'>",
+      "default": "'http://localhost:3000'",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "api_auth_key": {
+      "annotation": "str | None",
+      "default": "None",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "serpapi_api_key": {
+      "annotation": "str | None",
+      "default": "None",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "google_news_provider": {
+      "annotation": "<class 'str'>",
+      "default": "'rss'",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "serpapi_timeout_seconds": {
+      "annotation": "<class 'float'>",
+      "default": "120.0",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "web_search_provider": {
+      "annotation": "<class 'str'>",
+      "default": "'searxng'",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "searxng_url": {
+      "annotation": "<class 'str'>",
+      "default": "'http://127.0.0.1:8888'",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "searxng_timeout_seconds": {
+      "annotation": "<class 'float'>",
+      "default": "30.0",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "cloudflare_account_id": {
+      "annotation": "str | None",
+      "default": "None",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "cloudflare_api_token": {
+      "annotation": "str | None",
+      "default": "None",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "cloudflare_d1_database_id": {
+      "annotation": "str | None",
+      "default": "None",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "cloudflare_d1_app_database_id": {
+      "annotation": "str | None",
+      "default": "None",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "cloudflare_d1_config_database_id": {
+      "annotation": "str | None",
+      "default": "None",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "ai_jobs_enabled": {
+      "annotation": "<class 'bool'>",
+      "default": "True",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "review_angles_daily_batches": {
+      "annotation": "<class 'int'>",
+      "default": "600",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "db_mode": {
+      "annotation": "<class 'str'>",
+      "default": "'remote'",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "local_db_path": {
+      "annotation": "<class 'str'>",
+      "default": "'<REPO>/.local-db/scraper.sqlite'",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "spider_hub_consumer_log_path": {
+      "annotation": "<class 'str'>",
+      "default": "'<WORKSPACE>/spider-hub/consumer.log'",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "ingest_consumer_log_path": {
+      "annotation": "<class 'str'>",
+      "default": "'<REPO>/ingest_consumer.log'",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "visobert_enabled": {
+      "annotation": "<class 'bool'>",
+      "default": "True",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "visobert_min_confidence": {
+      "annotation": "<class 'float'>",
+      "default": "0.7",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "visobert_model_dir": {
+      "annotation": "<class 'str'>",
+      "default": "'models/visobert-cinemark'",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "visobert_batch_size": {
+      "annotation": "<class 'int'>",
+      "default": "32",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "comment_ai_enabled": {
+      "annotation": "<class 'bool'>",
+      "default": "False",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "visobert_relevance_enabled": {
+      "annotation": "<class 'bool'>",
+      "default": "True",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "visobert_relevance_model_dir": {
+      "annotation": "<class 'str'>",
+      "default": "'models/visobert-relevance-relabel'",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "visobert_relevance_related_min": {
+      "annotation": "<class 'float'>",
+      "default": "0.9",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "visobert_relevance_not_related_min": {
+      "annotation": "<class 'float'>",
+      "default": "0.95",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "ai_provider_concurrency": {
+      "annotation": "<class 'int'>",
+      "default": "2",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "ai_post_relevance_daily_cap": {
+      "annotation": "<class 'int'>",
+      "default": "30000",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "ai_ingest_relevance": {
+      "annotation": "<class 'bool'>",
+      "default": "False",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "relevance_rules_only": {
+      "annotation": "<class 'bool'>",
+      "default": "False",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "ingest_post_concurrency": {
+      "annotation": "<class 'int'>",
+      "default": "8",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "ingest_comment_concurrency": {
+      "annotation": "<class 'int'>",
+      "default": "8",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "facebook_crawl_lanes": {
+      "annotation": "<class 'bool'>",
+      "default": "True",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "facebook_background_crawl_enabled": {
+      "annotation": "<class 'bool'>",
+      "default": "False",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "facebook_deep_jobs_per_account_hour": {
+      "annotation": "<class 'float'>",
+      "default": "2.0",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "facebook_deep_jobs_max_per_hour": {
+      "annotation": "<class 'int'>",
+      "default": "60",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "facebook_deep_hours": {
+      "annotation": "<class 'str'>",
+      "default": "'06-22'",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "facebook_public_pages_enabled": {
+      "annotation": "<class 'bool'>",
+      "default": "True",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "facebook_public_pages_min_gap_minutes": {
+      "annotation": "<class 'int'>",
+      "default": "60",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "threads_channels_enabled": {
+      "annotation": "<class 'bool'>",
+      "default": "True",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "threads_channel_interval_hours": {
+      "annotation": "<class 'int'>",
+      "default": "6",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "threads_channels_min_gap_minutes": {
+      "annotation": "<class 'int'>",
+      "default": "60",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "youtube_continuous_batch": {
+      "annotation": "<class 'int'>",
+      "default": "3",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "youtube_continuous_min_gap_hours": {
+      "annotation": "<class 'float'>",
+      "default": "3",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "threads_channels_auto_add": {
+      "annotation": "<class 'int'>",
+      "default": "20",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "hashtag_discovery_time": {
+      "annotation": "<class 'str'>",
+      "default": "'05:30'",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "strict_relevance_movie_slugs": {
+      "annotation": "<class 'str'>",
+      "default": "'nguoi-duoc-chon,cong-tru-nhan-chia,nhat-quy-nhi-ma,em,tuyen-ngon-oc-lap,cao-thu-bi-a,nu-binh,vien-dan-cuoi-cung,huyet-thong,lai-chi-vao-tim-em'",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "common_phrase_movie_slugs": {
+      "annotation": "<class 'str'>",
+      "default": "'tren-con-duong-moi'",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "ambiguous_title_movie_slugs": {
+      "annotation": "<class 'str'>",
+      "default": "'nguoi-duoc-chon,cong-tru-nhan-chia,nguoi-me-xau,hoang-hau-cuoi-cung,bo-sua-bay,yeu-sai-yeu-lai,con-mat-thu-ba,chuyen-di-nho-doi,me-min'",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "youtube_strict_movie_slugs": {
+      "annotation": "<class 'str'>",
+      "default": "'con-mat-thu-ba,chuyen-di-nho-doi,me-min,nguoi-me-xau'",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "omar_api_base_url": {
+      "annotation": "<class 'str'>",
+      "default": "'https://dev.omar-thing.site/api/v1'",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "omar_round_minute": {
+      "annotation": "<class 'int'>",
+      "default": "20",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "omar_requests_per_hour": {
+      "annotation": "<class 'int'>",
+      "default": "0",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "omar_requests_per_minute": {
+      "annotation": "<class 'int'>",
+      "default": "10",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "omar_daily_reserve": {
+      "annotation": "<class 'int'>",
+      "default": "50",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "post_rollup_mode": {
+      "annotation": "<class 'str'>",
+      "default": "'off'",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "omar_concurrency": {
+      "annotation": "<class 'int'>",
+      "default": "8",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "omar_republish_hours": {
+      "annotation": "<class 'float'>",
+      "default": "48",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "omar_recrawl_days": {
+      "annotation": "<class 'int'>",
+      "default": "1",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "omar_comments_cadence": {
+      "annotation": "<class 'str'>",
+      "default": "'daily'",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "omar_comments_regrowth_min": {
+      "annotation": "<class 'int'>",
+      "default": "20",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "omar_comments_regrowth_ratio": {
+      "annotation": "<class 'float'>",
+      "default": "0.3",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "omar_comments_weekday": {
+      "annotation": "<class 'int'>",
+      "default": "0",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "omar_comments_time": {
+      "annotation": "<class 'str'>",
+      "default": "'01:00'",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "omar_comments_top_per_hashtag": {
+      "annotation": "<class 'int'>",
+      "default": "100",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "omar_comments_replies": {
+      "annotation": "<class 'bool'>",
+      "default": "True",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "omar_comments_budget_share": {
+      "annotation": "<class 'float'>",
+      "default": "0.5",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "omar_missing_recheck_hours": {
+      "annotation": "<class 'float'>",
+      "default": "24",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "omar_manual_requests_per_minute": {
+      "annotation": "<class 'int'>",
+      "default": "5",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "omar_recrawl_min_hours": {
+      "annotation": "<class 'float'>",
+      "default": "24",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "d1_max_concurrency": {
+      "annotation": "<class 'int'>",
+      "default": "8",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "omar_hashtag_info_days": {
+      "annotation": "<class 'int'>",
+      "default": "7",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "channel_profiles_interval_hours": {
+      "annotation": "<class 'float'>",
+      "default": "6",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "facebook_watch_pages_enabled": {
+      "annotation": "<class 'bool'>",
+      "default": "True",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "facebook_watch_pages_interval_hours": {
+      "annotation": "<class 'float'>",
+      "default": "3",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "facebook_watch_pages_per_round": {
+      "annotation": "<class 'int'>",
+      "default": "15",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "facebook_watch_pages_max_pages": {
+      "annotation": "<class 'int'>",
+      "default": "5",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "facebook_watch_pages_since_days": {
+      "annotation": "<class 'float'>",
+      "default": "14",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "irrelevant_post_purge_enabled": {
+      "annotation": "<class 'bool'>",
+      "default": "True",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "irrelevant_post_purge_time": {
+      "annotation": "<class 'str'>",
+      "default": "'03:00'",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "irrelevant_post_grace_hours": {
+      "annotation": "<class 'int'>",
+      "default": "24",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "r2_endpoint": {
+      "annotation": "str | None",
+      "default": "None",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "r2_access_key_id": {
+      "annotation": "str | None",
+      "default": "None",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "r2_secret_access_key": {
+      "annotation": "str | None",
+      "default": "None",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "lake_bucket": {
+      "annotation": "<class 'str'>",
+      "default": "'cinemark-lake'",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "ops_alerts_enabled": {
+      "annotation": "<class 'bool'>",
+      "default": "True",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "scheduler_in_web": {
+      "annotation": "<class 'bool'>",
+      "default": "True",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "ops_alerts_interval_minutes": {
+      "annotation": "<class 'int'>",
+      "default": "15",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "ops_alert_repeat_hours": {
+      "annotation": "<class 'float'>",
+      "default": "6",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "ops_omar_quota_alert_pct": {
+      "annotation": "<class 'float'>",
+      "default": "90",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "ops_omar_expiry_alert_days": {
+      "annotation": "<class 'int'>",
+      "default": "3",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "ops_omar_quota_early_hours": {
+      "annotation": "<class 'float'>",
+      "default": "6",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "ops_omar_error_rate_alert": {
+      "annotation": "<class 'float'>",
+      "default": "0.3",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "ops_omar_error_min_attempts": {
+      "annotation": "<class 'int'>",
+      "default": "50",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "ops_post_drought_hours": {
+      "annotation": "<class 'float'>",
+      "default": "6",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "ops_comment_drought_hours": {
+      "annotation": "<class 'float'>",
+      "default": "6",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "ops_ai_wallet_window_hours": {
+      "annotation": "<class 'float'>",
+      "default": "1",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "qdrant_url": {
+      "annotation": "<class 'str'>",
+      "default": "'http://localhost:6333'",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "qdrant_api_key": {
+      "annotation": "str | None",
+      "default": "None",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    }
+  },
+  "model_config": {
+    "arbitrary_types_allowed": "True",
+    "case_sensitive": "False",
+    "cli_avoid_json": "False",
+    "cli_enforce_required": "False",
+    "cli_exit_on_error": "True",
+    "cli_flag_prefix_char": "'-'",
+    "cli_hide_none_type": "False",
+    "cli_ignore_unknown_args": "False",
+    "cli_implicit_flags": "False",
+    "cli_kebab_case": "False",
+    "cli_parse_args": "None",
+    "cli_parse_none_str": "None",
+    "cli_prefix": "''",
+    "cli_prog_name": "None",
+    "cli_shortcuts": "None",
+    "cli_show_env_vars": "False",
+    "cli_use_class_docs_for_groups": "False",
+    "enable_decoding": "True",
+    "env_file": "'<REPO>/.env'",
+    "env_file_depth": "0",
+    "env_file_encoding": "'utf-8'",
+    "env_ignore_empty": "False",
+    "env_nested_delimiter": "None",
+    "env_nested_max_split": "None",
+    "env_parse_enums": "None",
+    "env_parse_none_str": "None",
+    "env_prefix": "''",
+    "env_prefix_target": "'variable'",
+    "extra": "'ignore'",
+    "json_file": "None",
+    "json_file_encoding": "None",
+    "nested_model_default_partial_update": "False",
+    "protected_namespaces": "('model_validate', 'model_dump', 'settings_cached', 'settings_clear_cache', 'settings_customise_sources')",
+    "secrets_case_sensitive": "None",
+    "secrets_dir": "None",
+    "secrets_dir_max_size": "None",
+    "secrets_dir_missing": "None",
+    "secrets_nested_delimiter": "None",
+    "secrets_nested_subdir": "None",
+    "secrets_prefix": "None",
+    "toml_file": "None",
+    "validate_default": "True",
+    "yaml_config_section": "None",
+    "yaml_file": "None",
+    "yaml_file_encoding": "None"
+  },
+  "members": {
+    "ambiguous_title_movies": "property",
+    "common_phrase_movies": "property",
+    "copy": "method",
+    "cors_origins_list": "property",
+    "dict": "method",
+    "is_strict_movie": "method",
+    "json": "method",
+    "model_copy": "method",
+    "model_dump": "method",
+    "model_dump_json": "method",
+    "model_extra": "property",
+    "model_fields_set": "property",
+    "model_post_init": "method",
+    "strict_relevance_movies": "property",
+    "youtube_strict_movies": "property"
+  }
+}

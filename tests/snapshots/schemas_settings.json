@@ -1,0 +1,3567 @@
+{
+  "ACCOUNT_SECRET_FIELDS": {
+    "kind": "constant",
+    "value": "('password', 'totp_secret', 'cookie', 'token', 'email_password')"
+  },
+  "AccountCreate": {
+    "kind": "model",
+    "schema": {
+      "properties": {
+        "platform": {
+          "title": "Platform",
+          "type": "string"
+        },
+        "account_id": {
+          "title": "Account Id",
+          "type": "string"
+        },
+        "password": {
+          "default": "",
+          "title": "Password",
+          "type": "string"
+        },
+        "totp_secret": {
+          "default": "",
+          "title": "Totp Secret",
+          "type": "string"
+        },
+        "cookie": {
+          "default": "",
+          "title": "Cookie",
+          "type": "string"
+        },
+        "token": {
+          "default": "",
+          "title": "Token",
+          "type": "string"
+        },
+        "email": {
+          "default": "",
+          "title": "Email",
+          "type": "string"
+        },
+        "email_password": {
+          "default": "",
+          "title": "Email Password",
+          "type": "string"
+        },
+        "enabled": {
+          "default": true,
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "user_agent": {
+          "default": "",
+          "title": "User Agent",
+          "type": "string"
+        }
+      },
+      "required": [
+        "platform",
+        "account_id"
+      ],
+      "title": "AccountCreate",
+      "type": "object"
+    },
+    "field_validators": [],
+    "model_validators": []
+  },
+  "AccountCredentialsOut": {
+    "kind": "model",
+    "schema": {
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "integer"
+        },
+        "password": {
+          "default": "",
+          "title": "Password",
+          "type": "string"
+        },
+        "totp_secret": {
+          "default": "",
+          "title": "Totp Secret",
+          "type": "string"
+        },
+        "cookie": {
+          "default": "",
+          "title": "Cookie",
+          "type": "string"
+        },
+        "token": {
+          "default": "",
+          "title": "Token",
+          "type": "string"
+        },
+        "email_password": {
+          "default": "",
+          "title": "Email Password",
+          "type": "string"
+        },
+        "user_agent": {
+          "default": "",
+          "title": "User Agent",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "AccountCredentialsOut",
+      "type": "object"
+    },
+    "field_validators": [],
+    "model_validators": []
+  },
+  "AccountOut": {
+    "kind": "model",
+    "schema": {
+      "description": "Một tài khoản nền tảng trả về dashboard. Các trường bí mật (mật khẩu, cookie, token, TOTP...) luôn rỗng ở đây\n(xem `masked`); giá trị thật chỉ lấy qua `GET /settings/accounts/{id}/credentials`. Các cột pool/cooldown do\nspider-hub ghi, ở đây chỉ đọc và đều cho phép null để một dòng cũ không làm cả danh sách lỗi 500.",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "integer"
+        },
+        "platform": {
+          "title": "Platform",
+          "type": "string"
+        },
+        "account_id": {
+          "title": "Account Id",
+          "type": "string"
+        },
+        "password": {
+          "title": "Password",
+          "type": "string"
+        },
+        "totp_secret": {
+          "title": "Totp Secret",
+          "type": "string"
+        },
+        "cookie": {
+          "title": "Cookie",
+          "type": "string"
+        },
+        "token": {
+          "title": "Token",
+          "type": "string"
+        },
+        "email": {
+          "title": "Email",
+          "type": "string"
+        },
+        "email_password": {
+          "title": "Email Password",
+          "type": "string"
+        },
+        "enabled": {
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "title": "Updated At",
+          "type": "string"
+        },
+        "last_checked_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Last Checked At"
+        },
+        "last_check_status": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Last Check Status"
+        },
+        "last_check_note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Last Check Note"
+        },
+        "pool_status": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "active",
+          "title": "Pool Status"
+        },
+        "cooldown_until": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cooldown Until"
+        },
+        "consecutive_failures": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": 0,
+          "title": "Consecutive Failures"
+        },
+        "last_used_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Last Used At"
+        },
+        "secrets_set": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Secrets Set",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "platform",
+        "account_id",
+        "password",
+        "totp_secret",
+        "cookie",
+        "token",
+        "email",
+        "email_password",
+        "enabled",
+        "created_at",
+        "updated_at"
+      ],
+      "title": "AccountOut",
+      "type": "object"
+    },
+    "field_validators": [],
+    "model_validators": []
+  },
+  "AccountSetEnabled": {
+    "kind": "model",
+    "schema": {
+      "properties": {
+        "enabled": {
+          "title": "Enabled",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "enabled"
+      ],
+      "title": "AccountSetEnabled",
+      "type": "object"
+    },
+    "field_validators": [],
+    "model_validators": []
+  },
+  "AccountUpdate": {
+    "kind": "model",
+    "schema": {
+      "properties": {
+        "account_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Account Id"
+        },
+        "password": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Password"
+        },
+        "totp_secret": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Totp Secret"
+        },
+        "cookie": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cookie"
+        },
+        "token": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Token"
+        },
+        "email": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Email"
+        },
+        "email_password": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Email Password"
+        },
+        "enabled": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Enabled"
+        },
+        "user_agent": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "User Agent"
+        }
+      },
+      "title": "AccountUpdate",
+      "type": "object"
+    },
+    "field_validators": [],
+    "model_validators": []
+  },
+  "AiActiveProviderUpdate": {
+    "kind": "model",
+    "schema": {
+      "properties": {
+        "provider": {
+          "maxLength": 40,
+          "minLength": 1,
+          "pattern": "^[a-z0-9_-]+$",
+          "title": "Provider",
+          "type": "string"
+        }
+      },
+      "required": [
+        "provider"
+      ],
+      "title": "AiActiveProviderUpdate",
+      "type": "object"
+    },
+    "field_validators": [],
+    "model_validators": []
+  },
+  "AiModelsOut": {
+    "kind": "model",
+    "schema": {
+      "properties": {
+        "models": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Models",
+          "type": "array"
+        }
+      },
+      "required": [
+        "models"
+      ],
+      "title": "AiModelsOut",
+      "type": "object"
+    },
+    "field_validators": [],
+    "model_validators": []
+  },
+  "AiModelsRequest": {
+    "kind": "model",
+    "schema": {
+      "description": "Lấy danh sách model của một nhà cung cấp để chọn: api_key trống thì dùng key đã lưu của `key`.",
+      "properties": {
+        "base_url": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Base Url",
+          "type": "string"
+        },
+        "api_key": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Api Key"
+        },
+        "key": {
+          "anyOf": [
+            {
+              "maxLength": 40,
+              "pattern": "^[a-z0-9_-]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Key"
+        }
+      },
+      "required": [
+        "base_url"
+      ],
+      "title": "AiModelsRequest",
+      "type": "object"
+    },
+    "field_validators": [],
+    "model_validators": []
+  },
+  "AiPromptOut": {
+    "kind": "model",
+    "schema": {
+      "properties": {
+        "task": {
+          "title": "Task",
+          "type": "string"
+        },
+        "system_prompt": {
+          "title": "System Prompt",
+          "type": "string"
+        },
+        "default_system_prompt": {
+          "title": "Default System Prompt",
+          "type": "string"
+        }
+      },
+      "required": [
+        "task",
+        "system_prompt",
+        "default_system_prompt"
+      ],
+      "title": "AiPromptOut",
+      "type": "object"
+    },
+    "field_validators": [],
+    "model_validators": []
+  },
+  "AiProviderOut": {
+    "kind": "model",
+    "schema": {
+      "properties": {
+        "key": {
+          "title": "Key",
+          "type": "string"
+        },
+        "base_url": {
+          "title": "Base Url",
+          "type": "string"
+        },
+        "api_key_set": {
+          "title": "Api Key Set",
+          "type": "boolean"
+        },
+        "model": {
+          "title": "Model",
+          "type": "string"
+        },
+        "reasoning_effort": {
+          "default": "",
+          "title": "Reasoning Effort",
+          "type": "string"
+        },
+        "active": {
+          "default": false,
+          "title": "Active",
+          "type": "boolean"
+        },
+        "updated_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Updated At"
+        }
+      },
+      "required": [
+        "key",
+        "base_url",
+        "api_key_set",
+        "model"
+      ],
+      "title": "AiProviderOut",
+      "type": "object"
+    },
+    "field_validators": [],
+    "model_validators": []
+  },
+  "AiProviderUpdate": {
+    "kind": "model",
+    "schema": {
+      "properties": {
+        "base_url": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Base Url",
+          "type": "string"
+        },
+        "api_key": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Api Key"
+        },
+        "model": {
+          "default": "",
+          "maxLength": 120,
+          "title": "Model",
+          "type": "string"
+        },
+        "reasoning_effort": {
+          "anyOf": [
+            {
+              "maxLength": 20,
+              "pattern": "^[a-z]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reasoning Effort"
+        }
+      },
+      "required": [
+        "base_url"
+      ],
+      "title": "AiProviderUpdate",
+      "type": "object"
+    },
+    "field_validators": [],
+    "model_validators": []
+  },
+  "AiSettingsOut": {
+    "kind": "model",
+    "schema": {
+      "$defs": {
+        "AiPromptOut": {
+          "properties": {
+            "task": {
+              "title": "Task",
+              "type": "string"
+            },
+            "system_prompt": {
+              "title": "System Prompt",
+              "type": "string"
+            },
+            "default_system_prompt": {
+              "title": "Default System Prompt",
+              "type": "string"
+            }
+          },
+          "required": [
+            "task",
+            "system_prompt",
+            "default_system_prompt"
+          ],
+          "title": "AiPromptOut",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "enabled": {
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "model": {
+          "title": "Model",
+          "type": "string"
+        },
+        "configured": {
+          "title": "Configured",
+          "type": "boolean"
+        },
+        "prompts": {
+          "items": {
+            "$ref": "#/$defs/AiPromptOut"
+          },
+          "title": "Prompts",
+          "type": "array"
+        },
+        "active_provider": {
+          "default": "",
+          "title": "Active Provider",
+          "type": "string"
+        },
+        "updated_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Updated At"
+        }
+      },
+      "required": [
+        "enabled",
+        "model",
+        "configured",
+        "prompts"
+      ],
+      "title": "AiSettingsOut",
+      "type": "object"
+    },
+    "field_validators": [],
+    "model_validators": []
+  },
+  "AiSettingsUpdate": {
+    "kind": "model",
+    "schema": {
+      "properties": {
+        "enabled": {
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "prompts": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Prompts",
+          "type": "object"
+        }
+      },
+      "required": [
+        "enabled"
+      ],
+      "title": "AiSettingsUpdate",
+      "type": "object"
+    },
+    "field_validators": [],
+    "model_validators": []
+  },
+  "CleanupRunHistoryEntry": {
+    "kind": "model",
+    "schema": {
+      "properties": {
+        "started_at": {
+          "format": "date-time",
+          "title": "Started At",
+          "type": "string"
+        },
+        "finished_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Finished At"
+        },
+        "dry_run": {
+          "title": "Dry Run",
+          "type": "boolean"
+        },
+        "triggered_by": {
+          "enum": [
+            "schedule",
+            "manual"
+          ],
+          "title": "Triggered By",
+          "type": "string"
+        },
+        "posts_deleted": {
+          "default": 0,
+          "title": "Posts Deleted",
+          "type": "integer"
+        },
+        "comments_deleted": {
+          "default": 0,
+          "title": "Comments Deleted",
+          "type": "integer"
+        },
+        "snapshots_deleted": {
+          "default": 0,
+          "title": "Snapshots Deleted",
+          "type": "integer"
+        },
+        "batches": {
+          "default": 0,
+          "title": "Batches",
+          "type": "integer"
+        },
+        "remaining_posts": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Remaining Posts"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Error"
+        }
+      },
+      "required": [
+        "started_at",
+        "dry_run",
+        "triggered_by"
+      ],
+      "title": "CleanupRunHistoryEntry",
+      "type": "object"
+    },
+    "field_validators": [],
+    "model_validators": []
+  },
+  "CleanupSettings": {
+    "kind": "model",
+    "schema": {
+      "properties": {
+        "run_time": {
+          "default": "03:00",
+          "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+          "title": "Run Time",
+          "type": "string"
+        },
+        "enabled": {
+          "default": true,
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "grace_hours": {
+          "default": 24,
+          "maximum": 720,
+          "minimum": 0,
+          "title": "Grace Hours",
+          "type": "integer"
+        }
+      },
+      "title": "CleanupSettings",
+      "type": "object"
+    },
+    "field_validators": [],
+    "model_validators": []
+  },
+  "CleanupSettingsOut": {
+    "kind": "model",
+    "schema": {
+      "$defs": {
+        "CleanupSettings": {
+          "properties": {
+            "run_time": {
+              "default": "03:00",
+              "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+              "title": "Run Time",
+              "type": "string"
+            },
+            "enabled": {
+              "default": true,
+              "title": "Enabled",
+              "type": "boolean"
+            },
+            "grace_hours": {
+              "default": 24,
+              "maximum": 720,
+              "minimum": 0,
+              "title": "Grace Hours",
+              "type": "integer"
+            }
+          },
+          "title": "CleanupSettings",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "values": {
+          "$ref": "#/$defs/CleanupSettings"
+        },
+        "defaults": {
+          "$ref": "#/$defs/CleanupSettings"
+        },
+        "last_run_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Last Run At"
+        },
+        "last_run_summary": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Last Run Summary"
+        },
+        "running": {
+          "default": false,
+          "title": "Running",
+          "type": "boolean"
+        },
+        "updated_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Updated At"
+        }
+      },
+      "required": [
+        "values",
+        "defaults"
+      ],
+      "title": "CleanupSettingsOut",
+      "type": "object"
+    },
+    "field_validators": [],
+    "model_validators": []
+  },
+  "CleanupSettingsUpdate": {
+    "kind": "model",
+    "schema": {
+      "properties": {
+        "run_time": {
+          "anyOf": [
+            {
+              "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Run Time"
+        },
+        "enabled": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Enabled"
+        },
+        "grace_hours": {
+          "anyOf": [
+            {
+              "maximum": 720,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Grace Hours"
+        }
+      },
+      "title": "CleanupSettingsUpdate",
+      "type": "object"
+    },
+    "field_validators": [],
+    "model_validators": []
+  },
+  "CommentScheduleOut": {
+    "kind": "model",
+    "schema": {
+      "properties": {
+        "platform": {
+          "title": "Platform",
+          "type": "string"
+        },
+        "run_time": {
+          "title": "Run Time",
+          "type": "string"
+        },
+        "enabled": {
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "top_n": {
+          "title": "Top N",
+          "type": "integer"
+        },
+        "last_triggered_date": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Last Triggered Date"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "title": "Updated At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "platform",
+        "run_time",
+        "enabled",
+        "top_n",
+        "updated_at"
+      ],
+      "title": "CommentScheduleOut",
+      "type": "object"
+    },
+    "field_validators": [],
+    "model_validators": []
+  },
+  "CommentScheduleUpdate": {
+    "kind": "model",
+    "schema": {
+      "properties": {
+        "run_time": {
+          "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+          "title": "Run Time",
+          "type": "string"
+        },
+        "enabled": {
+          "default": true,
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "top_n": {
+          "default": 15,
+          "maximum": 500,
+          "minimum": 1,
+          "title": "Top N",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "run_time"
+      ],
+      "title": "CommentScheduleUpdate",
+      "type": "object"
+    },
+    "field_validators": [],
+    "model_validators": []
+  },
+  "CrawlScheduleOut": {
+    "kind": "model",
+    "schema": {
+      "properties": {
+        "platform": {
+          "title": "Platform",
+          "type": "string"
+        },
+        "run_time": {
+          "title": "Run Time",
+          "type": "string"
+        },
+        "run_times": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Run Times",
+          "type": "array"
+        },
+        "enabled": {
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "last_triggered_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Last Triggered Date"
+        },
+        "nurture_before": {
+          "default": false,
+          "title": "Nurture Before",
+          "type": "boolean"
+        },
+        "nurture_after": {
+          "default": false,
+          "title": "Nurture After",
+          "type": "boolean"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "title": "Updated At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "platform",
+        "run_time",
+        "enabled",
+        "updated_at"
+      ],
+      "title": "CrawlScheduleOut",
+      "type": "object"
+    },
+    "field_validators": [],
+    "model_validators": []
+  },
+  "CrawlScheduleUpdate": {
+    "kind": "model",
+    "schema": {
+      "properties": {
+        "run_time": {
+          "anyOf": [
+            {
+              "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Run Time"
+        },
+        "run_times": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Run Times"
+        },
+        "enabled": {
+          "default": true,
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "nurture_before": {
+          "default": false,
+          "title": "Nurture Before",
+          "type": "boolean"
+        },
+        "nurture_after": {
+          "default": false,
+          "title": "Nurture After",
+          "type": "boolean"
+        }
+      },
+      "title": "CrawlScheduleUpdate",
+      "type": "object"
+    },
+    "field_validators": [],
+    "model_validators": [
+      "_merge_run_times"
+    ]
+  },
+  "DiscoverySettings": {
+    "kind": "model",
+    "schema": {
+      "description": "Công tắc AI tự thêm nguồn cào (hashtag TikTok, câu tìm kiếm FB/Threads, trang nguồn FB) - xem\napp/services/scheduler/discovery.discovery_enabled. Tắt: chỉ cào các từ khoá / trang đang có.",
+      "properties": {
+        "enabled": {
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "updated_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Updated At"
+        }
+      },
+      "required": [
+        "enabled"
+      ],
+      "title": "DiscoverySettings",
+      "type": "object"
+    },
+    "field_validators": [],
+    "model_validators": []
+  },
+  "DiscoverySettingsUpdate": {
+    "kind": "model",
+    "schema": {
+      "properties": {
+        "enabled": {
+          "title": "Enabled",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "enabled"
+      ],
+      "title": "DiscoverySettingsUpdate",
+      "type": "object"
+    },
+    "field_validators": [],
+    "model_validators": []
+  },
+  "FilterKeywordCategory": {
+    "kind": "other",
+    "value": "typing.Literal['movie_relevant', 'spam_offtopic']"
+  },
+  "FilterKeywordCreate": {
+    "kind": "model",
+    "schema": {
+      "properties": {
+        "keyword": {
+          "title": "Keyword",
+          "type": "string"
+        },
+        "category": {
+          "enum": [
+            "movie_relevant",
+            "spam_offtopic"
+          ],
+          "title": "Category",
+          "type": "string"
+        },
+        "enabled": {
+          "default": true,
+          "title": "Enabled",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "keyword",
+        "category"
+      ],
+      "title": "FilterKeywordCreate",
+      "type": "object"
+    },
+    "field_validators": [],
+    "model_validators": []
+  },
+  "FilterKeywordOut": {
+    "kind": "model",
+    "schema": {
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "integer"
+        },
+        "keyword": {
+          "title": "Keyword",
+          "type": "string"
+        },
+        "category": {
+          "enum": [
+            "movie_relevant",
+            "spam_offtopic"
+          ],
+          "title": "Category",
+          "type": "string"
+        },
+        "enabled": {
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "title": "Updated At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "keyword",
+        "category",
+        "enabled",
+        "created_at",
+        "updated_at"
+      ],
+      "title": "FilterKeywordOut",
+      "type": "object"
+    },
+    "field_validators": [],
+    "model_validators": []
+  },
+  "FilterKeywordUpdate": {
+    "kind": "model",
+    "schema": {
+      "properties": {
+        "keyword": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Keyword"
+        },
+        "category": {
+          "anyOf": [
+            {
+              "enum": [
+                "movie_relevant",
+                "spam_offtopic"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Category"
+        },
+        "enabled": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Enabled"
+        }
+      },
+      "title": "FilterKeywordUpdate",
+      "type": "object"
+    },
+    "field_validators": [],
+    "model_validators": []
+  },
+  "ImportCommitRequest": {
+    "kind": "model",
+    "schema": {
+      "properties": {
+        "target": {
+          "enum": [
+            "accounts",
+            "proxies"
+          ],
+          "title": "Target",
+          "type": "string"
+        },
+        "platform": {
+          "title": "Platform",
+          "type": "string"
+        },
+        "rows": {
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "title": "Rows",
+          "type": "array"
+        }
+      },
+      "required": [
+        "target",
+        "platform",
+        "rows"
+      ],
+      "title": "ImportCommitRequest",
+      "type": "object"
+    },
+    "field_validators": [],
+    "model_validators": []
+  },
+  "ImportCommitResponse": {
+    "kind": "model",
+    "schema": {
+      "properties": {
+        "created": {
+          "title": "Created",
+          "type": "integer"
+        },
+        "failed": {
+          "title": "Failed",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "created",
+        "failed"
+      ],
+      "title": "ImportCommitResponse",
+      "type": "object"
+    },
+    "field_validators": [],
+    "model_validators": []
+  },
+  "ImportParseRequest": {
+    "kind": "model",
+    "schema": {
+      "properties": {
+        "target": {
+          "enum": [
+            "accounts",
+            "proxies"
+          ],
+          "title": "Target",
+          "type": "string"
+        },
+        "format_hint": {
+          "title": "Format Hint",
+          "type": "string"
+        },
+        "content": {
+          "title": "Content",
+          "type": "string"
+        }
+      },
+      "required": [
+        "target",
+        "format_hint",
+        "content"
+      ],
+      "title": "ImportParseRequest",
+      "type": "object"
+    },
+    "field_validators": [],
+    "model_validators": []
+  },
+  "ImportParseResponse": {
+    "kind": "model",
+    "schema": {
+      "properties": {
+        "rows": {
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "title": "Rows",
+          "type": "array"
+        }
+      },
+      "required": [
+        "rows"
+      ],
+      "title": "ImportParseResponse",
+      "type": "object"
+    },
+    "field_validators": [],
+    "model_validators": []
+  },
+  "MAX_CRAWL_RUNS_PER_DAY": {
+    "kind": "constant",
+    "value": "8"
+  },
+  "MIN_CRAWL_RUN_GAP_MINUTES": {
+    "kind": "constant",
+    "value": "60"
+  },
+  "NurtureRequest": {
+    "kind": "model",
+    "schema": {
+      "properties": {
+        "platform": {
+          "default": "all",
+          "enum": [
+            "threads",
+            "all"
+          ],
+          "title": "Platform",
+          "type": "string"
+        },
+        "account_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Account Id"
+        },
+        "visits": {
+          "default": 3,
+          "maximum": 8,
+          "minimum": 0,
+          "title": "Visits",
+          "type": "integer"
+        }
+      },
+      "title": "NurtureRequest",
+      "type": "object"
+    },
+    "field_validators": [],
+    "model_validators": []
+  },
+  "NurtureResponse": {
+    "kind": "model",
+    "schema": {
+      "properties": {
+        "ok": {
+          "title": "Ok",
+          "type": "boolean"
+        },
+        "queued": {
+          "title": "Queued",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "ok",
+        "queued"
+      ],
+      "title": "NurtureResponse",
+      "type": "object"
+    },
+    "field_validators": [],
+    "model_validators": []
+  },
+  "OmarApiSettingsOut": {
+    "kind": "model",
+    "schema": {
+      "properties": {
+        "api_key_set": {
+          "title": "Api Key Set",
+          "type": "boolean"
+        },
+        "base_url": {
+          "title": "Base Url",
+          "type": "string"
+        },
+        "requests_per_minute": {
+          "default": 0,
+          "title": "Requests Per Minute",
+          "type": "integer"
+        },
+        "daily_requests": {
+          "default": 0,
+          "title": "Daily Requests",
+          "type": "integer"
+        },
+        "concurrency": {
+          "default": 0,
+          "title": "Concurrency",
+          "type": "integer"
+        },
+        "key_valid": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Key Valid"
+        },
+        "usage": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Usage"
+        },
+        "updated_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Updated At"
+        }
+      },
+      "required": [
+        "api_key_set",
+        "base_url"
+      ],
+      "title": "OmarApiSettingsOut",
+      "type": "object"
+    },
+    "field_validators": [],
+    "model_validators": []
+  },
+  "OmarApiSettingsUpdate": {
+    "kind": "model",
+    "schema": {
+      "properties": {
+        "api_key": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Api Key"
+        },
+        "base_url": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Base Url"
+        },
+        "requests_per_minute": {
+          "anyOf": [
+            {
+              "maximum": 10000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Requests Per Minute"
+        },
+        "daily_requests": {
+          "anyOf": [
+            {
+              "maximum": 10000000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Daily Requests"
+        },
+        "concurrency": {
+          "anyOf": [
+            {
+              "maximum": 64,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Concurrency"
+        }
+      },
+      "title": "OmarApiSettingsUpdate",
+      "type": "object"
+    },
+    "field_validators": [],
+    "model_validators": []
+  },
+  "ProxyCreate": {
+    "kind": "model",
+    "schema": {
+      "properties": {
+        "platform": {
+          "default": "all",
+          "title": "Platform",
+          "type": "string"
+        },
+        "proxy_url": {
+          "title": "Proxy Url",
+          "type": "string"
+        },
+        "username": {
+          "default": "",
+          "title": "Username",
+          "type": "string"
+        },
+        "password": {
+          "default": "",
+          "title": "Password",
+          "type": "string"
+        },
+        "login_use_proxy": {
+          "default": false,
+          "title": "Login Use Proxy",
+          "type": "boolean"
+        },
+        "ip_type": {
+          "default": "unknown",
+          "enum": [
+            "unknown",
+            "static",
+            "rotating"
+          ],
+          "title": "Ip Type",
+          "type": "string"
+        },
+        "enabled": {
+          "default": true,
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "provider_key": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Provider Key"
+        },
+        "provider_ref": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Provider Ref"
+        }
+      },
+      "required": [
+        "proxy_url"
+      ],
+      "title": "ProxyCreate",
+      "type": "object"
+    },
+    "field_validators": [
+      "_clean_credentials"
+    ],
+    "model_validators": []
+  },
+  "ProxyIpType": {
+    "kind": "other",
+    "value": "typing.Literal['unknown', 'static', 'rotating']"
+  },
+  "ProxyOut": {
+    "kind": "model",
+    "schema": {
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "integer"
+        },
+        "platform": {
+          "title": "Platform",
+          "type": "string"
+        },
+        "proxy_url": {
+          "title": "Proxy Url",
+          "type": "string"
+        },
+        "username": {
+          "title": "Username",
+          "type": "string"
+        },
+        "password": {
+          "title": "Password",
+          "type": "string"
+        },
+        "login_use_proxy": {
+          "title": "Login Use Proxy",
+          "type": "boolean"
+        },
+        "ip_type": {
+          "default": "unknown",
+          "enum": [
+            "unknown",
+            "static",
+            "rotating"
+          ],
+          "title": "Ip Type",
+          "type": "string"
+        },
+        "enabled": {
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "title": "Updated At",
+          "type": "string"
+        },
+        "pool_status": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "active",
+          "title": "Pool Status"
+        },
+        "cooldown_until": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cooldown Until"
+        },
+        "consecutive_failures": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": 0,
+          "title": "Consecutive Failures"
+        },
+        "last_used_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Last Used At"
+        },
+        "provider_key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Provider Key"
+        },
+        "provider_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Provider Ref"
+        },
+        "provider_last_used_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Provider Last Used At"
+        },
+        "provider_last_status": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Provider Last Status"
+        }
+      },
+      "required": [
+        "id",
+        "platform",
+        "proxy_url",
+        "username",
+        "password",
+        "login_use_proxy",
+        "enabled",
+        "created_at",
+        "updated_at"
+      ],
+      "title": "ProxyOut",
+      "type": "object"
+    },
+    "field_validators": [],
+    "model_validators": []
+  },
+  "ProxyProviderOut": {
+    "kind": "model",
+    "schema": {
+      "properties": {
+        "key": {
+          "title": "Key",
+          "type": "string"
+        },
+        "api_url": {
+          "title": "Api Url",
+          "type": "string"
+        },
+        "token_set": {
+          "title": "Token Set",
+          "type": "boolean"
+        },
+        "updated_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Updated At"
+        },
+        "last_used_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Last Used At"
+        },
+        "last_status": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Last Status"
+        },
+        "proxy_count": {
+          "default": 0,
+          "title": "Proxy Count",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "key",
+        "api_url",
+        "token_set"
+      ],
+      "title": "ProxyProviderOut",
+      "type": "object"
+    },
+    "field_validators": [],
+    "model_validators": []
+  },
+  "ProxyProviderUpdate": {
+    "kind": "model",
+    "schema": {
+      "description": "Cấu hình một nguồn proxy: một link reset + một key. Mọi nhà cung cấp dùng chung\nmột cơ chế nên không cần phân loại.",
+      "properties": {
+        "api_url": {
+          "maxLength": 500,
+          "minLength": 0,
+          "pattern": "^$|^https?://",
+          "title": "Api Url",
+          "type": "string"
+        },
+        "token": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Token"
+        }
+      },
+      "required": [
+        "api_url"
+      ],
+      "title": "ProxyProviderUpdate",
+      "type": "object"
+    },
+    "field_validators": [],
+    "model_validators": []
+  },
+  "ProxySettings": {
+    "kind": "model",
+    "schema": {
+      "description": "Mọi cài đặt cào chỉnh được từ dashboard (bảng `proxy_settings`): circuit-breaker proxy, health check, API xoay\nIP, backoff khi hết proxy, TikTok synthetic, số làn/độ sâu cào... Spider-hub đọc lại trong vòng một phút nên\nkhông cần restart. Thêm khoá mới thì phải thêm cả mặc định ở `social_crawler/db/proxy_settings.py` của\nspider-hub.",
+      "properties": {
+        "repin_after_consecutive_failures": {
+          "default": 5,
+          "maximum": 100,
+          "minimum": 1,
+          "title": "Repin After Consecutive Failures",
+          "type": "integer"
+        },
+        "cooldown_base_minutes": {
+          "default": 5.0,
+          "exclusiveMinimum": 0,
+          "maximum": 240,
+          "title": "Cooldown Base Minutes",
+          "type": "number"
+        },
+        "cooldown_max_minutes": {
+          "default": 120.0,
+          "exclusiveMinimum": 0,
+          "maximum": 10080,
+          "title": "Cooldown Max Minutes",
+          "type": "number"
+        },
+        "health_check_ping_url": {
+          "default": "https://www.google.com/generate_204",
+          "maxLength": 500,
+          "minLength": 8,
+          "pattern": "^https?://",
+          "title": "Health Check Ping Url",
+          "type": "string"
+        },
+        "health_check_timeout_seconds": {
+          "default": 10.0,
+          "exclusiveMinimum": 0,
+          "maximum": 120,
+          "title": "Health Check Timeout Seconds",
+          "type": "number"
+        },
+        "health_check_alert_after_failures": {
+          "default": 2,
+          "maximum": 100,
+          "minimum": 1,
+          "title": "Health Check Alert After Failures",
+          "type": "integer"
+        },
+        "health_check_streak_ttl_hours": {
+          "default": 6.0,
+          "exclusiveMinimum": 0,
+          "maximum": 168,
+          "title": "Health Check Streak Ttl Hours",
+          "type": "number"
+        },
+        "provider_request_timeout_seconds": {
+          "default": 10.0,
+          "exclusiveMinimum": 0,
+          "maximum": 120,
+          "title": "Provider Request Timeout Seconds",
+          "type": "number"
+        },
+        "provider_min_call_interval_seconds": {
+          "default": 60.0,
+          "maximum": 3600,
+          "minimum": 0,
+          "title": "Provider Min Call Interval Seconds",
+          "type": "number"
+        },
+        "provider_max_cooldown_wait_seconds": {
+          "default": 120.0,
+          "maximum": 3600,
+          "minimum": 0,
+          "title": "Provider Max Cooldown Wait Seconds",
+          "type": "number"
+        },
+        "exhausted_backoff_base_seconds": {
+          "default": 30.0,
+          "exclusiveMinimum": 0,
+          "maximum": 3600,
+          "title": "Exhausted Backoff Base Seconds",
+          "type": "number"
+        },
+        "exhausted_backoff_growth_factor": {
+          "default": 2.0,
+          "maximum": 10,
+          "minimum": 1,
+          "title": "Exhausted Backoff Growth Factor",
+          "type": "number"
+        },
+        "exhausted_backoff_max_seconds": {
+          "default": 300.0,
+          "exclusiveMinimum": 0,
+          "maximum": 86400,
+          "title": "Exhausted Backoff Max Seconds",
+          "type": "number"
+        },
+        "exhausted_max_requeues": {
+          "default": 3,
+          "maximum": 100,
+          "minimum": 0,
+          "title": "Exhausted Max Requeues",
+          "type": "integer"
+        },
+        "tiktok_synthetic_provider": {
+          "default": "tiktok_us",
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Tiktok Synthetic Provider",
+          "type": "string"
+        },
+        "tiktok_hashtag_max_attempts": {
+          "default": 8,
+          "maximum": 50,
+          "minimum": 1,
+          "title": "Tiktok Hashtag Max Attempts",
+          "type": "integer"
+        },
+        "tiktok_probe_requests": {
+          "default": 30,
+          "maximum": 500,
+          "minimum": 0,
+          "title": "Tiktok Probe Requests",
+          "type": "integer"
+        },
+        "tiktok_comments_max_attempts": {
+          "default": 8,
+          "maximum": 50,
+          "minimum": 1,
+          "title": "Tiktok Comments Max Attempts",
+          "type": "integer"
+        },
+        "lanes_total": {
+          "default": 16,
+          "maximum": 128,
+          "minimum": 4,
+          "title": "Lanes Total",
+          "type": "integer"
+        },
+        "youtube_lanes": {
+          "default": 0,
+          "maximum": 64,
+          "minimum": 0,
+          "title": "Youtube Lanes",
+          "type": "integer"
+        },
+        "public_pages_workers": {
+          "default": 0,
+          "maximum": 32,
+          "minimum": 0,
+          "title": "Public Pages Workers",
+          "type": "integer"
+        },
+        "youtube_filter_concurrency": {
+          "default": 6,
+          "maximum": 12,
+          "minimum": 1,
+          "title": "Youtube Filter Concurrency",
+          "type": "integer"
+        },
+        "youtube_search_pages": {
+          "default": 30,
+          "maximum": 200,
+          "minimum": 1,
+          "title": "Youtube Search Pages",
+          "type": "integer"
+        },
+        "youtube_reply_pages": {
+          "default": 50,
+          "maximum": 500,
+          "minimum": 0,
+          "title": "Youtube Reply Pages",
+          "type": "integer"
+        },
+        "public_pages_per_proxy": {
+          "default": 3,
+          "maximum": 10,
+          "minimum": 1,
+          "title": "Public Pages Per Proxy",
+          "type": "integer"
+        },
+        "public_pages_gap_seconds": {
+          "default": 3.0,
+          "maximum": 600,
+          "minimum": 0,
+          "title": "Public Pages Gap Seconds",
+          "type": "number"
+        },
+        "threads_channel_workers": {
+          "default": 0,
+          "maximum": 16,
+          "minimum": 0,
+          "title": "Threads Channel Workers",
+          "type": "integer"
+        },
+        "tiktok_combine_search": {
+          "default": true,
+          "title": "Tiktok Combine Search",
+          "type": "boolean"
+        },
+        "youtube_continuous": {
+          "default": true,
+          "title": "Youtube Continuous",
+          "type": "boolean"
+        },
+        "threads_channels_continuous": {
+          "default": true,
+          "title": "Threads Channels Continuous",
+          "type": "boolean"
+        },
+        "youtube_transcripts": {
+          "default": true,
+          "title": "Youtube Transcripts",
+          "type": "boolean"
+        },
+        "youtube_text_search": {
+          "default": false,
+          "title": "Youtube Text Search",
+          "type": "boolean"
+        },
+        "public_pages_queue_target": {
+          "default": 20,
+          "maximum": 500,
+          "minimum": 0,
+          "title": "Public Pages Queue Target",
+          "type": "integer"
+        },
+        "threads_channels_queue_target": {
+          "default": 8,
+          "maximum": 200,
+          "minimum": 0,
+          "title": "Threads Channels Queue Target",
+          "type": "integer"
+        },
+        "youtube_comments_per_round": {
+          "default": 1000,
+          "maximum": 10000,
+          "minimum": 0,
+          "title": "Youtube Comments Per Round",
+          "type": "integer"
+        },
+        "comments_min_count": {
+          "default": 10,
+          "maximum": 100000,
+          "minimum": 0,
+          "title": "Comments Min Count",
+          "type": "integer"
+        },
+        "author_model_threshold": {
+          "default": 0.9,
+          "maximum": 1.0,
+          "minimum": 0.5,
+          "title": "Author Model Threshold",
+          "type": "number"
+        },
+        "public_comments_proxy_id": {
+          "default": 29,
+          "minimum": 1,
+          "title": "Public Comments Proxy Id",
+          "type": "integer"
+        },
+        "public_comments_proxy_ids": {
+          "default": "",
+          "maxLength": 100,
+          "pattern": "^[0-9,\\s]*$",
+          "title": "Public Comments Proxy Ids",
+          "type": "string"
+        },
+        "public_comments_daily_cap": {
+          "default": 400,
+          "maximum": 100000,
+          "minimum": 1,
+          "title": "Public Comments Daily Cap",
+          "type": "integer"
+        },
+        "public_comments_interval_seconds": {
+          "default": 5.0,
+          "maximum": 600,
+          "minimum": 1,
+          "title": "Public Comments Interval Seconds",
+          "type": "number"
+        },
+        "public_comments_max_requests": {
+          "default": 400,
+          "maximum": 100000,
+          "minimum": 1,
+          "title": "Public Comments Max Requests",
+          "type": "integer"
+        },
+        "fb_daily_request_cap": {
+          "default": 400,
+          "maximum": 100000,
+          "minimum": 0,
+          "title": "Fb Daily Request Cap",
+          "type": "integer"
+        },
+        "fb_cap_rest_until": {
+          "default": "05:30",
+          "pattern": "^\\d{2}:\\d{2}$",
+          "title": "Fb Cap Rest Until",
+          "type": "string"
+        },
+        "fb_budget_periods": {
+          "default": "05:30,12:00,18:00",
+          "maxLength": 200,
+          "title": "Fb Budget Periods",
+          "type": "string"
+        },
+        "fb_fresh_share": {
+          "default": 0.4,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Fb Fresh Share",
+          "type": "number"
+        },
+        "fb_hourly_request_cap": {
+          "default": 0,
+          "maximum": 100000,
+          "minimum": 0,
+          "title": "Fb Hourly Request Cap",
+          "type": "integer"
+        },
+        "threads_hourly_request_cap": {
+          "default": 0,
+          "maximum": 100000,
+          "minimum": 0,
+          "title": "Threads Hourly Request Cap",
+          "type": "integer"
+        },
+        "fb_fresh_periods": {
+          "default": "06:00,09:00,12:00,15:00,18:00,21:00",
+          "maxLength": 200,
+          "title": "Fb Fresh Periods",
+          "type": "string"
+        },
+        "fb_deep_periods": {
+          "default": "06:00,07:00,08:00,09:00,10:00,11:00,12:00,13:00,14:00,15:00,16:00,17:00,18:00,19:00,20:00,21:00,22:00",
+          "maxLength": 300,
+          "title": "Fb Deep Periods",
+          "type": "string"
+        },
+        "fb_new_account_ramp": {
+          "default": "0.2,0.4,0.7",
+          "maxLength": 100,
+          "title": "Fb New Account Ramp",
+          "type": "string"
+        },
+        "fb_new_account_daily_cap": {
+          "default": 500,
+          "maximum": 100000,
+          "minimum": 0,
+          "title": "Fb New Account Daily Cap",
+          "type": "integer"
+        },
+        "fb_restart_daily_caps": {
+          "default": "100,150,200,300",
+          "maxLength": 100,
+          "title": "Fb Restart Daily Caps",
+          "type": "string"
+        },
+        "fb_restart_idle_days": {
+          "default": 3,
+          "maximum": 365,
+          "minimum": 0,
+          "title": "Fb Restart Idle Days",
+          "type": "integer"
+        },
+        "fb_run_max_requests": {
+          "default": 100,
+          "maximum": 100000,
+          "minimum": 0,
+          "title": "Fb Run Max Requests",
+          "type": "integer"
+        },
+        "fb_run_max_seconds": {
+          "default": 1800,
+          "maximum": 86400,
+          "minimum": 0,
+          "title": "Fb Run Max Seconds",
+          "type": "integer"
+        },
+        "fb_run_rest_seconds": {
+          "default": 900,
+          "maximum": 86400,
+          "minimum": 0,
+          "title": "Fb Run Rest Seconds",
+          "type": "integer"
+        },
+        "meta_quiet_hours": {
+          "default": "23:30-05:30",
+          "pattern": "^(\\d{2}:\\d{2}-\\d{2}:\\d{2})?$",
+          "title": "Meta Quiet Hours",
+          "type": "string"
+        },
+        "facebook_job_pause_min_seconds": {
+          "default": 30.0,
+          "maximum": 3600,
+          "minimum": 0,
+          "title": "Facebook Job Pause Min Seconds",
+          "type": "number"
+        },
+        "facebook_job_pause_max_seconds": {
+          "default": 90.0,
+          "maximum": 3600,
+          "minimum": 0,
+          "title": "Facebook Job Pause Max Seconds",
+          "type": "number"
+        },
+        "facebook_comments_pause_min_seconds": {
+          "default": 15.0,
+          "maximum": 3600,
+          "minimum": 0,
+          "title": "Facebook Comments Pause Min Seconds",
+          "type": "number"
+        },
+        "facebook_comments_pause_max_seconds": {
+          "default": 30.0,
+          "maximum": 3600,
+          "minimum": 0,
+          "title": "Facebook Comments Pause Max Seconds",
+          "type": "number"
+        },
+        "threads_job_pause_min_seconds": {
+          "default": 10.0,
+          "maximum": 3600,
+          "minimum": 0,
+          "title": "Threads Job Pause Min Seconds",
+          "type": "number"
+        },
+        "threads_job_pause_max_seconds": {
+          "default": 30.0,
+          "maximum": 3600,
+          "minimum": 0,
+          "title": "Threads Job Pause Max Seconds",
+          "type": "number"
+        },
+        "other_job_pause_min_seconds": {
+          "default": 3.0,
+          "maximum": 3600,
+          "minimum": 0,
+          "title": "Other Job Pause Min Seconds",
+          "type": "number"
+        },
+        "other_job_pause_max_seconds": {
+          "default": 8.0,
+          "maximum": 3600,
+          "minimum": 0,
+          "title": "Other Job Pause Max Seconds",
+          "type": "number"
+        },
+        "facebook_stale_job_hours": {
+          "default": 6.0,
+          "maximum": 72,
+          "minimum": 0,
+          "title": "Facebook Stale Job Hours",
+          "type": "number"
+        },
+        "facebook_fresh_stale_job_hours": {
+          "default": 3.0,
+          "maximum": 72,
+          "minimum": 0,
+          "title": "Facebook Fresh Stale Job Hours",
+          "type": "number"
+        },
+        "facebook_deep_stale_job_hours": {
+          "default": 2.0,
+          "maximum": 72,
+          "minimum": 0,
+          "title": "Facebook Deep Stale Job Hours",
+          "type": "number"
+        },
+        "fb_public_discovery_proxy_id": {
+          "default": 31,
+          "maximum": 1000000,
+          "minimum": 1,
+          "title": "Fb Public Discovery Proxy Id",
+          "type": "integer"
+        },
+        "fb_public_pages_block_strikes": {
+          "default": 3,
+          "maximum": 20,
+          "minimum": 1,
+          "title": "Fb Public Pages Block Strikes",
+          "type": "integer"
+        },
+        "fb_public_pages_cooldown_minutes": {
+          "default": 120,
+          "maximum": 1440,
+          "minimum": 1,
+          "title": "Fb Public Pages Cooldown Minutes",
+          "type": "integer"
+        },
+        "fb_public_pages_max_pages": {
+          "default": 0,
+          "maximum": 1000,
+          "minimum": 0,
+          "title": "Fb Public Pages Max Pages",
+          "type": "integer"
+        },
+        "fb_public_pages_since_days": {
+          "default": 60,
+          "maximum": 3650,
+          "minimum": 1,
+          "title": "Fb Public Pages Since Days",
+          "type": "integer"
+        },
+        "fb_public_pages_window_days": {
+          "default": 7,
+          "maximum": 365,
+          "minimum": 0,
+          "title": "Fb Public Pages Window Days",
+          "type": "integer"
+        },
+        "fb_public_pages_ip_check_seconds": {
+          "default": 60,
+          "maximum": 3600,
+          "minimum": 5,
+          "title": "Fb Public Pages Ip Check Seconds",
+          "type": "integer"
+        },
+        "fb_public_pages_request_interval": {
+          "default": 3.0,
+          "maximum": 120.0,
+          "minimum": 0.0,
+          "title": "Fb Public Pages Request Interval",
+          "type": "number"
+        },
+        "fb_public_pages_max_pace": {
+          "default": 8,
+          "maximum": 64,
+          "minimum": 1,
+          "title": "Fb Public Pages Max Pace",
+          "type": "integer"
+        },
+        "fb_public_pages_min_rest_seconds": {
+          "default": 300,
+          "maximum": 86400,
+          "minimum": 0,
+          "title": "Fb Public Pages Min Rest Seconds",
+          "type": "integer"
+        },
+        "fb_public_pages_doc_id": {
+          "default": "",
+          "maxLength": 64,
+          "title": "Fb Public Pages Doc Id",
+          "type": "string"
+        },
+        "fb_public_yield_to_search": {
+          "default": false,
+          "title": "Fb Public Yield To Search",
+          "type": "boolean"
+        },
+        "threads_channel_since_days": {
+          "default": 30,
+          "maximum": 3650,
+          "minimum": 1,
+          "title": "Threads Channel Since Days",
+          "type": "integer"
+        },
+        "threads_channel_max_pages": {
+          "default": 20,
+          "maximum": 500,
+          "minimum": 1,
+          "title": "Threads Channel Max Pages",
+          "type": "integer"
+        },
+        "threads_channel_request_interval": {
+          "default": 3.0,
+          "maximum": 120.0,
+          "minimum": 0.0,
+          "title": "Threads Channel Request Interval",
+          "type": "number"
+        },
+        "threads_channel_cooldown_minutes": {
+          "default": 30,
+          "maximum": 1440,
+          "minimum": 1,
+          "title": "Threads Channel Cooldown Minutes",
+          "type": "integer"
+        },
+        "threads_channel_rotating_retries": {
+          "default": 3,
+          "maximum": 20,
+          "minimum": 0,
+          "title": "Threads Channel Rotating Retries",
+          "type": "integer"
+        },
+        "fb_logged_out_proxy_ids": {
+          "default": "",
+          "maxLength": 200,
+          "title": "Fb Logged Out Proxy Ids",
+          "type": "string"
+        },
+        "fb_logged_out_delay_seconds": {
+          "default": 4.0,
+          "maximum": 120.0,
+          "minimum": 0.0,
+          "title": "Fb Logged Out Delay Seconds",
+          "type": "number"
+        },
+        "fb_logged_out_jitter_seconds": {
+          "default": 2.0,
+          "maximum": 60.0,
+          "minimum": 0.0,
+          "title": "Fb Logged Out Jitter Seconds",
+          "type": "number"
+        },
+        "fb_logged_out_block_strikes": {
+          "default": 3,
+          "maximum": 20,
+          "minimum": 1,
+          "title": "Fb Logged Out Block Strikes",
+          "type": "integer"
+        },
+        "fb_logged_out_cooldown_minutes": {
+          "default": 60,
+          "maximum": 1440,
+          "minimum": 1,
+          "title": "Fb Logged Out Cooldown Minutes",
+          "type": "integer"
+        },
+        "youtube_proxy_rest_seconds": {
+          "default": 600,
+          "maximum": 86400,
+          "minimum": 10,
+          "title": "Youtube Proxy Rest Seconds",
+          "type": "integer"
+        }
+      },
+      "title": "ProxySettings",
+      "type": "object"
+    },
+    "field_validators": [],
+    "model_validators": []
+  },
+  "ProxySettingsOut": {
+    "kind": "model",
+    "schema": {
+      "$defs": {
+        "ProxySettings": {
+          "description": "Mọi cài đặt cào chỉnh được từ dashboard (bảng `proxy_settings`): circuit-breaker proxy, health check, API xoay\nIP, backoff khi hết proxy, TikTok synthetic, số làn/độ sâu cào... Spider-hub đọc lại trong vòng một phút nên\nkhông cần restart. Thêm khoá mới thì phải thêm cả mặc định ở `social_crawler/db/proxy_settings.py` của\nspider-hub.",
+          "properties": {
+            "repin_after_consecutive_failures": {
+              "default": 5,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Repin After Consecutive Failures",
+              "type": "integer"
+            },
+            "cooldown_base_minutes": {
+              "default": 5.0,
+              "exclusiveMinimum": 0,
+              "maximum": 240,
+              "title": "Cooldown Base Minutes",
+              "type": "number"
+            },
+            "cooldown_max_minutes": {
+              "default": 120.0,
+              "exclusiveMinimum": 0,
+              "maximum": 10080,
+              "title": "Cooldown Max Minutes",
+              "type": "number"
+            },
+            "health_check_ping_url": {
+              "default": "https://www.google.com/generate_204",
+              "maxLength": 500,
+              "minLength": 8,
+              "pattern": "^https?://",
+              "title": "Health Check Ping Url",
+              "type": "string"
+            },
+            "health_check_timeout_seconds": {
+              "default": 10.0,
+              "exclusiveMinimum": 0,
+              "maximum": 120,
+              "title": "Health Check Timeout Seconds",
+              "type": "number"
+            },
+            "health_check_alert_after_failures": {
+              "default": 2,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Health Check Alert After Failures",
+              "type": "integer"
+            },
+            "health_check_streak_ttl_hours": {
+              "default": 6.0,
+              "exclusiveMinimum": 0,
+              "maximum": 168,
+              "title": "Health Check Streak Ttl Hours",
+              "type": "number"
+            },
+            "provider_request_timeout_seconds": {
+              "default": 10.0,
+              "exclusiveMinimum": 0,
+              "maximum": 120,
+              "title": "Provider Request Timeout Seconds",
+              "type": "number"
+            },
+            "provider_min_call_interval_seconds": {
+              "default": 60.0,
+              "maximum": 3600,
+              "minimum": 0,
+              "title": "Provider Min Call Interval Seconds",
+              "type": "number"
+            },
+            "provider_max_cooldown_wait_seconds": {
+              "default": 120.0,
+              "maximum": 3600,
+              "minimum": 0,
+              "title": "Provider Max Cooldown Wait Seconds",
+              "type": "number"
+            },
+            "exhausted_backoff_base_seconds": {
+              "default": 30.0,
+              "exclusiveMinimum": 0,
+              "maximum": 3600,
+              "title": "Exhausted Backoff Base Seconds",
+              "type": "number"
+            },
+            "exhausted_backoff_growth_factor": {
+              "default": 2.0,
+              "maximum": 10,
+              "minimum": 1,
+              "title": "Exhausted Backoff Growth Factor",
+              "type": "number"
+            },
+            "exhausted_backoff_max_seconds": {
+              "default": 300.0,
+              "exclusiveMinimum": 0,
+              "maximum": 86400,
+              "title": "Exhausted Backoff Max Seconds",
+              "type": "number"
+            },
+            "exhausted_max_requeues": {
+              "default": 3,
+              "maximum": 100,
+              "minimum": 0,
+              "title": "Exhausted Max Requeues",
+              "type": "integer"
+            },
+            "tiktok_synthetic_provider": {
+              "default": "tiktok_us",
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "Tiktok Synthetic Provider",
+              "type": "string"
+            },
+            "tiktok_hashtag_max_attempts": {
+              "default": 8,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Tiktok Hashtag Max Attempts",
+              "type": "integer"
+            },
+            "tiktok_probe_requests": {
+              "default": 30,
+              "maximum": 500,
+              "minimum": 0,
+              "title": "Tiktok Probe Requests",
+              "type": "integer"
+            },
+            "tiktok_comments_max_attempts": {
+              "default": 8,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Tiktok Comments Max Attempts",
+              "type": "integer"
+            },
+            "lanes_total": {
+              "default": 16,
+              "maximum": 128,
+              "minimum": 4,
+              "title": "Lanes Total",
+              "type": "integer"
+            },
+            "youtube_lanes": {
+              "default": 0,
+              "maximum": 64,
+              "minimum": 0,
+              "title": "Youtube Lanes",
+              "type": "integer"
+            },
+            "public_pages_workers": {
+              "default": 0,
+              "maximum": 32,
+              "minimum": 0,
+              "title": "Public Pages Workers",
+              "type": "integer"
+            },
+            "youtube_filter_concurrency": {
+              "default": 6,
+              "maximum": 12,
+              "minimum": 1,
+              "title": "Youtube Filter Concurrency",
+              "type": "integer"
+            },
+            "youtube_search_pages": {
+              "default": 30,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Youtube Search Pages",
+              "type": "integer"
+            },
+            "youtube_reply_pages": {
+              "default": 50,
+              "maximum": 500,
+              "minimum": 0,
+              "title": "Youtube Reply Pages",
+              "type": "integer"
+            },
+            "public_pages_per_proxy": {
+              "default": 3,
+              "maximum": 10,
+              "minimum": 1,
+              "title": "Public Pages Per Proxy",
+              "type": "integer"
+            },
+            "public_pages_gap_seconds": {
+              "default": 3.0,
+              "maximum": 600,
+              "minimum": 0,
+              "title": "Public Pages Gap Seconds",
+              "type": "number"
+            },
+            "threads_channel_workers": {
+              "default": 0,
+              "maximum": 16,
+              "minimum": 0,
+              "title": "Threads Channel Workers",
+              "type": "integer"
+            },
+            "tiktok_combine_search": {
+              "default": true,
+              "title": "Tiktok Combine Search",
+              "type": "boolean"
+            },
+            "youtube_continuous": {
+              "default": true,
+              "title": "Youtube Continuous",
+              "type": "boolean"
+            },
+            "threads_channels_continuous": {
+              "default": true,
+              "title": "Threads Channels Continuous",
+              "type": "boolean"
+            },
+            "youtube_transcripts": {
+              "default": true,
+              "title": "Youtube Transcripts",
+              "type": "boolean"
+            },
+            "youtube_text_search": {
+              "default": false,
+              "title": "Youtube Text Search",
+              "type": "boolean"
+            },
+            "public_pages_queue_target": {
+              "default": 20,
+              "maximum": 500,
+              "minimum": 0,
+              "title": "Public Pages Queue Target",
+              "type": "integer"
+            },
+            "threads_channels_queue_target": {
+              "default": 8,
+              "maximum": 200,
+              "minimum": 0,
+              "title": "Threads Channels Queue Target",
+              "type": "integer"
+            },
+            "youtube_comments_per_round": {
+              "default": 1000,
+              "maximum": 10000,
+              "minimum": 0,
+              "title": "Youtube Comments Per Round",
+              "type": "integer"
+            },
+            "comments_min_count": {
+              "default": 10,
+              "maximum": 100000,
+              "minimum": 0,
+              "title": "Comments Min Count",
+              "type": "integer"
+            },
+            "author_model_threshold": {
+              "default": 0.9,
+              "maximum": 1.0,
+              "minimum": 0.5,
+              "title": "Author Model Threshold",
+              "type": "number"
+            },
+            "public_comments_proxy_id": {
+              "default": 29,
+              "minimum": 1,
+              "title": "Public Comments Proxy Id",
+              "type": "integer"
+            },
+            "public_comments_proxy_ids": {
+              "default": "",
+              "maxLength": 100,
+              "pattern": "^[0-9,\\s]*$",
+              "title": "Public Comments Proxy Ids",
+              "type": "string"
+            },
+            "public_comments_daily_cap": {
+              "default": 400,
+              "maximum": 100000,
+              "minimum": 1,
+              "title": "Public Comments Daily Cap",
+              "type": "integer"
+            },
+            "public_comments_interval_seconds": {
+              "default": 5.0,
+              "maximum": 600,
+              "minimum": 1,
+              "title": "Public Comments Interval Seconds",
+              "type": "number"
+            },
+            "public_comments_max_requests": {
+              "default": 400,
+              "maximum": 100000,
+              "minimum": 1,
+              "title": "Public Comments Max Requests",
+              "type": "integer"
+            },
+            "fb_daily_request_cap": {
+              "default": 400,
+              "maximum": 100000,
+              "minimum": 0,
+              "title": "Fb Daily Request Cap",
+              "type": "integer"
+            },
+            "fb_cap_rest_until": {
+              "default": "05:30",
+              "pattern": "^\\d{2}:\\d{2}$",
+              "title": "Fb Cap Rest Until",
+              "type": "string"
+            },
+            "fb_budget_periods": {
+              "default": "05:30,12:00,18:00",
+              "maxLength": 200,
+              "title": "Fb Budget Periods",
+              "type": "string"
+            },
+            "fb_fresh_share": {
+              "default": 0.4,
+              "maximum": 1,
+              "minimum": 0,
+              "title": "Fb Fresh Share",
+              "type": "number"
+            },
+            "fb_hourly_request_cap": {
+              "default": 0,
+              "maximum": 100000,
+              "minimum": 0,
+              "title": "Fb Hourly Request Cap",
+              "type": "integer"
+            },
+            "threads_hourly_request_cap": {
+              "default": 0,
+              "maximum": 100000,
+              "minimum": 0,
+              "title": "Threads Hourly Request Cap",
+              "type": "integer"
+            },
+            "fb_fresh_periods": {
+              "default": "06:00,09:00,12:00,15:00,18:00,21:00",
+              "maxLength": 200,
+              "title": "Fb Fresh Periods",
+              "type": "string"
+            },
+            "fb_deep_periods": {
+              "default": "06:00,07:00,08:00,09:00,10:00,11:00,12:00,13:00,14:00,15:00,16:00,17:00,18:00,19:00,20:00,21:00,22:00",
+              "maxLength": 300,
+              "title": "Fb Deep Periods",
+              "type": "string"
+            },
+            "fb_new_account_ramp": {
+              "default": "0.2,0.4,0.7",
+              "maxLength": 100,
+              "title": "Fb New Account Ramp",
+              "type": "string"
+            },
+            "fb_new_account_daily_cap": {
+              "default": 500,
+              "maximum": 100000,
+              "minimum": 0,
+              "title": "Fb New Account Daily Cap",
+              "type": "integer"
+            },
+            "fb_restart_daily_caps": {
+              "default": "100,150,200,300",
+              "maxLength": 100,
+              "title": "Fb Restart Daily Caps",
+              "type": "string"
+            },
+            "fb_restart_idle_days": {
+              "default": 3,
+              "maximum": 365,
+              "minimum": 0,
+              "title": "Fb Restart Idle Days",
+              "type": "integer"
+            },
+            "fb_run_max_requests": {
+              "default": 100,
+              "maximum": 100000,
+              "minimum": 0,
+              "title": "Fb Run Max Requests",
+              "type": "integer"
+            },
+            "fb_run_max_seconds": {
+              "default": 1800,
+              "maximum": 86400,
+              "minimum": 0,
+              "title": "Fb Run Max Seconds",
+              "type": "integer"
+            },
+            "fb_run_rest_seconds": {
+              "default": 900,
+              "maximum": 86400,
+              "minimum": 0,
+              "title": "Fb Run Rest Seconds",
+              "type": "integer"
+            },
+            "meta_quiet_hours": {
+              "default": "23:30-05:30",
+              "pattern": "^(\\d{2}:\\d{2}-\\d{2}:\\d{2})?$",
+              "title": "Meta Quiet Hours",
+              "type": "string"
+            },
+            "facebook_job_pause_min_seconds": {
+              "default": 30.0,
+              "maximum": 3600,
+              "minimum": 0,
+              "title": "Facebook Job Pause Min Seconds",
+              "type": "number"
+            },
+            "facebook_job_pause_max_seconds": {
+              "default": 90.0,
+              "maximum": 3600,
+              "minimum": 0,
+              "title": "Facebook Job Pause Max Seconds",
+              "type": "number"
+            },
+            "facebook_comments_pause_min_seconds": {
+              "default": 15.0,
+              "maximum": 3600,
+              "minimum": 0,
+              "title": "Facebook Comments Pause Min Seconds",
+              "type": "number"
+            },
+            "facebook_comments_pause_max_seconds": {
+              "default": 30.0,
+              "maximum": 3600,
+              "minimum": 0,
+              "title": "Facebook Comments Pause Max Seconds",
+              "type": "number"
+            },
+            "threads_job_pause_min_seconds": {
+              "default": 10.0,
+              "maximum": 3600,
+              "minimum": 0,
+              "title": "Threads Job Pause Min Seconds",
+              "type": "number"
+            },
+            "threads_job_pause_max_seconds": {
+              "default": 30.0,
+              "maximum": 3600,
+              "minimum": 0,
+              "title": "Threads Job Pause Max Seconds",
+              "type": "number"
+            },
+            "other_job_pause_min_seconds": {
+              "default": 3.0,
+              "maximum": 3600,
+              "minimum": 0,
+              "title": "Other Job Pause Min Seconds",
+              "type": "number"
+            },
+            "other_job_pause_max_seconds": {
+              "default": 8.0,
+              "maximum": 3600,
+              "minimum": 0,
+              "title": "Other Job Pause Max Seconds",
+              "type": "number"
+            },
+            "facebook_stale_job_hours": {
+              "default": 6.0,
+              "maximum": 72,
+              "minimum": 0,
+              "title": "Facebook Stale Job Hours",
+              "type": "number"
+            },
+            "facebook_fresh_stale_job_hours": {
+              "default": 3.0,
+              "maximum": 72,
+              "minimum": 0,
+              "title": "Facebook Fresh Stale Job Hours",
+              "type": "number"
+            },
+            "facebook_deep_stale_job_hours": {
+              "default": 2.0,
+              "maximum": 72,
+              "minimum": 0,
+              "title": "Facebook Deep Stale Job Hours",
+              "type": "number"
+            },
+            "fb_public_discovery_proxy_id": {
+              "default": 31,
+              "maximum": 1000000,
+              "minimum": 1,
+              "title": "Fb Public Discovery Proxy Id",
+              "type": "integer"
+            },
+            "fb_public_pages_block_strikes": {
+              "default": 3,
+              "maximum": 20,
+              "minimum": 1,
+              "title": "Fb Public Pages Block Strikes",
+              "type": "integer"
+            },
+            "fb_public_pages_cooldown_minutes": {
+              "default": 120,
+              "maximum": 1440,
+              "minimum": 1,
+              "title": "Fb Public Pages Cooldown Minutes",
+              "type": "integer"
+            },
+            "fb_public_pages_max_pages": {
+              "default": 0,
+              "maximum": 1000,
+              "minimum": 0,
+              "title": "Fb Public Pages Max Pages",
+              "type": "integer"
+            },
+            "fb_public_pages_since_days": {
+              "default": 60,
+              "maximum": 3650,
+              "minimum": 1,
+              "title": "Fb Public Pages Since Days",
+              "type": "integer"
+            },
+            "fb_public_pages_window_days": {
+              "default": 7,
+              "maximum": 365,
+              "minimum": 0,
+              "title": "Fb Public Pages Window Days",
+              "type": "integer"
+            },
+            "fb_public_pages_ip_check_seconds": {
+              "default": 60,
+              "maximum": 3600,
+              "minimum": 5,
+              "title": "Fb Public Pages Ip Check Seconds",
+              "type": "integer"
+            },
+            "fb_public_pages_request_interval": {
+              "default": 3.0,
+              "maximum": 120.0,
+              "minimum": 0.0,
+              "title": "Fb Public Pages Request Interval",
+              "type": "number"
+            },
+            "fb_public_pages_max_pace": {
+              "default": 8,
+              "maximum": 64,
+              "minimum": 1,
+              "title": "Fb Public Pages Max Pace",
+              "type": "integer"
+            },
+            "fb_public_pages_min_rest_seconds": {
+              "default": 300,
+              "maximum": 86400,
+              "minimum": 0,
+              "title": "Fb Public Pages Min Rest Seconds",
+              "type": "integer"
+            },
+            "fb_public_pages_doc_id": {
+              "default": "",
+              "maxLength": 64,
+              "title": "Fb Public Pages Doc Id",
+              "type": "string"
+            },
+            "fb_public_yield_to_search": {
+              "default": false,
+              "title": "Fb Public Yield To Search",
+              "type": "boolean"
+            },
+            "threads_channel_since_days": {
+              "default": 30,
+              "maximum": 3650,
+              "minimum": 1,
+              "title": "Threads Channel Since Days",
+              "type": "integer"
+            },
+            "threads_channel_max_pages": {
+              "default": 20,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Threads Channel Max Pages",
+              "type": "integer"
+            },
+            "threads_channel_request_interval": {
+              "default": 3.0,
+              "maximum": 120.0,
+              "minimum": 0.0,
+              "title": "Threads Channel Request Interval",
+              "type": "number"
+            },
+            "threads_channel_cooldown_minutes": {
+              "default": 30,
+              "maximum": 1440,
+              "minimum": 1,
+              "title": "Threads Channel Cooldown Minutes",
+              "type": "integer"
+            },
+            "threads_channel_rotating_retries": {
+              "default": 3,
+              "maximum": 20,
+              "minimum": 0,
+              "title": "Threads Channel Rotating Retries",
+              "type": "integer"
+            },
+            "fb_logged_out_proxy_ids": {
+              "default": "",
+              "maxLength": 200,
+              "title": "Fb Logged Out Proxy Ids",
+              "type": "string"
+            },
+            "fb_logged_out_delay_seconds": {
+              "default": 4.0,
+              "maximum": 120.0,
+              "minimum": 0.0,
+              "title": "Fb Logged Out Delay Seconds",
+              "type": "number"
+            },
+            "fb_logged_out_jitter_seconds": {
+              "default": 2.0,
+              "maximum": 60.0,
+              "minimum": 0.0,
+              "title": "Fb Logged Out Jitter Seconds",
+              "type": "number"
+            },
+            "fb_logged_out_block_strikes": {
+              "default": 3,
+              "maximum": 20,
+              "minimum": 1,
+              "title": "Fb Logged Out Block Strikes",
+              "type": "integer"
+            },
+            "fb_logged_out_cooldown_minutes": {
+              "default": 60,
+              "maximum": 1440,
+              "minimum": 1,
+              "title": "Fb Logged Out Cooldown Minutes",
+              "type": "integer"
+            },
+            "youtube_proxy_rest_seconds": {
+              "default": 600,
+              "maximum": 86400,
+              "minimum": 10,
+              "title": "Youtube Proxy Rest Seconds",
+              "type": "integer"
+            }
+          },
+          "title": "ProxySettings",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "values": {
+          "$ref": "#/$defs/ProxySettings"
+        },
+        "defaults": {
+          "$ref": "#/$defs/ProxySettings"
+        },
+        "updated_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Updated At"
+        }
+      },
+      "required": [
+        "values",
+        "defaults"
+      ],
+      "title": "ProxySettingsOut",
+      "type": "object"
+    },
+    "field_validators": [],
+    "model_validators": []
+  },
+  "ProxyUpdate": {
+    "kind": "model",
+    "schema": {
+      "properties": {
+        "platform": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Platform"
+        },
+        "proxy_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Proxy Url"
+        },
+        "username": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Username"
+        },
+        "password": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Password"
+        },
+        "login_use_proxy": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Login Use Proxy"
+        },
+        "ip_type": {
+          "anyOf": [
+            {
+              "enum": [
+                "unknown",
+                "static",
+                "rotating"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ip Type"
+        },
+        "enabled": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Enabled"
+        },
+        "provider_key": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Provider Key"
+        },
+        "provider_ref": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Provider Ref"
+        }
+      },
+      "title": "ProxyUpdate",
+      "type": "object"
+    },
+    "field_validators": [
+      "_clean_credentials"
+    ],
+    "model_validators": []
+  },
+  "TotpCodeResponse": {
+    "kind": "model",
+    "schema": {
+      "properties": {
+        "code": {
+          "title": "Code",
+          "type": "string"
+        },
+        "expires_in_seconds": {
+          "title": "Expires In Seconds",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "code",
+        "expires_in_seconds"
+      ],
+      "title": "TotpCodeResponse",
+      "type": "object"
+    },
+    "field_validators": [],
+    "model_validators": []
+  },
+  "_HHMM": {
+    "kind": "constant",
+    "value": "'^([01]\\\\d|2[0-3]):[0-5]\\\\d$'"
+  },
+  "_clean_proxy_credential": {
+    "kind": "function",
+    "signature": "(value: 'str | None', field: 'str') -> 'str | None'"
+  },
+  "parse_run_times": {
+    "kind": "function",
+    "signature": "(value: 'str | None') -> 'list[str]'"
+  }
+}

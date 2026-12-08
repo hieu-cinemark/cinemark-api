@@ -1,0 +1,123 @@
+"""Schema API cài đặt (tài khoản, proxy, lịch cào, AI, dọn dữ liệu, Omar), tách theo mảng thành các file trong package này.
+
+Đường dẫn import cũ `from app.schemas.settings import ...` giữ nguyên: mọi tên (kể cả hằng và hàm nội bộ) được re-export ở đây."""
+
+from __future__ import annotations
+
+from app.schemas.settings.accounts import (
+    ACCOUNT_SECRET_FIELDS,
+    AccountCreate,
+    AccountCredentialsOut,
+    AccountOut,
+    AccountSetEnabled,
+    AccountUpdate,
+    FilterKeywordCategory,
+    FilterKeywordCreate,
+    FilterKeywordOut,
+    FilterKeywordUpdate,
+    NurtureRequest,
+    NurtureResponse,
+    ProxyCreate,
+    ProxyIpType,
+    ProxyOut,
+    ProxyUpdate,
+    TotpCodeResponse,
+    _clean_proxy_credential,
+)
+from app.schemas.settings.ai import (
+    AiActiveProviderUpdate,
+    AiModelsOut,
+    AiModelsRequest,
+    AiPromptOut,
+    AiProviderOut,
+    AiProviderUpdate,
+    AiSettingsOut,
+    AiSettingsUpdate,
+)
+from app.schemas.settings.cleanup import (
+    CleanupRunHistoryEntry,
+    CleanupSettings,
+    CleanupSettingsOut,
+    CleanupSettingsUpdate,
+)
+from app.schemas.settings.importing import (
+    ImportCommitRequest,
+    ImportCommitResponse,
+    ImportParseRequest,
+    ImportParseResponse,
+)
+from app.schemas.settings.omar import (
+    DiscoverySettings,
+    DiscoverySettingsUpdate,
+    OmarApiSettingsOut,
+    OmarApiSettingsUpdate,
+)
+from app.schemas.settings.proxy import (
+    ProxyProviderOut,
+    ProxyProviderUpdate,
+    ProxySettings,
+    ProxySettingsOut,
+)
+from app.schemas.settings.schedules import (
+    _HHMM,
+    MAX_CRAWL_RUNS_PER_DAY,
+    MIN_CRAWL_RUN_GAP_MINUTES,
+    CommentScheduleOut,
+    CommentScheduleUpdate,
+    CrawlScheduleOut,
+    CrawlScheduleUpdate,
+    parse_run_times,
+)
+
+__all__ = [
+    "ACCOUNT_SECRET_FIELDS",
+    "MAX_CRAWL_RUNS_PER_DAY",
+    "MIN_CRAWL_RUN_GAP_MINUTES",
+    "_HHMM",
+    "AccountCreate",
+    "AccountCredentialsOut",
+    "AccountOut",
+    "AccountSetEnabled",
+    "AccountUpdate",
+    "AiActiveProviderUpdate",
+    "AiModelsOut",
+    "AiModelsRequest",
+    "AiPromptOut",
+    "AiProviderOut",
+    "AiProviderUpdate",
+    "AiSettingsOut",
+    "AiSettingsUpdate",
+    "CleanupRunHistoryEntry",
+    "CleanupSettings",
+    "CleanupSettingsOut",
+    "CleanupSettingsUpdate",
+    "CommentScheduleOut",
+    "CommentScheduleUpdate",
+    "CrawlScheduleOut",
+    "CrawlScheduleUpdate",
+    "DiscoverySettings",
+    "DiscoverySettingsUpdate",
+    "FilterKeywordCategory",
+    "FilterKeywordCreate",
+    "FilterKeywordOut",
+    "FilterKeywordUpdate",
+    "ImportCommitRequest",
+    "ImportCommitResponse",
+    "ImportParseRequest",
+    "ImportParseResponse",
+    "NurtureRequest",
+    "NurtureResponse",
+    "OmarApiSettingsOut",
+    "OmarApiSettingsUpdate",
+    "ProxyCreate",
+    "ProxyIpType",
+    "ProxyOut",
+    "ProxyProviderOut",
+    "ProxyProviderUpdate",
+    "ProxySettings",
+    "ProxySettingsOut",
+    "ProxyUpdate",
+    "TotpCodeResponse",
+    "_clean_proxy_credential",
+    "parse_run_times",
+]
