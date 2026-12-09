@@ -33,6 +33,7 @@ def _prune() -> None:
         for movie_id, job in _jobs.items()
         if job["status"] in ("done", "failed") and job["updated_at"] < cutoff
     ]
+
     for movie_id in stale:
         del _jobs[movie_id]
 
@@ -41,6 +42,7 @@ def get_report_job(movie_id: str) -> dict[str, Any] | None:
     """None nếu chưa từng có job nào được đưa vào hàng đợi cho phim này (hoặc mục của nó đã
     hết hạn - xem _JOB_TTL_SECONDS) - dashboard coi đó là "không có gì để hiện", không
     phải lỗi."""
+
     return _jobs.get(movie_id)
 
 
@@ -50,6 +52,7 @@ async def enqueue_report_job(movie_id: str) -> dict[str, Any]:
     generate_report_for_movie đua nhau trên cùng một dòng social_topic_reports."""
     _prune()
     existing = _jobs.get(movie_id)
+
     if existing is not None and existing["status"] in ("queued", "running"):
         return existing
 
@@ -65,6 +68,7 @@ async def enqueue_report_job(movie_id: str) -> dict[str, Any]:
     }
     _jobs[movie_id] = job
     asyncio.create_task(_run(movie_id))
+
     return job
 
 
@@ -73,13 +77,16 @@ async def _run(movie_id: str) -> None:
     job["status"] = "running"
     job["started_at"] = time.monotonic()
     job["updated_at"] = time.monotonic()
+
     try:
         movie = await get_movie_for_report(movie_id)
+
         if movie is None:
             raise ValueError("movie_not_found")
         result: ReportResult = await generate_report_for_movie(movie)
         job["result"] = result
         job["status"] = "failed" if result != "generated" else "done"
+
         if result != "generated":
             job["error"] = result
     except Exception as exc:

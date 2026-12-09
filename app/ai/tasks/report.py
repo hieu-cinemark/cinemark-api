@@ -36,6 +36,7 @@ async def _generate[T](
     cắt/sai cấu trúc cũng được thử lại, không chỉ khi lời gọi lỗi. Trả về (kết quả đã parse, khoá nhà cung cấp); raise lỗi cuối cùng
     khi cả hai lần đều lỗi."""
     last_error: Exception | None = None
+
     for attempt in range(2):
         try:
             response = await call_llm(
@@ -56,19 +57,23 @@ async def _generate[T](
 
 def _parse_topics(response: str) -> dict[str, Any]:
     parsed = parse_json_response(response)
+
     if not isinstance(parsed, dict) or not isinstance(parsed.get("top_10_topics"), list) or not parsed["top_10_topics"]:
         raise ValueError(f"unexpected topics shape: {json.dumps(parsed)[:200]!r}")
     # Thiếu trích dẫn (một phần của mẫu lớn) vẫn dùng được chủ đề; lời gọi gộp chọn trích dẫn từ phần khác.
     if not isinstance(parsed.get("top_10_verbatims"), list):
         parsed["top_10_verbatims"] = []
+
     return parsed
 
 
 def _parse_narrative(response: str) -> str:
     parsed = parse_json_response(response)
     analysis = parsed.get("analysis") if isinstance(parsed, dict) else None
+
     if not isinstance(analysis, str) or not analysis.strip():
         raise ValueError(f"unexpected narrative shape: {json.dumps(parsed)[:200]!r}")
+
     return analysis.strip()
 
 
@@ -80,6 +85,7 @@ _CONTEXT_POST_TEXT_CHARS = 160
 
 def _clip(text: str | None, limit: int) -> str:
     text = " ".join((text or "").split())
+
     return text[:limit].rstrip() + "…" if len(text) > limit else text
 
 
@@ -115,12 +121,15 @@ def build_topics_payload(
     for post in posts:
         if post["id"] not in post_alias:
             add_post(post["id"], post)
+
     for comment in comments:
         post_id = comment.get("post_id")
+
         if post_id and post_id not in post_alias and comment.get("post_content"):
             add_post(post_id, comment, _CONTEXT_POST_TEXT_CHARS)
 
     comments_payload: list[dict[str, Any]] = []
+
     for index, comment in enumerate(comments, start=1):
         alias = f"c{index}"
         aliases[alias] = ("comment", comment["id"])
@@ -133,6 +142,7 @@ def build_topics_payload(
                 "sentiment": comment["sentiment"],
             }
         )
+
     return posts_payload, comments_payload, aliases
 
 
@@ -143,6 +153,7 @@ def restore_ids(parsed: dict[str, Any], aliases: dict[str, tuple[str, str]]) -> 
         if not isinstance(item, dict) or item.get("id") not in aliases:
             return item
         source, real_id = aliases[item["id"]]
+
         return {**item, "id": real_id, "source": source}
 
     topics = [
@@ -152,6 +163,7 @@ def restore_ids(parsed: dict[str, Any], aliases: dict[str, tuple[str, str]]) -> 
         for topic in parsed.get("top_10_topics") or []
     ]
     verbatims = [restore(i) for i in parsed.get("top_10_verbatims") or []]
+
     return {**parsed, "top_10_topics": topics, "top_10_verbatims": verbatims}
 
 
@@ -165,8 +177,10 @@ _MERGE_EVIDENCE_CHARS = 220
 
 def _parse_merge(response: str) -> dict[str, Any]:
     parsed = parse_json_response(response)
+
     if not isinstance(parsed, dict) or not isinstance(parsed.get("top_10_topics"), list):
         raise TypeError(f"unexpected merge shape: {json.dumps(parsed)[:200]!r}")
+
     return parsed
 
 
@@ -193,6 +207,7 @@ async def _topics_for_part(
         temperature=0.3,
         parse=_parse_topics,
     )
+
     return restore_ids(parsed, aliases)
 
 
@@ -203,6 +218,7 @@ async def _merge_parts(movie_title: str, movie: dict[str, Any] | None, parts: li
     verbatims: dict[str, dict[str, Any]] = {}
     topics_payload: list[dict[str, Any]] = []
     verbatims_payload: list[dict[str, Any]] = []
+
     for part_no, part in enumerate(parts, start=1):
         for topic in part.get("top_10_topics") or []:
             if not isinstance(topic, dict):
@@ -229,6 +245,7 @@ async def _merge_parts(movie_title: str, movie: dict[str, Any] | None, parts: li
                     "evidence": keys,
                 }
             )
+
         for item in part.get("top_10_verbatims") or []:
             if not isinstance(item, dict):
                 continue
@@ -257,10 +274,12 @@ async def _merge_parts(movie_title: str, movie: dict[str, Any] | None, parts: li
         parse=_parse_merge,
     )
     topics = []
+
     for topic in merged.get("top_10_topics") or []:
         if not isinstance(topic, dict):
             continue
         items = [evidence[k] for k in topic.get("evidence_keys") or [] if isinstance(k, str) and k in evidence]
+
         if not items:
             continue  # chủ đề không trỏ được bằng chứng thật nào thì bỏ
         topics.append(
@@ -272,14 +291,18 @@ async def _merge_parts(movie_title: str, movie: dict[str, Any] | None, parts: li
             }
         )
     picked = []
+
     for item in merged.get("top_10_verbatims") or []:
         key = item.get("key") if isinstance(item, dict) else None
+
         if key in verbatims:
             picked.append(
                 {**verbatims[key], "why_it_matters": item.get("why_it_matters") or verbatims[key].get("why_it_matters")}
             )
+
     if not topics:
         raise ValueError("merge returned no topic with valid evidence")
+
     return {"top_10_topics": topics[:10], "top_10_verbatims": picked[:10]}
 
 
@@ -301,8 +324,10 @@ async def generate_topics_and_verbatims(
     like - mẫu đã xếp theo like giảm dần - bài chia vòng tròn), mỗi phần một lời gọi, rồi một lời gọi gộp. Một vài
     phần lỗi vẫn gộp từ các phần còn lại; chỉ một phần thành công thì dùng thẳng phần đó."""
     posts = posts or []
+
     try:
         parts_count = max(1, -(-len(comments) // TOPICS_BATCH_COMMENTS))
+
         if parts_count == 1:
             return {**await _topics_for_part(movie_title, movie, comments, posts), "provider": "bee"}
 
@@ -323,13 +348,17 @@ async def generate_topics_and_verbatims(
 
         parts = [p for p in await asyncio.gather(*(run_part(i) for i in range(parts_count))) if p]
         logger.info("report_topics_parts_done", movie_title=movie_title, ok=len(parts), total=parts_count)
+
         if not parts:
             raise RuntimeError("every topics part failed")
+
         if len(parts) == 1:
             return {**parts[0], "provider": "bee"}
+
         return {**await _merge_parts(movie_title, movie, parts), "provider": "bee"}
     except Exception as exc:  # noqa: BLE001 - không dựng được chủ đề thì báo cáo bỏ qua phim này, không làm sập lượt
         logger.warning("report_topics_failed", movie_title=movie_title, error=exc)
+
         return None
 
 
@@ -355,11 +384,13 @@ def _aspect_prompt_lines(stats: dict[str, Any]) -> tuple[str, str]:
         else []
     )
     expectation = stats.get("expectation")
+
     if expectation:
         stage_lines.append(
             f"- Praise share before watching {expectation['hong_positive']}% vs after watching "
             f"{expectation['da_xem_positive']}%"
         )
+
     return "\n".join(aspects) or "N/A (not enough data)", "\n".join(stage_lines) or "N/A (not enough data)"
 
 
@@ -385,6 +416,7 @@ async def generate_narrative(
         aspect_lines=aspect_lines,
         stage_lines=stage_lines,
     )
+
     try:
         # Cùng lý do temperature/max_tokens như generate_topics_and_verbatims.
         analysis, _provider = await _generate(
@@ -395,7 +427,9 @@ async def generate_narrative(
             temperature=0.3,
             parse=_parse_narrative,
         )
+
         return analysis
     except Exception as exc:  # noqa: BLE001 - phần phân tích viết lỗi thì báo cáo vẫn lưu phần còn lại
         logger.warning("report_narrative_failed", movie_title=movie_title, error=exc)
+
         return None

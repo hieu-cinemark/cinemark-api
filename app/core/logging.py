@@ -33,6 +33,7 @@ ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
 
 def strip_ansi(text: str) -> str:
     """Loại bỏ mã màu ANSI khỏi chuỗi log console."""
+
     return ANSI_RE.sub("", text)
 
 
@@ -62,13 +63,16 @@ class _TeeStream:
 
     def write(self, text: str) -> int:
         sys.stdout.write(text)
+
         if self._file is not None:
             with self._lock:
                 self._file.write(strip_ansi(text))
+
         return len(text)
 
     def flush(self) -> None:
         sys.stdout.flush()
+
         if self._file is None:
             return
         with self._lock:
@@ -93,6 +97,7 @@ def enable_file_logging(path: str) -> None:
 
 def _add_service_field(_logger, _method_name, event_dict):
     event_dict.setdefault("service", SERVICE_NAME)
+
     return event_dict
 
 
@@ -100,26 +105,33 @@ def _normalize_error_fields(_logger, _method_name, event_dict):
     """Chuẩn hoá trường lỗi cho mọi dòng log: gộp alias cũ exc=/err= vào error=; truyền exception vào error= thì tự điền
     error (nội dung, hoặc tên class khi rỗng), error_type (tên class) và error_code (thuộc tính `code` kiểu str của lỗi
     ứng dụng, nếu có); cắt error quá dài ở _ERROR_MAX_CHARS. Chỗ gọi chỉ cần viết `error=exc`."""
+
     for alias in ("exc", "err"):
         if alias in event_dict and "error" not in event_dict:
             event_dict["error"] = event_dict.pop(alias)
     error = event_dict.get("error")
+
     if isinstance(error, BaseException):
         event_dict.setdefault("error_type", type(error).__name__)
         code = getattr(error, "code", None)
+
         if isinstance(code, str):
             event_dict.setdefault("error_code", code)
         error = str(error) or type(error).__name__
+
     if isinstance(error, str):
         event_dict["error"] = error if len(error) <= _ERROR_MAX_CHARS else error[:_ERROR_MAX_CHARS] + "…"
+
     return event_dict
 
 
 def _add_vietnamese_message(_logger, _method_name, event_dict):
     """Thêm câu tiếng Việt của sự kiện (danh mục core/log_messages.py) vào trường `msg`. Mã `event` giữ nguyên."""
     event = event_dict.get("event")
+
     if isinstance(event, str):
         event_dict["msg"] = describe(event)
+
     return event_dict
 
 
@@ -128,13 +140,16 @@ def _inline_message_for_console(_logger, _method_name, event_dict):
     trang Nhật ký của dashboard và các bộ lọc theo tên sự kiện chạy như cũ."""
     msg = event_dict.pop("msg", None)
     event = event_dict.get("event")
+
     if msg and msg != event:
         event_dict["event"] = f"{event}  {msg}"
+
     return event_dict
 
 
 def _configure_once() -> None:
     global _configured
+
     if _configured:
         return
     _configured = True
@@ -171,6 +186,7 @@ def _configure_once() -> None:
 
 def get_logger(name: str) -> structlog.typing.FilteringBoundLogger:
     _configure_once()
+
     return structlog.get_logger(name).bind(logger=name)
 
 

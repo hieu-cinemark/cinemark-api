@@ -45,8 +45,10 @@ last_call_usage: contextvars.ContextVar[AIUsage | None] = contextvars.ContextVar
 
 def _preview(text: str, limit: int) -> str:
     value = text or ""
+
     if len(value) <= limit:
         return value
+
     return f"{value[:limit]}...<{len(value) - limit} more chars>"
 
 
@@ -66,8 +68,10 @@ class ProviderConfig:
         """base_url cho OpenAI SDK (SDK tự nối "/chat/completions"): bỏ dấu "/" cuối và đuôi "/chat/completions" hoặc
         "/responses" nếu người dùng dán nguyên endpoint (16/11/2026: dán https://api.meta.ai/v1/responses -> 404)."""
         url = self.base_url.strip().rstrip("/")
+
         for suffix in ("/chat/completions", "/responses"):
             url = url.removesuffix(suffix)
+
         return url
 
 
@@ -78,18 +82,22 @@ async def active_provider_key() -> str:
     """Khoá nhà cung cấp đang chọn (ai_settings.active_provider), rỗng nếu chưa chọn; cache như cấu hình provider."""
     global _active_cache
     now = time.monotonic()
+
     if _active_cache is not None and now - _active_cache[0] < _PROVIDER_CACHE_TTL_SECONDS:
         return _active_cache[1]
     key = ""
+
     try:
         from app.services.accounts.config_db.ai_config import get_ai_settings
 
         key = str((await get_ai_settings()).get("active_provider") or "").strip().lower()
     except Exception as exc:  # noqa: BLE001 - không đọc được thì giữ lựa chọn cũ
         logger.warning("ai_active_provider_load_failed", error=exc)
+
         if _active_cache is not None:
             return _active_cache[1]
     _active_cache = (now, key)
+
     return key
 
 
@@ -131,8 +139,10 @@ class AIResponse:
             "content": _preview(self.content, _CONTENT_LOG_CHARS),
             "platform": self.platform,
         }
+
         if self.usage is not None:
             fields.update(self.usage.as_log_fields())
+
         return fields
 
 
@@ -147,6 +157,7 @@ def invalidate_provider_cache(key: str | None = None) -> None:
     dashboard. key=None xoá cache của mọi provider."""
     global _active_cache
     _active_cache = None
+
     if key is None:
         _provider_cache.clear()
     else:
@@ -158,18 +169,22 @@ async def load_provider(key: str | None = None) -> ProviderConfig | None:
     Trả về None nếu chưa chọn / dòng chưa tồn tại / thiếu base_url hoặc api_key - bên gọi coi như "chưa cấu hình", cùng quy
     ước fail open như mọi chỗ khác trong app/ai."""
     key = key or await active_provider_key()
+
     if not key:
         return None
     now = time.monotonic()
     cached = _provider_cache.get(key)
+
     if cached is not None and now - cached[0] < _PROVIDER_CACHE_TTL_SECONDS:
         return cached[1]
 
     cfg: ProviderConfig | None = None
+
     try:
         from app.services.accounts.config_db.ai_config import get_ai_provider
 
         row = await get_ai_provider(key)
+
         if row and row.get("base_url") and row.get("api_key"):
             cfg = ProviderConfig(
                 key=key,
@@ -181,23 +196,28 @@ async def load_provider(key: str | None = None) -> ProviderConfig | None:
     except Exception as exc:  # noqa: BLE001 - đọc cấu hình provider lỗi thì dùng bản cache/None, không làm hỏng lời gọi AI
         logger.warning("ai_provider_load_failed", provider=key, error=exc)
     _provider_cache[key] = (now, cfg)
+
     return cfg
 
 
 def client_for(cfg: ProviderConfig) -> OpenAI:
     cache_key = (cfg.openai_base_url, cfg.api_key)
     client = _openai_clients.get(cache_key)
+
     if client is None:
         client = OpenAI(base_url=cfg.openai_base_url, api_key=cfg.api_key)
         _openai_clients[cache_key] = client
+
     return client
 
 
 def _concurrency_for(key: str) -> asyncio.Semaphore:
     sem = _concurrency.get(key)
+
     if sem is None:
         sem = asyncio.Semaphore(max(1, settings.ai_provider_concurrency))
         _concurrency[key] = sem
+
     return sem
 
 
@@ -213,12 +233,15 @@ def _invoke(
         ],
         "temperature": temperature,
     }
+
     if max_tokens is not None:
         params["max_tokens"] = max_tokens
+
     if cfg.reasoning_effort:
         # Model suy luận: phần suy luận ẩn tính vào max_tokens (đo 16/11/2026 với muse-ember-1.0: max_tokens=120 -> nghĩ
         # 118 token, hết hạn mức trước khi viết chữ nào, nội dung rỗng). Cộng thêm REASONING_TOKEN_HEADROOM cho phần nghĩ.
         params["reasoning_effort"] = cfg.reasoning_effort
+
         if max_tokens is not None:
             params["max_tokens"] = max_tokens + REASONING_TOKEN_HEADROOM
 
@@ -227,6 +250,7 @@ def _invoke(
         content: list[str] = []
         finish_reason = None
         usage = None
+
         for chunk in client.chat.completions.create(**params, stream=True, stream_options={"include_usage": True}):
             if getattr(chunk, "usage", None) is not None:
                 usage = chunk.usage
@@ -236,6 +260,7 @@ def _invoke(
             if choice.delta and choice.delta.content:
                 content.append(choice.delta.content)
             finish_reason = choice.finish_reason or finish_reason
+
         return content, finish_reason, usage
 
     try:
@@ -247,14 +272,17 @@ def _invoke(
         params = {k: v for k, v in params.items() if k != "temperature"}
         content, finish_reason, usage = consume(params)
     message = SimpleNamespace(content="".join(content))
+
     return SimpleNamespace(choices=[SimpleNamespace(message=message, finish_reason=finish_reason)], usage=usage)
 
 
 def _usage_of(completion: Any) -> AIUsage | None:
     """Số token của một completion, hoặc None khi provider không trả usage."""
     raw_usage = getattr(completion, "usage", None)
+
     if raw_usage is None:
         return None
+
     return AIUsage(
         prompt_tokens=getattr(raw_usage, "prompt_tokens", None),
         completion_tokens=getattr(raw_usage, "completion_tokens", None),
@@ -304,6 +332,7 @@ async def _call_once(
         platform=platform,
     )
     logger.info("ai_call_finished", **result.as_log_fields())
+
     if not content and str(finish_reason) == "length":
         # Model suy luận dùng hết max_tokens để nghĩ: tăng max_tokens của tác vụ hoặc hạ reasoning_effort.
         logger.warning(
@@ -315,6 +344,7 @@ async def _call_once(
             reasoning_effort=cfg.reasoning_effort or None,
         )
     last_call_usage.set(usage)
+
     return content
 
 
@@ -375,10 +405,12 @@ async def call_ai(
     mỗi nhà cung cấp một semaphore giới hạn số lời gọi đồng thời. Raise RuntimeError nếu chưa cấu hình / thiếu model, hoặc
     raise lỗi OpenAI gốc sau khi retry hết - mọi bên gọi trong app/ai đều đã bắt rộng và fail open."""
     cfg = await load_provider(provider)
+
     if cfg is None:
         raise RuntimeError("ai_provider_not_configured")
     provider = cfg.key
     resolved_model = (model or cfg.model or "").strip()
+
     if not resolved_model:
         raise RuntimeError(f"ai_provider_model_not_configured:{provider}")
 
@@ -424,11 +456,14 @@ async def call_ai(
 async def resolve_active_provider(provider: str | None = None, model: str | None = None) -> tuple[ProviderConfig, str]:
     """Đọc cấu hình nhà cung cấp đang chọn và tên model từ cinemark-config-db; raise RuntimeError nếu thiếu."""
     cfg = await load_provider(provider)
+
     if cfg is None:
         raise RuntimeError("ai_provider_not_configured")
     resolved_model = (model or cfg.model or "").strip()
+
     if not resolved_model:
         raise RuntimeError(f"ai_provider_model_not_configured:{cfg.key}")
+
     return cfg, resolved_model
 
 
@@ -446,12 +481,16 @@ def _build_stream_params(
         "messages": messages,
         "temperature": temperature,
     }
+
     if max_tokens is not None:
         params["max_tokens"] = max_tokens
+
     if cfg.reasoning_effort:
         params["reasoning_effort"] = cfg.reasoning_effort
+
         if max_tokens is not None:
             params["max_tokens"] = max_tokens + REASONING_TOKEN_HEADROOM
+
     return params
 
 
@@ -471,6 +510,7 @@ def _stream_in_thread(
         emitted = 0
         finish_reason = None
         usage = None
+
         for chunk in client.chat.completions.create(**call_params, stream=True, stream_options={"include_usage": True}):
             if getattr(chunk, "usage", None) is not None:
                 usage = chunk.usage
@@ -481,6 +521,7 @@ def _stream_in_thread(
                 emitted += 1
                 push("chunk", choice.delta.content)
             finish_reason = choice.finish_reason or finish_reason
+
         return finish_reason, usage, emitted
 
     try:
@@ -511,6 +552,7 @@ async def stream_ai_messages(
     """Stream từng mẩu nội dung của chat completion nhiều lượt có semaphore, retry 429 và ghi log usage."""
     provider = cfg.key
     messages: list[dict[str, str]] = [{"role": "system", "content": system_prompt or ""}]
+
     if history:
         messages.extend(history)
     messages.append({"role": "user", "content": user_prompt})
@@ -599,14 +641,17 @@ def parse_json_response(response: str) -> dict | list:
     JSON đầu tiên; nếu có chữ phía trước thì đọc từ dấu "{" đầu tiên. Chỉ nhận object hoặc mảng. Raise json.JSONDecodeError
     (lỗi của lần đọc đầu) với mọi dữ liệu còn lại sai định dạng - bên gọi nên bắt rộng và fail open."""
     cleaned = JSON_FENCE_RE.sub("", response.strip())
+
     try:
         return json.loads(cleaned)
     except json.JSONDecodeError:
         decoder = json.JSONDecoder()
         starts = [0]
         brace = cleaned.find("{")
+
         if brace > 0:
             starts.append(brace)
+
         for start in starts:
             try:
                 value = decoder.raw_decode(cleaned[start:])[0]

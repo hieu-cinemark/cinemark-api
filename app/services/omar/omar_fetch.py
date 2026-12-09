@@ -18,6 +18,7 @@ async def publish_videos(mapped: list[dict[str, Any]], keyword_id: str, stats: d
     """Gửi video đã map lên raw_posts như spider (chống trùng qua tập seen dùng chung với spider, claim_unseen)."""
     brand_new: set[str] = set()
     fresh_ids = await claim_unseen([video["video_id"] for video in mapped], brand_new)
+
     for video in mapped:
         if video["video_id"] not in fresh_ids:
             stats["skipped_seen"] = int(stats.get("skipped_seen") or 0) + 1
@@ -26,6 +27,7 @@ async def publish_videos(mapped: list[dict[str, Any]], keyword_id: str, stats: d
             key=f"tiktok:{video['video_id']}", value={"platform": "tiktok", "keyword_id": keyword_id, **video}
         )
         stats["published"] = int(stats.get("published") or 0) + int(was_sent)
+
         if not was_sent:
             brand_new.discard(video["video_id"])
             await forget_seen(video["video_id"])  # chưa tới Kafka: lần sau gửi lại
@@ -38,8 +40,10 @@ async def fetch_page(
     trước) thì gọi bằng `id` - Omar bỏ qua bước tra tên hashtag, nhanh hơn và tránh lỗi tra tên."""
     params = {"id": hashtag_id, "cursor": cursor} if hashtag_id else {"name": hashtag, "cursor": cursor}
     data = await omar_get(client, pacer.wait, api_key, "hashtag_videos", params)
+
     if data is None:
         return [], None, hashtag_id  # hashtag không tồn tại
+
     return videos_of(data), next_cursor(data), str(data.get("hashtag_id") or "") or hashtag_id
 
 
@@ -48,6 +52,7 @@ async def hashtag_exists(hashtag: str) -> bool | None:
     Omar trả 424 cho hashtag không tồn tại (đo biến thể kiểu #ChiChiEmEm32026 luôn 424, #chichiemem3 có video)."""
     row = await get_omar_api_settings()
     api_key = ((row or {}).get("api_key") or "").strip()
+
     if not api_key:
         return None
     async with httpx.AsyncClient(timeout=httpx.Timeout(60.0)) as client:
@@ -64,6 +69,7 @@ async def hashtag_exists(hashtag: str) -> bool | None:
             return False if exc.response.status_code == 424 else None
         except Exception:  # noqa: BLE001 - không kiểm tra được thì coi như chưa biết
             return None
+
     return bool(data and data.get("videos"))
 
 
@@ -71,6 +77,7 @@ async def fetch_hashtag_info(client: httpx.AsyncClient, pacer: Pacer, api_key: s
     """Tổng số video / lượt xem TikTok báo cho hashtag (hashtag_info, format=clean) - để biết đã cào được bao nhiêu phần."""
     # 424 ở endpoint này thường là "Hashtag not found or lookup failed" - chỉ thử lại một lần.
     data = await omar_get(client, pacer.wait, api_key, "hashtag_info", {"name": hashtag, "format": "clean"}, retries=1)
+
     return hashtag_info(data)
 
 
@@ -85,4 +92,5 @@ async def search_hashtags(client: httpx.AsyncClient, pacer: Pacer, api_key: str,
         {"query": query.lstrip("#"), "cursor": "0", "format": "clean"},
         retries=1,
     )
+
     return hashtag_search_results(data)

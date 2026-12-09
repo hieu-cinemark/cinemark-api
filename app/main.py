@@ -97,6 +97,7 @@ _STARTUP_SCHEDULE_SEED_TIMEOUT_SECONDS = 10.0
 @app.on_event("startup")
 async def on_startup() -> None:
     await start_kafka_producer()
+
     try:
         await asyncio.wait_for(
             ensure_default_crawl_schedules(registered_platforms()),
@@ -104,6 +105,7 @@ async def on_startup() -> None:
         )
     except Exception as exc:  # noqa: BLE001 - khởi tạo lịch mặc định lỗi không được chặn API khởi động
         logger.warning("crawl_schedule_seed_failed", error=exc)
+
     try:
         await asyncio.wait_for(
             ensure_default_comment_crawl_schedules(COMMENT_CRAWL_PLATFORMS),
@@ -111,10 +113,12 @@ async def on_startup() -> None:
         )
     except Exception as exc:  # noqa: BLE001 - khởi tạo lịch mặc định lỗi không được chặn API khởi động
         logger.warning("comment_crawl_schedule_seed_failed", error=exc)
+
     try:
         await asyncio.wait_for(ensure_proxy_settings_complete(), timeout=_STARTUP_SCHEDULE_SEED_TIMEOUT_SECONDS)
     except Exception as exc:  # noqa: BLE001 - ghi đủ khoá cài đặt lỗi không được chặn API khởi động (thử lại ở lần khởi động sau)
         logger.warning("proxy_settings_complete_failed", error=exc)
+
     if settings.scheduler_in_web:
         scheduler.start()
         ops_metrics.start_sampler()
@@ -132,10 +136,12 @@ async def on_shutdown() -> None:
     refresh_tracker.shutdown()
     scheduler.stop()
     ops_metrics.stop_sampler()
+
     try:
         await asyncio.wait_for(close_retriever(), timeout=_SHUTDOWN_STEP_TIMEOUT_SECONDS)
     except TimeoutError:
         logger.warning("shutdown_step_timeout", step="vector_store")
+
     try:
         await asyncio.wait_for(stop_kafka_producer(), timeout=_SHUTDOWN_STEP_TIMEOUT_SECONDS)
     except TimeoutError:

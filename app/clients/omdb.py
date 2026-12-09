@@ -38,13 +38,16 @@ async def configured() -> bool:
 
 def _value(raw: Any) -> str | None:
     text = str(raw or "").strip()
+
     return None if not text or text.upper() == "N/A" else text
 
 
 def _number(raw: Any) -> float | None:
     text = _value(raw)
+
     if text is None:
         return None
+
     try:
         return float(text.replace(",", "").replace("$", "").rstrip("%"))
     except ValueError:
@@ -56,6 +59,7 @@ def normalize(data: dict[str, Any]) -> dict[str, Any]:
     sources = {item.get("Source"): item.get("Value") for item in data.get("Ratings") or [] if isinstance(item, dict)}
     rotten = _value(sources.get("Rotten Tomatoes"))
     imdb_rating = _number(data.get("imdbRating"))
+
     return {
         "imdb_id": data.get("imdbID"),
         "title": _value(data.get("Title")),
@@ -81,34 +85,44 @@ def normalize(data: dict[str, Any]) -> dict[str, Any]:
 async def ratings(imdb_id: str) -> dict[str, Any]:
     """Điểm của một phim theo IMDb ID; giữ trong Redis 24 giờ (kể cả khi OMDb chưa có điểm)."""
     imdb_id = imdb_id.strip().lower()
+
     if not IMDB_ID.match(imdb_id):
         raise NotFoundError("IMDb id must look like tt1234567", error_code="omdb_imdb_id_invalid")
     cache_key = _CACHE_PREFIX + imdb_id
     redis = get_redis_client()
+
     try:
         cached = await redis.get(cache_key)
+
         if cached:
             return json.loads(cached)
     except Exception as exc:  # noqa: BLE001 - Redis lỗi thì gọi thẳng OMDb
         logger.warning("omdb_cache_read_failed", error=exc)
     key = await external_keys.get_key(KEY_NAME)
+
     if not key:
         raise OmdbNotConfigured(
             "OMDb API key is not configured (external_api_keys in cinemark-config-db)", error_code="omdb_key_missing"
         )
     data = await get_json("OMDb", BASE_URL, params={"apikey": key, "i": imdb_id})
+
     if not isinstance(data, dict):
         raise UpstreamError("OMDb returned an invalid response", error_code="omdb_invalid_response")
+
     if data.get("Response") != "True":
         error = str(data.get("Error") or "")
+
         if "limit" in error.lower():
             raise UpstreamError("OMDb daily request limit reached, try again tomorrow", error_code="omdb_daily_limit")
+
         if "key" in error.lower():
             raise UpstreamError("OMDb rejected the API key", error_code="omdb_key_rejected")
         raise NotFoundError("Movie not found on OMDb", error_code="omdb_movie_not_found")
     result = normalize(data)
+
     try:
         await redis.set(cache_key, json.dumps(result, ensure_ascii=False), ex=OMDB_CACHE_SECONDS)
     except Exception as exc:  # noqa: BLE001
         logger.warning("omdb_cache_write_failed", error=exc)
+
     return result

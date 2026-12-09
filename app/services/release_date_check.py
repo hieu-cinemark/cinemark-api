@@ -23,6 +23,7 @@ _CONCURRENCY = 5
 def title_key(title: str | None) -> str:
     """Khoá so tên: bỏ phần trong ngoặc, dấu câu, khoảng trắng; không phân biệt hoa thường; GIỮ dấu tiếng Việt."""
     text = unicodedata.normalize("NFC", str(title or "")).casefold()
+
     return re.sub(r"[\W_]+", "", re.sub(r"\(.*?\)", " ", text))
 
 
@@ -34,15 +35,19 @@ def pick_match(results: list[dict[str, Any]], title: str, released_at: date) -> 
     """Phim TMDB trùng tên và gần ngày chiếu nhất (năm lệch tối đa 1)."""
     wanted = title_key(title)
     candidates = []
+
     for movie in results:
         if wanted not in (title_key(movie.get("title")), title_key(movie.get("original_title"))):
             continue
+
         try:
             found = date.fromisoformat(str(movie.get("release_date") or "")[:10])
         except ValueError:
             continue  # TMDB chưa có ngày chiếu: không đủ để ghép phim
+
         if abs(found.year - released_at.year) <= 1:
             candidates.append((abs((found - released_at).days), movie))
+
     return min(candidates, key=lambda item: item[0])[1] if candidates else None
 
 
@@ -52,6 +57,7 @@ def judge(ours: date, dates: list[dict[str, Any]]) -> dict[str, Any]:
     theatrical = sorted({item["date"] for item in dates if item["type"] in THEATRICAL})
     premieres = sorted({item["date"] for item in dates if item["type"] == PREMIERE})
     mine = ours.isoformat()
+
     if mine in theatrical:
         status = "match"
     elif mine in premieres:
@@ -60,6 +66,7 @@ def judge(ours: date, dates: list[dict[str, Any]]) -> dict[str, Any]:
         status = "mismatch"
     else:
         status = "no_vn_date"
+
     return {"status": status, "theatrical": theatrical, "premieres": premieres}
 
 
@@ -79,6 +86,7 @@ async def check(movies: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 verdict = judge(movie["released_at"], await tmdb.release_dates(match["id"]))
             except UpstreamError:
                 return {**base, **empty, "status": "error"}
+
         return {**base, "tmdb_id": match["id"], **verdict}
 
     return list(await asyncio.gather(*(one(movie) for movie in movies)))

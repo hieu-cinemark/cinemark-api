@@ -60,6 +60,7 @@ _ENABLED_CHANNELS = (
 async def _last_run(url: str) -> dict[str, Any]:
     try:
         raw = await get_redis_client().get(LAST_KEY_TMPL.format(url=url))
+
         return json.loads(raw) if raw else {}
     except Exception:  # noqa: BLE001 - không đọc được thì coi như chưa có lần đọc nào
         return {}
@@ -67,6 +68,7 @@ async def _last_run(url: str) -> dict[str, Any]:
 
 def _interval(source: dict[str, Any]) -> timedelta:
     base = settings.threads_channel_interval_hours * (1 if source.get("movie_id") else 2)
+
     return timedelta(hours=base * min(MAX_BACKOFF, 2 ** int(source.get("quiet_runs") or 0)))
 
 
@@ -86,12 +88,15 @@ def _queued_before(source: dict[str, Any], cutoff: datetime) -> bool:
 
 async def _sync_quiet_runs(source: dict[str, Any]) -> None:
     last = await _last_run(source["url"])
+
     if not last or last.get("status") != "ok":
         return
     quiet = 0 if int(last.get("new") or 0) > 0 else int(source.get("quiet_runs") or 0) + 1
+
     if last.get("user_id") and not source.get("page_id"):
         await set_source(source["id"], page_id=str(last["user_id"]), quiet=True)
         source["page_id"] = str(last["user_id"])
+
     if quiet != int(source.get("quiet_runs") or 0):
         await set_source(source["id"], quiet_runs=quiet, quiet=True)
         source["quiet_runs"] = quiet
@@ -100,16 +105,20 @@ async def _sync_quiet_runs(source: dict[str, Any]) -> None:
 async def _since_days(source: dict[str, Any], now: datetime) -> int:
     """Lần đọc trước xong (đã tới mốc / hết bài) thì chỉ đọc phần mới, cộng 2 ngày phòng bài đăng trễ."""
     last = await _last_run(source["url"])
+
     if last.get("status") != "ok" or last.get("stop_reason") not in ("since", "exhausted") or not last.get("at"):
         return SINCE_DAYS
+
     return max(1, min(SINCE_DAYS, int((now.timestamp() - float(last["at"])) / DAY_SECONDS) + 2))
 
 
 async def queue_channel(source: dict[str, Any], now: datetime) -> bool:
     keyword_id = None
+
     if source.get("movie_id"):
         title = await _movie_title(source["movie_id"])
         keyword = await get_or_create_keyword(source["movie_id"], "threads", title) if title else None
+
         if keyword is None:
             return False
         keyword_id = keyword["id"]
@@ -126,21 +135,26 @@ async def queue_channel(source: dict[str, Any], now: datetime) -> bool:
     await enqueue_published(request)  # hiện trên trang Hàng đợi
     await get_redis_client().lpush(QUEUE_KEY, json.dumps(request, ensure_ascii=False))
     await set_source(source["id"], last_queued_at=now.isoformat(), quiet=True)
+
     return True
 
 
 async def fill_queue(now: datetime | None = None) -> int:
     now = now or datetime.now(tz=UTC)
+
     if not settings.threads_channels_enabled:
         return 0
     room = int(await crawl_setting("threads_channels_queue_target")) - await get_redis_client().llen(QUEUE_KEY)
+
     if room <= 0:
         return 0
     due, idle = [], []
     continuous = bool(await crawl_setting("threads_channels_continuous"))
     min_gap = timedelta(minutes=settings.threads_channels_min_gap_minutes)
+
     for row in await d1_exec(_ENABLED_CHANNELS, quiet=True) or []:
         await _sync_quiet_runs(row)
+
         if _due(row, now):
             due.append(row)
         elif continuous and _queued_before(row, now - min_gap):
@@ -151,16 +165,20 @@ async def fill_queue(now: datetime | None = None) -> int:
     # Chạy liên tục (16/11/2026): hết kênh tới hạn thì đọc tiếp kênh đọc lâu nhất (đã quá min_gap) thay vì để worker rảnh.
     idle.sort(key=lambda r: str(r.get("last_queued_at") or ""))
     queued = 0
+
     for row in (due + idle)[:room]:
         if await queue_channel(row, now):
             queued += 1
+
     if queued:
         logger.info("threads_channels_queued", queued=queued, due=len(due), idle=len(idle))
+
     return queued
 
 
 def handle_from_post_url(url: str | None) -> str | None:
     match = _POST_URL_HANDLE.search(url or "")
+
     return match.group(1).lower() if match else None
 
 
@@ -192,11 +210,14 @@ async def suggest_authors(limit: int | None = None) -> list[dict[str, Any]]:
         for r in await d1_exec(select(source_pages.c.url).where(source_pages.c.platform == "threads"), quiet=True) or []
     }
     by_handle: dict[str, dict[str, Any]] = {}
+
     for row in rows:
         handle = handle_from_post_url(row.get("url"))
+
         if not handle:
             continue
         url = f"https://www.threads.com/@{handle}"
+
         if url in taken:
             continue
         entry = by_handle.setdefault(handle, {"url": url, "name": row["author"], "posts": 0, "films": set()})
@@ -208,18 +229,22 @@ async def suggest_authors(limit: int | None = None) -> list[dict[str, Any]]:
         if e["posts"] >= SUGGEST_MIN_POSTS and len(e["films"]) >= SUGGEST_MIN_FILMS
     ]
     out.sort(key=lambda e: (-e["films"], -e["posts"]))
+
     return out[:limit] if limit else out
 
 
 async def auto_add_authors(*, dry_run: bool = False) -> int:
     """Thêm tối đa settings.threads_channels_auto_add kênh chung từ suggest_authors()."""
     limit = settings.threads_channels_auto_add
+
     if limit <= 0:
         return 0
     picks = await suggest_authors(limit)
+
     if dry_run:
         return len(picks)
     now = datetime.now(tz=UTC).isoformat()
+
     for pick in picks:
         await d1_exec(
             insert(source_pages).values(
@@ -235,6 +260,8 @@ async def auto_add_authors(*, dry_run: bool = False) -> int:
             ),
             quiet=True,
         )
+
     if picks:
         logger.info("threads_channels_auto_added", added=len(picks))
+
     return len(picks)

@@ -44,6 +44,7 @@ async def omar_status() -> dict[str, Any]:
         omar_comments.job_status(),
         omar_limits(),
     )
+
     return {
         "key_set": bool(api_key),
         # Key dùng được = /usage đọc được. Chưa có key thì None (chưa kiểm tra).
@@ -84,6 +85,7 @@ async def omar_run() -> dict[str, bool]:
     await omar_pause.clear_pause()
     started = trigger_omar_now()
     logger.info("omar_manual_run", started=started)
+
     return {"started": started}
 
 
@@ -91,6 +93,7 @@ async def omar_run() -> dict[str, bool]:
 async def omar_stop() -> dict[str, bool]:
     stopping = omar_tiktok.request_stop()
     logger.info("omar_manual_stop", stopping=stopping)
+
     return {"stopping": stopping}
 
 
@@ -103,6 +106,7 @@ async def omar_comments_run() -> dict[str, Any]:
     job = await omar_comments.enqueue_weekly_job(trigger="manual")
     started = trigger_omar_now()
     logger.info("omar_comments_manual_run", videos=job["videos"], started=started)
+
     return {
         "queued": job["videos"],
         "pending": (await omar_comments.job_status())["pending_videos"],
@@ -114,6 +118,7 @@ async def omar_comments_run() -> dict[str, Any]:
 async def omar_comment_keywords() -> dict[str, Any]:
     """Ô chọn từ khoá cào bình luận ở tab Omar: danh sách đã chọn (rỗng = mọi hashtag TikTok đang bật) + tuỳ chọn cào
     toàn bộ video của các từ khoá đó."""
+
     return {
         "keyword_ids": await omar_comments.selected_keyword_ids(),
         "all_videos": await omar_comments.all_videos_enabled(),
@@ -123,8 +128,10 @@ async def omar_comment_keywords() -> dict[str, Any]:
 @router.put("/comments/keywords")
 async def omar_set_comment_keywords(payload: OmarCommentKeywordsRequest) -> dict[str, Any]:
     saved = await omar_comments.set_selected_keyword_ids(payload.keyword_ids)
+
     if payload.all_videos is not None:
         await omar_comments.set_all_videos(payload.all_videos)
+
     return {"keyword_ids": saved, "all_videos": await omar_comments.all_videos_enabled()}
 
 
@@ -134,6 +141,7 @@ async def omar_add_hashtag(payload: OmarHashtagRequest) -> dict[str, Any]:
     từ khoá TikTok, rồi cào ngay tới hết (omar_hashtag.crawl_hashtag_now). Spider TikTok và các lượt Omar sau dùng từ khoá
     này như mọi từ khoá khác."""
     tag = payload.hashtag.strip().lstrip("#").replace(" ", "")
+
     if len(tag) < 2:
         raise ValidationError("Invalid hashtag", error_code="hashtag_invalid")
     # Kiểm tra trên TikTok qua Omar có lúc >12 giây (đi chung bộ giãn nhịp với lượt Omar đang chạy) - dashboard chỉ chờ
@@ -142,11 +150,13 @@ async def omar_add_hashtag(payload: OmarHashtagRequest) -> dict[str, Any]:
         exists = await asyncio.wait_for(omar_fetch.hashtag_exists(tag), timeout=EXISTS_CHECK_SECONDS)
     except TimeoutError:
         exists = None
+
     if exists is False:
         raise ValidationError(
             f"#{tag} has no videos on TikTok", error_code="tiktok_hashtag_no_videos", params={"tag": tag}
         )
     row = await get_or_create_keyword(payload.movie_id, "tiktok", f"#{tag}")
+
     if row is None:
         raise UpstreamError(
             "Could not create the keyword (movie does not exist or is disabled, or D1 failed)",
@@ -155,6 +165,7 @@ async def omar_add_hashtag(payload: OmarHashtagRequest) -> dict[str, Any]:
     await set_keyword_enabled("tiktok", row["id"], True)
     started = omar_hashtag.crawl_hashtag_now(row)
     logger.info("omar_hashtag_added", hashtag=row["keyword"], movie_id=payload.movie_id, started=started)
+
     return {"keyword": row, "started": started, "verified": exists is True}
 
 
@@ -163,8 +174,10 @@ async def omar_search_hashtags(q: str = Query(min_length=2, max_length=60)) -> d
     """Nút "Tìm hashtag liên quan" ở tab Omar: các hashtag TikTok có tên chứa `q` kèm tổng video / lượt xem, tách mục khớp
     chính xác và các biến thể; `tracked` cho biết hashtag đã là từ khoá của một phim (omar_hashtag_stats.search)."""
     name = omar_hashtag_stats.clean_name(q)
+
     if len(name) < 2:
         raise ValidationError("Invalid hashtag", error_code="hashtag_invalid")
+
     try:
         result = await asyncio.wait_for(
             omar_hashtag_stats.search(name), timeout=omar_hashtag_stats.SEARCH_TIMEOUT_SECONDS
@@ -181,8 +194,10 @@ async def omar_search_hashtags(q: str = Query(min_length=2, max_length=60)) -> d
             error_code="omar_search_failed",
             params={"error_type": type(exc).__name__},
         ) from exc
+
     if result is None:
         raise ValidationError("Omar API key is not set", error_code="omar_key_missing")
+
     return result
 
 
@@ -192,8 +207,10 @@ async def omar_recrawl_hashtag(keyword_id: str) -> dict[str, Any]:
     Omar đang chạy (nhịp theo omar_manual_requests_per_minute). started=False khi hashtag đang được cào riêng."""
     keywords = await get_enabled_keywords(platform="tiktok")
     keyword = next((k for k in keywords if k["id"] == keyword_id and str(k["keyword"]).startswith("#")), None)
+
     if keyword is None:
         raise NotFoundError("Enabled TikTok hashtag not found", error_code="tiktok_hashtag_not_found")
     started = await omar_hashtag.recrawl_hashtag_now(keyword)
     logger.info("omar_hashtag_recrawl", hashtag=keyword["keyword"], started=started)
+
     return {"keyword_id": keyword_id, "hashtag": keyword["keyword"], "started": started}

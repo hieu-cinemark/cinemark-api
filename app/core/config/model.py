@@ -48,4 +48,5 @@ class Settings(
 @lru_cache
 def get_settings() -> Settings:
     """Tạo (một lần, có cache) instance Settings đọc từ biến môi trường / .env."""
+
     return Settings()

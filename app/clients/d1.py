@@ -59,6 +59,7 @@ _TRANSIENT_400_MARKERS = ("overloaded", "network connection lost", "reset", "tim
 @contextmanager
 def d1_strict() -> Iterator[None]:
     token = _strict.set(True)
+
     try:
         yield
     finally:
@@ -72,6 +73,7 @@ def _unavailable(detail: str) -> None:
 
 def _get_local_conn() -> sqlite3.Connection:
     global _local_conn
+
     if _local_conn is None:
         # timeout=30: mặc định của stdlib (5s) chính là cái đã hết hạn thành lỗi "database
         # is locked" (đã xác nhận thực tế 2026-09-17 - cứ khoảng 5s lại có một loạt lỗi này
@@ -89,6 +91,7 @@ def _get_local_conn() -> sqlite3.Connection:
         conn.execute("PRAGMA busy_timeout=30000")
         conn.row_factory = sqlite3.Row
         _local_conn = conn
+
     return _local_conn
 
 
@@ -111,11 +114,13 @@ def _run_local_query(sql: str, params: list[Any] | None) -> list[dict[str, Any]]
         # trình thoát.
         if conn.in_transaction:
             conn.commit()
+
         return rows
 
 
 def _database_id(database: str) -> str | None:
     """scraper = cinemark-scraper (mặc định); app = cinemark-db; config = cinemark-config-db (xem config.py)."""
+
     return {
         "scraper": settings.cloudflare_d1_database_id,
         "app": settings.cloudflare_d1_app_database_id,
@@ -126,11 +131,13 @@ def _database_id(database: str) -> str | None:
 def _configured() -> bool:
     if settings.db_mode == "local":
         return Path(settings.local_db_path).exists()
+
     return bool(settings.cloudflare_account_id and settings.cloudflare_api_token and settings.cloudflare_d1_database_id)
 
 
 async def _get_http_client() -> httpx.AsyncClient:
     global _http_client
+
     if _http_client is not None and not _http_client.is_closed:
         return _http_client
     async with _http_client_lock:
@@ -142,6 +149,7 @@ async def _get_http_client() -> httpx.AsyncClient:
             timeout=httpx.Timeout(30.0, connect=10.0),
             limits=httpx.Limits(max_connections=16, max_keepalive_connections=8),
         )
+
         return _http_client
 
 
@@ -165,14 +173,17 @@ def _is_storage_backoff_response(status_code: int, body_text: str) -> bool:
     phục (mã 7429) chứ không phải lỗi auth/quota vĩnh viễn. So khớp theo chuỗi con của
     mã lỗi - body có dạng '{"success":false,"errors":[{"code":7429,"message":"..."}]}'
     và không cần parse JSON chỉ để kiểm tra chừng này."""
+
     if status_code != 429:
         return False
+
     return "7429" in body_text
 
 
 def _log_db_target_once() -> None:
     """Log đích database (local/remote) đúng một lần cho mỗi tiến trình, ở lần truy vấn đầu tiên."""
     global _logged_db_target
+
     if _logged_db_target:
         return
     _logged_db_target = True
@@ -186,13 +197,16 @@ def _log_db_target_once() -> None:
 async def _query_local(sql: str, params: list[Any] | None, quiet: bool) -> list[dict[str, Any]] | None:
     """Chạy câu SQL trên bản SQLite local (trong thread riêng). Lỗi sqlite thì trả None, riêng lỗi khoá/bận thì coi là D1
     tạm thời không dùng được (raise D1Unavailable trong d1_strict())."""
+
     try:
         return await asyncio.to_thread(_run_local_query, sql, params)
     except (sqlite3.Error, IndexError) as exc:
         if not quiet:
             logger.warning("local_db_query_failed", error=exc, sql=sql[:200])
+
         if isinstance(exc, sqlite3.OperationalError) and ("locked" in str(exc) or "busy" in str(exc)):
             return _unavailable(str(exc))
+
         return None
 
 
@@ -201,17 +215,20 @@ def _is_retryable_read_timeout(sql: str, exc: httpx.HTTPError, attempt: int) -> 
     quá giờ (tra một phim theo id hết 10 giây). Câu chỉ đọc thì thử lại an toàn - tối đa 2 lần,
     chờ lâu dần; câu ghi không thử lại (có thể đã chạy xong ở D1, ghi lại sẽ thành hai lần)."""
     read_only = sql.lstrip().upper().startswith(("SELECT", "WITH"))
+
     return read_only and isinstance(exc, httpx.TimeoutException) and attempt < _READ_TIMEOUT_RETRIES
 
 
 def _request_failed(exc: httpx.HTTPError, attempt: int, quiet: bool) -> None:
     """Request không tới được D1 (mạng, timeout hết lượt thử): log rồi báo không dùng được (raise trong d1_strict())."""
+
     if not quiet:
         logger.warning(
             "d1_request_failed",
             error=exc,
             attempt=attempt,
         )
+
     return _unavailable(f"{type(exc).__name__}: {exc}")
 
 
@@ -219,12 +236,14 @@ async def _post_query(
     url: str, headers: dict[str, str], sql: str | list[tuple[str, list[Any]]], params: list[Any] | None, timeout: float
 ) -> httpx.Response:
     """Gửi một request tới HTTP API của D1 qua HTTP client dùng chung, trong giới hạn số request đồng thời."""
+
     if isinstance(sql, str):
         body = {"sql": sql, "params": params or []}
     else:
         body = {"batch": [{"sql": statement, "params": args} for statement, args in sql]}
     async with _remote_sem:
         client = await _get_http_client()
+
         return await client.post(
             url,
             headers=headers,
@@ -248,23 +267,30 @@ async def _wait_storage_backoff(resp: httpx.Response, attempt: int) -> None:
 
 def _parse_response(resp: httpx.Response, quiet: bool) -> list[dict[str, Any]] | None:
     """Đọc phản hồi cuối cùng của D1: các dòng kết quả, hoặc None (kèm raise trong d1_strict() với lỗi tạm thời)."""
+
     if resp.status_code >= 400:
         if not quiet:
             logger.warning("d1_request_failed", status=resp.status_code, body=resp.text[:500])
         body = resp.text.lower()
+
         if resp.status_code != 400 or any(marker in body for marker in _TRANSIENT_400_MARKERS):
             return _unavailable(f"d1_http_{resp.status_code}")
+
         return None
 
     data = resp.json()
+
     if not data.get("success"):
         if not quiet:
             logger.warning("d1_query_failed", errors=data.get("errors"))
+
         return _unavailable("d1_query_failed")
 
     results = data.get("result") or []
+
     if any(result.get("success") is False for result in results):
         return _unavailable("d1_query_failed")
+
     return results[0].get("results", []) if results else []
 
 
@@ -281,6 +307,7 @@ async def _query_remote(
     headers = {"Authorization": f"Bearer {settings.cloudflare_api_token}"}
 
     attempt = 0
+
     while True:
         try:
             resp = await _post_query(url, headers, sql, params, timeout)
@@ -330,9 +357,11 @@ async def d1_query(
     lại bị giới hạn khoảng 60s tổng thời gian sleep để một request dashboard không bị
     treo vì một database hỏng hẳn; nếu lần thử nào cũng 429 thì hàm vẫn trả về None kèm
     một log cảnh báo cuối cùng để chỗ gọi tự quyết định làm gì."""
+
     if not _configured():
         return _unavailable("d1_not_configured")
     database_id = _database_id(database)
+
     if database != "scraper" and not database_id:
         return _unavailable(f"d1_{database}_not_configured")
 
@@ -340,18 +369,22 @@ async def d1_query(
 
     if settings.db_mode == "local" and database == "scraper":
         return await _query_local(sql, params, quiet)
+
     return await _query_remote(sql, params, database_id, quiet, timeout, max_retries)
 
 
 async def d1_app_batch(statements: list[tuple[str, list[Any]]]) -> bool:
     """Ghi một batch nguyên tử vào D1 app, dùng chung client và backoff của truy vấn đơn."""
     database_id = _database_id("app")
+
     if not database_id or not settings.cloudflare_account_id or not settings.cloudflare_api_token:
         _unavailable("d1_app_not_configured")
+
         return False
 
     _log_db_target_once()
     result = await _query_remote(statements, None, database_id, False, 30.0, _D1_STORAGE_BACKOFF_MAX_RETRIES)
+
     return result is not None
 
 

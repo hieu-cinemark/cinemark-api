@@ -36,11 +36,13 @@ async def load_hours(movie_id: str, now: datetime, days: int = 16) -> list[dict[
     )
     by_hour = {r["hour"]: r for r in rows or []}
     out, cursor = [], first.replace(minute=0, second=0, microsecond=0)
+
     while cursor <= now:
         key = vn_hour(cursor)
         row = by_hour.get(key) or {}
         out.append({"hour": key, "total": int(row.get("total") or 0), "negative": int(row.get("negative") or 0)})
         cursor += timedelta(hours=1)
+
     return out
 
 
@@ -58,11 +60,13 @@ async def load_events(movie_id: str) -> list[str]:
     days = {str(v)[:10] for v in (row.get("premiere_date"), row.get("released_at")) if v}
     marks = {f"{day}T00" for day in days}
     manual = await d1_exec(select(movie_events.c.at).where(movie_events.c.movie_id == movie_id), quiet=True) or []
+
     for item in manual:
         try:
             marks.add(vn_hour(datetime.fromisoformat(str(item["at"]))))
         except ValueError, TypeError, KeyError:
             continue  # mốc nhập sai định dạng: bỏ qua, không chặn cả lượt tính
+
     return sorted(marks)
 
 
@@ -109,6 +113,7 @@ async def load_negative_comments(movie_id: str, now: datetime, hours: int = 48) 
         .limit(NEGATIVE_LIMIT)
     )
     rows = await d1_exec(fast, timeout=60.0, quiet=True)
+
     if rows is not None:
         return rows
     rows = await d1_exec(
@@ -119,16 +124,19 @@ async def load_negative_comments(movie_id: str, now: datetime, hours: int = 48) 
         .limit(NEGATIVE_LIMIT),
         timeout=60.0,
     )
+
     return rows or []
 
 
 def load_vectors(comment_ids: list[str], path: Path = EMBEDDINGS_PATH) -> np.ndarray | None:
     """(n, EMBED_DIM) cùng thứ tự comment_ids, dòng chưa có embedding là vector 0. Chưa có file thì None (chỉ gom trùng chữ)."""
+
     if not comment_ids or not path.exists():
         return None
     out = np.zeros((len(comment_ids), EMBED_DIM), dtype=np.float32)
     index = {cid: i for i, cid in enumerate(comment_ids)}
     conn = sqlite3.connect(path)
+
     try:
         for start in range(0, len(comment_ids), 500):  # SQLite giới hạn số tham số
             chunk = comment_ids[start : start + 500]
@@ -140,11 +148,13 @@ def load_vectors(comment_ids: list[str], path: Path = EMBEDDINGS_PATH) -> np.nda
                     out[index[cid]] = vector
     finally:
         conn.close()
+
     return out
 
 
 def coverage(hours: list[dict[str, Any]], negatives: list[dict[str, Any]]) -> dict[str, int]:
     """Độ phủ cho verdict: bình luận 7 ngày (từ số theo giờ) và số nền tảng có bình luận chê gần đây."""
+
     return {
         "comments_7d": sum(h["total"] for h in hours[-24 * 7 :]),
         "platforms": len({r.get("platform") for r in negatives if r.get("platform")}),

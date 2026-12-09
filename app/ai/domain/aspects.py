@@ -68,9 +68,11 @@ POLARITIES = {"+": "khen", "-": "che"}
 def parse_aspects(value: Any) -> list[str]:
     """Danh sách "key:+"/"key:-" (thêm "di_rap:0") hợp lệ, không trùng - bỏ mọi thứ ngoài bộ
     ASPECTS (model đôi khi tự đặt key mới). Nhận cả dạng {"a": key, "p": "+"} lẫn chuỗi "key:+"."""
+
     if not isinstance(value, list):
         return []
     result: list[str] = []
+
     for item in value:
         if isinstance(item, dict):
             key, polarity = item.get("a") or item.get("aspect"), item.get("p") or item.get("polarity")
@@ -82,13 +84,16 @@ def parse_aspects(value: Any) -> list[str]:
         polarity = str(polarity).strip()
         tag = f"{key}:{polarity}"
         valid_polarity = polarity in POLARITIES or (key in DISCUSSION_ONLY_ASPECTS and polarity == "0")
+
         if key in ASPECTS and valid_polarity and tag not in result:
             result.append(tag)
+
     return result
 
 
 def parse_stage(value: Any) -> str:
     stage = str(value or "").strip().lower()
+
     return stage if stage in STAGES else "khac"
 
 
@@ -109,11 +114,14 @@ def watched_from(premiere_date: Any, released_at: Any) -> datetime | None:
     """Mốc "có thể đã xem phim" (UTC) = 00:00 giờ VN của ngày chiếu sớm (premiere_date, bỏ qua khi rỗng/hỏng); không có
     thì ngày khởi chiếu - WATCHED_EARLY_DAYS. Phim không có ngày nào -> None (không thể đã xem)."""
     day = parse_day(premiere_date)
+
     if day is None:
         released = parse_day(released_at)
         day = released - timedelta(days=WATCHED_EARLY_DAYS) if released else None
+
     if day is None:
         return None
+
     return vn_midnight_utc(day)
 
 
@@ -121,8 +129,10 @@ def clamp_stage(stage: str, posted_at: Any, start: datetime | None) -> str:
     """'da_xem' -> 'khac' khi bình luận/bài đăng trước mốc `start` (watched_from) hoặc phim không có mốc (người đó chưa
     thể xem phim này - "Ấm lòng", "phim hay quá" dưới bài về phim chưa chiếu là nói về trailer/phần trước). Nhãn khác và
     posted_at trống/không đọc được giữ nguyên."""
+
     if stage != "da_xem" or not posted_at:
         return stage
+
     if isinstance(posted_at, datetime):
         moment = posted_at
     else:
@@ -130,6 +140,8 @@ def clamp_stage(stage: str, posted_at: Any, start: datetime | None) -> str:
             moment = datetime.fromisoformat(str(posted_at))
         except ValueError:
             return stage
+
     if moment.tzinfo is None:
         moment = moment.replace(tzinfo=UTC)
+
     return "khac" if start is None or moment < start else stage

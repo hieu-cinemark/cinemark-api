@@ -23,6 +23,7 @@ class Signal:
         out = asdict(self)
         out["window"] = list(self.window) if self.window else None
         out["evidence"] = self.evidence[:MAX_EVIDENCE]
+
         return out
 
 
@@ -34,4 +35,5 @@ def mask_name(name: str | None) -> str:
     """Che bớt tên tài khoản khi hiện bằng chứng: 'Nguyễn Văn An' -> 'Ng*** V* A*' (từ >= 4 chữ giữ 2 chữ đầu, từ ngắn
     hơn giữ 1)."""
     parts = (name or "").split()
+
     return " ".join(p[:2] + "*" * min(3, len(p) - 2) if len(p) >= 4 else p[:1] + "*" for p in parts) or "Ẩn danh"

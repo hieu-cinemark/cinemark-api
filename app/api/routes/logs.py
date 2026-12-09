@@ -33,12 +33,14 @@ def _tail(path_str: str, lines: int) -> LogTailResponse | None:
     """Đọc lùi từ cuối file theo khối 64KB tới khi đủ `lines` dòng - không duyệt cả file (log xoay vòng ở 20MB, dashboard
     gọi mỗi phút cho banner sức khoẻ). Bên gọi chạy trong thread để không chặn event loop của API."""
     path = Path(path_str)
+
     if not path.is_file():
         return None
     with path.open("rb") as f:
         f.seek(0, 2)
         pos = f.tell()
         data = b""
+
         while pos > 0 and data.count(b"\n") <= lines:
             step = min(_TAIL_CHUNK, pos)
             pos -= step
@@ -46,20 +48,25 @@ def _tail(path_str: str, lines: int) -> LogTailResponse | None:
             data = f.read(step) + data
     last_lines = data.decode("utf-8", errors="replace").splitlines()[-lines:]
     cleaned = [strip_ansi(line) for line in last_lines]
+
     return LogTailResponse(ok=True, source=str(path), lines=cleaned)
 
 
 @router.get("/spider-hub", response_model=LogTailResponse)
 async def spider_hub_log(lines: int = Query(default=200, ge=1, le=2000)) -> LogTailResponse:
     result = await asyncio.to_thread(_tail, settings.spider_hub_consumer_log_path, lines)
+
     if result is None:
         return LogTailResponse(ok=False, source=settings.spider_hub_consumer_log_path, lines=[])
+
     return result
 
 
 @router.get("/ingest", response_model=LogTailResponse)
 async def ingest_log(lines: int = Query(default=200, ge=1, le=2000)) -> LogTailResponse:
     result = await asyncio.to_thread(_tail, settings.ingest_consumer_log_path, lines)
+
     if result is None:
         return LogTailResponse(ok=False, source=settings.ingest_consumer_log_path, lines=[])
+
     return result

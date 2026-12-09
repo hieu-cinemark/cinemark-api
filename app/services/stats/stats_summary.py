@@ -58,6 +58,7 @@ async def record_post(
 ) -> None:
     """Đếm bài vào bộ đếm theo giờ (Redis) sau khi ghi - bảng tổng hợp ngày do reconcile_recent_days lo (xem docstring
     module). keyword_id giữ trong chữ ký cho bên gọi, không dùng nữa."""
+
     if not scraped_at or not platform:
         return
     await bump_hourly(platform, scraped_at, "posts" if is_new else "updated")
@@ -71,6 +72,7 @@ async def record_comment(
     is_new: bool,
 ) -> None:
     """Đếm comment MỚI vào bộ đếm theo giờ (Redis) - xem record_post."""
+
     if not scraped_at or not platform or not is_new:
         return
     await bump_hourly(platform, scraped_at, "comments")
@@ -89,6 +91,7 @@ async def _counts_by_platform(metric: str) -> list[dict[str, Any]]:
             func.sum(case((t.day == SQL_YESTERDAY, value), else_=0)).label("count_prev"),
         ).group_by(t.platform)
     )
+
     return [
         {
             **row,
@@ -115,6 +118,7 @@ async def _timeseries(metric: str, days: int) -> list[dict[str, Any]]:
         .where(t.day >= func.date("now", f"-{days} days"))
         .order_by(t.day)
     )
+
     return rows or []
 
 
@@ -164,13 +168,16 @@ async def get_keyword_volume(platform: str | None = None) -> list[dict[str, Any]
         .outerjoin(today, and_(today.c.keyword_id == k.c.id, today.c.day == SQL_TODAY))
         .outerjoin(prev, and_(prev.c.keyword_id == k.c.id, prev.c.day == SQL_YESTERDAY))
     )
+
     if platform:
         query = query.where(k.c.platform == platform)
     rows = await run_stats_query(query)
     out: list[dict[str, Any]] = []
+
     for row in rows or []:
         posts_total = _as_int(row.get("posts_total"))
         enabled = bool(row.get("enabled"))
+
         if posts_total == 0 and not enabled:
             continue
         out.append(
@@ -194,7 +201,9 @@ async def get_keyword_volume(platform: str | None = None) -> list[dict[str, Any]
     related_by_kw = await related_hashtags_for_keywords(
         [row["keyword_id"] for row in out if row.get("platform") == "tiktok"]
     )
+
     for row in out:
         row["related_hashtags"] = related_by_kw.get(row["keyword_id"], [])
     out.sort(key=lambda r: (r["posts_today"], r["posts_total"]), reverse=True)
+
     return out

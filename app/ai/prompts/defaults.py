@@ -60,6 +60,7 @@ def default_system_prompts() -> dict[str, str]:
     from app.ai.tasks.import_parser import default_import_system_prompts
 
     imports = default_import_system_prompts()
+
     return {
         "relevance": RELEVANCE_SYSTEM_PROMPT.strip(),
         "post_relevance": POST_RELEVANCE_SYSTEM_PROMPT,

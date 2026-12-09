@@ -26,11 +26,14 @@ async def claim_unseen(video_ids: list[str], brand_new: set[str] | None = None) 
     settings.omar_republish_hours giờ chưa gửi lại (cập nhật tương tác). Đánh dấu luôn những video đó. Với gói lớn (~1 triệu
     video/ngày, phần lớn trùng) gửi lại mọi video làm ingest/D1 quá tải. Redis lỗi thì coi như mới hết (thà ghi trùng còn
     hơn mất bài)."""
+
     if not video_ids:
         return set()
     ttl = int(settings.omar_republish_hours * 3600)
+
     try:
         pipe = get_redis_client().pipeline()
+
         for video_id in video_ids:
             pipe.sadd(_SPIDER_SEEN_VIDEOS_KEY, video_id)
             if ttl > 0:
@@ -38,27 +41,35 @@ async def claim_unseen(video_ids: list[str], brand_new: set[str] | None = None) 
         results = await pipe.execute()
     except Exception as exc:  # noqa: BLE001
         logger.warning("omar_seen_check_failed", error=exc)
+
         return set(video_ids)
+
     if ttl > 0:
         step = 2
     else:
         step = 1
     out = set()
+
     for index, video_id in enumerate(video_ids):
         is_new = bool(results[index * step])
+
         if ttl > 0:
             refresh_due = bool(results[index * step + 1])
         else:
             refresh_due = True
+
         if is_new or refresh_due:
             out.add(video_id)
+
         if is_new and brand_new is not None:
             brand_new.add(video_id)  # lần đầu thấy (chưa có trong tập chống trùng dùng chung với spider)
+
     return out
 
 
 async def forget_seen(video_id: str) -> None:
     """Gửi Kafka lỗi: bỏ đánh dấu để lần sau gửi lại."""
+
     try:
         pipe = get_redis_client().pipeline()
         pipe.srem(_SPIDER_SEEN_VIDEOS_KEY, video_id)
@@ -78,19 +89,25 @@ async def count_cooccur(keyword: str, keyword_id: str, videos: list[dict[str, An
     phân biệt hoa thường nhưng #trạibuônngười và #traibuonnguoi là hai hashtag khác nhau."""
     own = keyword.lstrip("#").strip().lower()
     counts: dict[str, int] = {}
+
     for video in videos:
         video_tags = set()
+
         for raw_tag in video.get("hashtags") or []:
             if str(raw_tag).strip():
                 video_tags.add(str(raw_tag).strip().lower())
+
         for tag in video_tags:
             if tag != own and 3 <= len(tag) <= 60:
                 counts[tag] = counts.get(tag, 0) + 1
+
     if not counts:
         return
     key = OMAR_COOCCUR_KEY_TMPL.format(keyword_id=keyword_id)
+
     try:
         pipe = get_redis_client().pipeline()
+
         for tag, count in counts.items():
             pipe.hincrby(key, tag, count)
         pipe.expire(key, _COOCCUR_TTL_SECONDS)

@@ -26,6 +26,7 @@ async def import_parse(payload: ImportParseRequest) -> ImportParseResponse:
     dữ liệu tài khoản/proxy dán vào dạng tự do thành các dòng ứng viên có cấu trúc để
     dashboard hiển thị thành bản xem trước sửa được. Không bao giờ tự ghi vào DB; xem
     /import/commit bên dưới cho việc đó."""
+
     try:
         rows = await parse_import(payload.target, payload.format_hint, payload.content)
     except Exception as exc:
@@ -35,11 +36,13 @@ async def import_parse(payload: ImportParseRequest) -> ImportParseResponse:
             error_code="import_parse_failed",
             params={"detail": str(exc)},
         ) from exc
+
     if not rows:
         raise ValidationError(
             "No rows could be extracted from the pasted content - check the format description.",
             error_code="import_no_rows",
         )
+
     return ImportParseResponse(rows=rows)
 
 
@@ -51,10 +54,12 @@ async def import_commit(payload: ImportCommitRequest) -> ImportCommitResponse:
     lỗi (ví dụ account_id trùng) thì bỏ qua, không làm hỏng phần còn lại của lô."""
     created = 0
     failed = 0
+
     for row in payload.rows:
         # Giữ "enabled" mà người vận hành đã đặt rõ khi sửa bản xem trước /import/parse (ví
         # dụ bỏ chọn một dòng đáng ngờ) - chỉ mặc định True khi dòng không có trường này.
         fields = {**row, "platform": payload.platform, "enabled": row.get("enabled", True)}
+
         try:
             if payload.target == "accounts":
                 account_fields = with_user_agent(fields)
@@ -68,4 +73,5 @@ async def import_commit(payload: ImportCommitRequest) -> ImportCommitResponse:
         except Exception as exc:  # noqa: BLE001 - một dòng nhập lỗi chỉ tính vào số dòng thất bại, các dòng khác vẫn lưu
             logger.warning("import_commit_row_failed", target=payload.target, error=exc)
             failed += 1
+
     return ImportCommitResponse(created=created, failed=failed)

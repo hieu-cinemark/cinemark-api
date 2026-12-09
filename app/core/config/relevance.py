@@ -41,23 +41,28 @@ class RelevanceSettings(BaseModel):
     @property
     def ambiguous_title_movies(self) -> frozenset[str]:
         """Tập slug phim có tên dễ nhầm (ambiguous_title_movie_slugs đã tách)."""
+
         return frozenset(slug.strip() for slug in self.ambiguous_title_movie_slugs.split(",") if slug.strip())
 
     @property
     def strict_relevance_movies(self) -> frozenset[str]:
         """Tập slug phim "chặt" trên mọi nền tảng (strict_relevance_movie_slugs đã tách)."""
+
         return frozenset(slug.strip() for slug in self.strict_relevance_movie_slugs.split(",") if slug.strip())
 
     @property
     def youtube_strict_movies(self) -> frozenset[str]:
         """Tập slug phim "chặt" chỉ trên YouTube (youtube_strict_movie_slugs đã tách)."""
+
         return frozenset(slug.strip() for slug in self.youtube_strict_movie_slugs.split(",") if slug.strip())
 
     @property
     def common_phrase_movies(self) -> frozenset[str]:
         """Tập slug phim có tên là cụm từ thông dụng (common_phrase_movie_slugs đã tách)."""
+
         return frozenset(slug.strip() for slug in self.common_phrase_movie_slugs.split(",") if slug.strip())
 
     def is_strict_movie(self, slug: str | None, platform: str | None) -> bool:
         """Phim "chặt" (cần tín hiệu gắn đúng phim mới hiện): mọi nền tảng, hoặc chỉ YouTube (youtube_strict_movie_slugs)."""
+
         return slug in self.strict_relevance_movies or (platform == "youtube" and slug in self.youtube_strict_movies)

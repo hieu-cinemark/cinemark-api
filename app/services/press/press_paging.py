@@ -21,6 +21,7 @@ MAX_PAGES = 6
 
 def _params(base: dict, start: int) -> GoogleNewsRequest:
     """Dựng lại tham số tìm của trang đầu, chỉ đổi vị trí bắt đầu."""
+
     return GoogleNewsRequest(
         q=str(base.get("q") or ""),
         gl=str(base.get("gl") or "vn"),
@@ -41,8 +42,10 @@ def _merge(existing: list[dict], incoming: list[dict], start_index: int) -> tupl
     merged = list(existing)
     added: list[dict] = []
     index = start_index
+
     for item in incoming:
         key = press_groups.identity(item)
+
         if not key or key in seen:
             continue
         seen.add(key)
@@ -50,27 +53,32 @@ def _merge(existing: list[dict], incoming: list[dict], start_index: int) -> tupl
         numbered = {**item, "source_index": index}
         merged.append(numbered)
         added.append(numbered)
+
     return merged, added, index
 
 
 async def _empty() -> dict:
     """Nguồn đã hết trang: không gọi nữa."""
+
     return {}
 
 
 async def _web_page(movie_id: str, params: GoogleNewsRequest) -> dict | None:
     """Một trang kết quả web (SearXNG tự host, hoặc SerpApi). None khi lỗi (SearXNG không chạy, hết quota, quá giờ): khi đó
     chỉ ngừng lật phần kết quả web, phần tin báo (Google News RSS, miễn phí) vẫn lật tiếp."""
+
     try:
         return await google_news.search_web(params)
     except AppError as exc:
         logger.warning("press_web_page_failed", movie_id=movie_id, start=params.start, error=exc)
+
         return None
 
 
 def _has_next(data: dict) -> bool:
     """Còn trang kế tiếp (SerpApi, hoặc RSS còn bài - google_news.search_rss) thì mới đáng gọi tiếp."""
     pagination = data.get("serpapi_pagination") or {}
+
     return bool(pagination.get("next_link"))
 
 
@@ -82,12 +90,14 @@ async def more_pages(movie_id: str, page: int, max_pages: int = MAX_PAGES, sourc
     mà không phải tải lại các trang đã đọc.
     """
     snapshot = await press_reviews.load(movie_id)
+
     if not snapshot:
         raise NotFoundError("No press edition available to load more from", error_code="press_edition_missing")
     data = snapshot["data"]
     movie_title = str((data.get("analysis_input") or {}).get("movieTitle") or "")
     web_base = data.get("search_parameters") or {}
     news_base = data.get("news_search_parameters") or {}
+
     if not web_base.get("q") and not news_base.get("q"):
         raise UpstreamError(
             "The current press edition has no stored search query, so more pages cannot be loaded",
@@ -109,6 +119,7 @@ async def more_pages(movie_id: str, page: int, max_pages: int = MAX_PAGES, sourc
     # Nguồn nào đã báo hết trang thì thôi gọi nguồn đó (trước đây vẫn gọi cả hai tới khi CẢ HAI hết).
     # Bản tin không có phần Google Search (không key SerpApi) thì chỉ lật phần tin báo.
     web_more, news_more = bool(web_base.get("q")), bool(news_base.get("q"))
+
     for offset in range(max(1, page) - 1, max(1, page) - 1 + pages):
         start = offset * PAGE_SIZE
         web_data, news_data = await asyncio.gather(
@@ -119,6 +130,7 @@ async def more_pages(movie_id: str, page: int, max_pages: int = MAX_PAGES, sourc
         web_data = web_data or {}
         web_items = press_groups.flatten(web_data.get("organic_results", []))
         news_items = press_groups.flatten(news_data.get("news_results", []))
+
         if movie_title:  # trang sau cũng phải đúng phim
             since = data.get("relevance_since")
             web_items = await press_relevance.keep_relevant(movie_title, web_items, since=since)
@@ -130,6 +142,7 @@ async def more_pages(movie_id: str, page: int, max_pages: int = MAX_PAGES, sourc
         pages_read += 1
         web_more = web_more and not web_failed and _has_next(web_data)
         news_more = news_more and _has_next(news_data)
+
         if not (web_more or news_more):
             break
     has_more = web_more or news_more

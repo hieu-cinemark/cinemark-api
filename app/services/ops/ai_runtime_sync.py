@@ -36,6 +36,7 @@ _LEGACY_FIXED = {
 
 async def sync_ai_runtime() -> int:
     """Số nhà cung cấp đã chép; -1 khi lỗi (đã log)."""
+
     try:
         active = await active_provider_key()
         rows = [row for row in await list_ai_providers() if row.get("base_url")]
@@ -57,10 +58,13 @@ async def sync_ai_runtime() -> int:
             conflict=["key"],
         )
         keys = [row["key"] for row in rows]
+
         if keys:
             await d1_exec(delete(ai_runtime).where(ai_runtime.c.key.not_in(keys)), quiet=True)
         logger.info("ai_runtime_synced", active=active, providers=keys)
+
         return len(rows)
     except Exception as exc:  # noqa: BLE001 - lần sau (lưu / scheduler) chép lại
         logger.error("ai_runtime_sync_failed", error=exc)
+
         return -1

@@ -38,6 +38,7 @@ SCHEMA_VERSION = 1
 
 def _envelope(record: ConsumerRecord) -> tuple[str, str, str]:
     """(platform, dt, dòng ndjson) cho một bản ghi Kafka."""
+
     try:
         payload: Any = json.loads(record.value or b"")
     except TypeError, ValueError:
@@ -57,26 +58,31 @@ def _envelope(record: ConsumerRecord) -> tuple[str, str, str]:
         },
         ensure_ascii=False,
     )
+
     return platform, dt, line
 
 
 async def _flush(consumer: AIOKafkaConsumer, buffers: dict[TopicPartition, list[ConsumerRecord]]) -> int:
     commits: dict[TopicPartition, int] = {}
     written = 0
+
     for tp, records in buffers.items():
         if not records:
             continue
         groups: dict[tuple[str, str], list[str]] = defaultdict(list)
+
         for record in records:
             platform, dt, line = _envelope(record)
             groups[(platform, dt)].append(line)
         first, last = records[0].offset, records[-1].offset
+
         for (platform, dt), lines in groups.items():
             key = f"bronze/entity={TOPICS[tp.topic]}/platform={platform}/dt={dt}/p{tp.partition}-{first:012d}-{last:012d}.ndjson.gz"
             await put_object(key, gzip.compress(("\n".join(lines) + "\n").encode("utf-8")))
             written += len(lines)
         commits[tp] = last + 1
     await consumer.commit(commits)
+
     return written
 
 
@@ -94,6 +100,7 @@ async def run() -> None:
     logger.info("lake_writer_started", topics=list(TOPICS), group=CONSUMER_GROUP)
     buffers: dict[TopicPartition, list[ConsumerRecord]] = defaultdict(list)
     last_flush = time.monotonic()
+
     try:
         while True:
             for tp, records in (await consumer.getmany(timeout_ms=1000, max_records=1000)).items():

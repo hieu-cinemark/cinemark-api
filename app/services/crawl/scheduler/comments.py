@@ -29,10 +29,12 @@ _HOT_PER_MOVIE_MAX_BY_PLATFORM = {"threads": 50}
 
 def sample_hours(run_time: str) -> set[int]:
     """Giờ chạy lượt mẫu phân tầng: giờ của run_time và 12 tiếng sau đó."""
+
     try:
         hour = int(run_time.split(":")[0]) % 24
     except ValueError, AttributeError:
         hour = 8
+
     return {hour, (hour + 12) % 24}
 
 
@@ -41,11 +43,13 @@ def hot_per_movie(top_n: int | None, platform: str | None = None) -> int:
     low, high = _HOT_PER_MOVIE_RANGE
     high = min(high, _HOT_PER_MOVIE_MAX_BY_PLATFORM.get(platform or "", high))
     value = int(top_n or _HOT_PER_MOVIE_DEFAULT)
+
     return min(max(value, low), high)
 
 
 async def _mark_triggered(platform: str, now: datetime) -> None:
     """Ghi lần chạy gần nhất (giờ VN, ISO đến phút) cho dashboard; lỗi chỉ ghi log, không làm hỏng nhịp."""
+
     try:
         await mark_comment_crawl_schedule_triggered(platform, now.strftime("%Y-%m-%dT%H:%M"))
     except Exception as exc:  # noqa: BLE001 - chỉ là thông tin hiển thị
@@ -54,11 +58,14 @@ async def _mark_triggered(platform: str, now: datetime) -> None:
 
 async def comments_tick() -> None:
     now = now_vn()
+
     if now.minute < COMMENT_ROUND_MINUTE:
         return
     hour_key = now.strftime("%Y-%m-%dT%H")
+
     for sched in await list_comment_crawl_schedules():
         platform = sched["platform"]
+
         if (
             not sched["enabled"]
             or platform not in COMMENT_CRAWL_PLATFORMS

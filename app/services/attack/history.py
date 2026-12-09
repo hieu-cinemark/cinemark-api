@@ -32,6 +32,7 @@ DAILY_GAP_HOURS = 24
 def pack(result: dict[str, Any]) -> str:
     """Kết quả đầy đủ -> chuỗi base64 của JSON nén gzip."""
     raw = json.dumps(result, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+
     return base64.b64encode(gzip.compress(raw, compresslevel=9)).decode("ascii")
 
 
@@ -41,13 +42,17 @@ def unpack(payload: str) -> dict[str, Any]:
 
 def should_record(result: dict[str, Any], last: dict[str, Any] | None) -> bool:
     """Lần tính này có đáng ghi vào lịch sử không. `last`: dòng ghi gần nhất của phim ({"computed_at", "status"}) hoặc None."""
+
     if not last:
         return True
+
     if result["status"] != last["status"]:
         return True
     gap = datetime.fromisoformat(result["computed_at"]) - datetime.fromisoformat(last["computed_at"])
+
     if result["status"] in ALERT_STATUSES and gap >= timedelta(hours=ALERT_GAP_HOURS):
         return True
+
     return gap >= timedelta(hours=DAILY_GAP_HOURS)
 
 
@@ -55,6 +60,7 @@ def history_row(result: dict[str, Any]) -> dict[str, Any]:
     """Dòng bảng từ một kết quả detect(): tóm tắt + payload nén."""
     signals = [s for s in result["signals"] if s.get("key") != "posts"]
     accounts = next((int(s.get("score") or 0) for s in signals if s["key"] == "accounts" and s.get("fired")), 0)
+
     return {
         "id": f"ath_{uuid.uuid4().hex}",
         "movie_id": result["movie_id"],
@@ -85,8 +91,10 @@ async def record(result: dict[str, Any]) -> bool:
         .limit(1),
         quiet=True,
     )
+
     if rows is None or not should_record(result, rows[0] if rows else None):
         return False
+
     return await d1_exec(insert(t).values(**history_row(result))) is not None
 
 

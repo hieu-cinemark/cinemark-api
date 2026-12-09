@@ -45,6 +45,7 @@ async def upsert_crawl_schedule(
     platform: str, *, run_time: str, enabled: bool, nurture_before: bool = False, nurture_after: bool = False
 ) -> dict[str, Any]:
     """Lần ghi phía dashboard: dashboard không cần biết dòng của nền tảng đã có hay chưa."""
+
     return await d1_ops.upsert_crawl_schedule(
         platform, run_time=run_time, enabled=enabled, nurture_before=nurture_before, nurture_after=nurture_after
     )

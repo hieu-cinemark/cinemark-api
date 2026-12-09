@@ -16,6 +16,7 @@ logger = get_logger(__name__)
 async def get_proxy_settings() -> dict[str, Any]:
     """{"settings": {...chỉ các key đã lưu...}, "updated_at": ...} - việc trộn lên trên giá
     trị mặc định là việc của schema (ProxySettings)."""
+
     return await d1_store.get_proxy_settings() or {"settings": {}, "updated_at": None}
 
 
@@ -29,17 +30,21 @@ def merge_proxy_settings(stored: dict[str, Any] | None) -> dict[str, Any]:
     from app.schemas.settings import ProxySettings
 
     stored = dict(stored or {})
+
     for old, new in RENAMED_PROXY_SETTINGS.items():
         if old in stored and new not in stored:
             stored[new] = stored[old]
     merged = ProxySettings().model_dump()
+
     for key, value in stored.items():
         if key not in merged:
             continue
+
         try:
             merged[key] = getattr(ProxySettings.model_validate({key: value}), key)
         except Exception:  # noqa: BLE001 - pydantic ValidationError
             logger.warning("proxy_setting_invalid_stored_value", key=key)
+
     return merged
 
 
@@ -48,12 +53,14 @@ async def ensure_proxy_settings_complete() -> bool:
     riêng. Gọi khi web/scheduler khởi động; chỉ ghi khi thiếu khoá, còn khoá cũ/lạ hoặc giá trị không hợp lệ. True khi đã ghi."""
     stored = (await get_proxy_settings()).get("settings") or {}
     merged = merge_proxy_settings(stored)
+
     if stored == merged:
         return False
     await upsert_proxy_settings(merged)
     logger.info(
         "proxy_settings_completed", added=sorted(set(merged) - set(stored)), dropped=sorted(set(stored) - set(merged))
     )
+
     return True
 
 
@@ -67,6 +74,7 @@ async def crawl_setting(name: str) -> Any:
 
     global _crawl_settings_cache
     now = time.monotonic()
+
     if _crawl_settings_cache is None or now - _crawl_settings_cache[0] > 60:
         try:
             values = merge_proxy_settings((await get_proxy_settings()).get("settings"))
@@ -74,6 +82,7 @@ async def crawl_setting(name: str) -> Any:
             logger.warning("crawl_settings_read_failed", error=exc)
             values = _crawl_settings_cache[1] if _crawl_settings_cache is not None else merge_proxy_settings(None)
         _crawl_settings_cache = (now, values)
+
     return _crawl_settings_cache[1][name]
 
 
@@ -88,6 +97,7 @@ async def list_proxy_providers() -> list[dict[str, Any]]:
 async def upsert_proxy_provider(key: str, *, api_url: str, token: str | None) -> dict[str, Any]:
     """token=None thì giữ nguyên key đã lưu (cùng hợp đồng với api_key của upsert_ai_provider). Mỗi nguồn là một link reset +
     một key - mọi nhà cung cấp dùng chung một cơ chế nên không có trường phân loại."""
+
     return await d1_accounts.upsert_proxy_provider(key, api_url=api_url, token=token)
 
 

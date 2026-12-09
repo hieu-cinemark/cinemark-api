@@ -25,10 +25,12 @@ class ArticleHead(HeadImages):
 
     def handle_starttag(self, tag, attrs):
         super().handle_starttag(tag, attrs)
+
         if tag.lower() != "meta":
             return
         values = dict(attrs)
         kind = (values.get("property") or values.get("name") or "").lower()
+
         if kind in {"article:published_time", "og:published_time", "pubdate", "publishdate", "datepublished"}:
             self.published = self.published or values.get("content")
 
@@ -36,8 +38,10 @@ class ArticleHead(HeadImages):
 def valid_date(value) -> str | None:
     if not isinstance(value, str):
         return None
+
     try:
         datetime.fromisoformat(value)
+
         return value
     except ValueError:
         return None
@@ -66,12 +70,15 @@ def parse_article(html: str, url: str) -> dict:
         "content_truncated": len(content) > MAX_CONTENT_CHARS,
         "extraction_status": "extracted" if len(content) >= 100 else "snippet_only",
     }
+
     for key in ("og:image:secure_url", "og:image", "twitter:image"):
         value = head.images.get(key)
         image = image_url(value, url) if value else None
+
         if image:
             result["image_url"] = image
             break
+
     return result
 
 
@@ -93,6 +100,7 @@ async def extract_article(client: httpx.AsyncClient, url: str) -> dict | None:
             return await asyncio.to_thread(
                 parse_article, body.decode(response.encoding or "utf-8", errors="replace"), url
             )
+
     return None
 
 

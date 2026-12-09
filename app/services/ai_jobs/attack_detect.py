@@ -33,6 +33,7 @@ BACKTEST_DIR = Path(__file__).resolve().parents[3] / "data" / "attack_backtest"
 
 def backtest_line(result: dict[str, Any]) -> dict[str, Any]:
     """Một dòng gọn cho file thử ngưỡng: mốc, trạng thái, lý do và điểm từng dấu hiệu (không kèm bằng chứng)."""
+
     return {
         "at": result["computed_at"],
         "status": result["status"],
@@ -52,10 +53,12 @@ def append_backtest(result: dict[str, Any], directory: Path = BACKTEST_DIR) -> N
 
 async def _load_posts(movie_id: str, now: datetime) -> list[dict[str, Any]]:
     """Bài công kích; lỗi D1 thì trả rỗng để không mất cả lượt tính (các dấu hiệu chính vẫn ghi được)."""
+
     try:
         return await posts.load_attack_posts(movie_id, now, hours=WINDOW_HOURS)
     except Exception as exc:  # noqa: BLE001
         logger.warning("attack_posts_failed", movie_id=movie_id, error=exc)
+
         return []
 
 
@@ -90,6 +93,7 @@ async def detect(movie_id: str, now: datetime | None = None) -> dict[str, Any]:
     await _attach_images(signal_dicts)
     # Bài công kích đi kèm trong signals_json dưới key "posts" (không phải dấu hiệu, không vào verdict.decide ở trên).
     signal_dicts.append(posts.posts_signal_dict(attack_posts))
+
     return {
         "movie_id": movie_id,
         "computed_at": now.isoformat(timespec="seconds"),
@@ -110,6 +114,7 @@ async def run_tick() -> dict[str, Any]:
 
     now = datetime.now(tz=UTC)
     counts: dict[str, int] = {}
+
     for movie in await showing_movies(now):
         try:
             result = await detect(movie["id"], now)
@@ -122,16 +127,19 @@ async def run_tick() -> dict[str, Any]:
         except Exception as exc:  # noqa: BLE001 - lượt sau thử lại
             logger.warning("attack_detect_failed", movie_id=movie["id"], error=exc)
     await store.prune(now)
+
     return counts
 
 
 def backfill_points(start: datetime, end: datetime, step: timedelta, done: list[datetime]) -> list[datetime]:
     """Các mốc tính lại từ `start` tới `end` mỗi `step`, bỏ mốc đã có dòng cách nó dưới nửa `step` (chạy lại không tạo trùng)."""
     points, at = [], start
+
     while at <= end:
         if all(abs(at - d) >= step / 2 for d in done):
             points.append(at)
         at += step
+
     return points
 
 
@@ -155,12 +163,15 @@ async def backfill(
         or []
     )
     done: dict[str, list[datetime]] = {}
+
     for row in rows:
         done.setdefault(row["movie_id"], []).append(datetime.fromisoformat(row["computed_at"]))
     counts: dict[str, int] = {}
     at = start
+
     while at <= end:
         movies = [{"id": movie_id}] if movie_id else await showing_movies(at)
+
         for movie in movies:
             if not backfill_points(at, at, step, done.get(movie["id"], [])):
                 counts["skipped"] = counts.get("skipped", 0) + 1
@@ -176,4 +187,5 @@ async def backfill(
             await asyncio.sleep(pause)  # D1 báo 7429 (quá tải) khi tính liền nhiều phim - nhường chỗ cho ingest
         logger.info("attack_backfill_step", at=at.isoformat(timespec="minutes"), counts=counts)
         at += step
+
     return counts

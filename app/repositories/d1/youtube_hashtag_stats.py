@@ -41,4 +41,5 @@ async def upsert_snapshot(
 async def known_hashtags() -> list[dict]:
     """[{movie_id, hashtag}] - mọi hashtag YouTube từng báo số video thật (từ 100 video trở lên), không lặp."""
     stmt = select(youtube_hashtag_stats.c.movie_id, youtube_hashtag_stats.c.hashtag).distinct()
+
     return await d1_exec(stmt, quiet=True) or []

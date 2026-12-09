@@ -25,16 +25,20 @@ def decide(signals: list[Signal], coverage: dict[str, Any]) -> tuple[str, str, l
     comments = int(coverage.get("comments_7d") or 0)
     platforms = int(coverage.get("platforms") or 0)
     confidence = "high" if comments >= 2000 and platforms >= 2 else "medium" if comments >= 500 else "low"
+
     if comments < MIN_COMMENTS_7D:
         return "insufficient", "low", [f"Chỉ có {comments} bình luận trong 7 ngày (cần ít nhất {MIN_COMMENTS_7D})."]
     fired = [s for s in signals if s.fired]
     strong = [s for s in fired if s.strong]
     reasons = [_reason(s) for s in fired]
+
     if not strong:
         return "clear", confidence, reasons
+
     for i, a in enumerate(strong):
         if any(overlaps(a.window, b.window) for b in strong[i + 1 :]):
             return "coordinated", confidence, reasons
+
     return "suspicious", confidence, reasons
 
 
@@ -43,22 +47,30 @@ def _reason(signal: Signal) -> str:
         return f"Bình luận chê tăng gấp {signal.score:g} lần mức thường của cùng khung giờ" + (
             "" if signal.strong else " (trùng thời điểm sự kiện của phim)"
         )
+
     if signal.key == "similar":
         top = (signal.detail.get("clusters") or [{}])[0]
+
         return (
             f"{top.get('size', 0)} bình luận chê có nội dung gần như giống nhau từ {int(signal.score)} tài khoản, "
             f"{round((top.get('burst') or 0) * 100)}% đăng trong 2 giờ"
         )
+
     if signal.key == "accounts":
         g = (signal.detail.get("groups") or [{}])[0]
+
         return (
             f"Nhóm {int(signal.score)} tài khoản có hành vi giống nhau "
             f"(cùng bình luận dưới {g.get('posts', 0)} bài, cách nhau dưới 10 phút)"
         )
+
     if signal.key == "spread":
         s = (signal.detail.get("spread") or [{}])[0]
         text = f"Một luận điểm lan qua {s.get('channels')} kênh / {s.get('platforms')} nền tảng"
+
         return text + (" - phần lớn từ một bài gốc" if s.get("common_source") else "")
+
     if signal.key == "claims":
         return f"{int(signal.score)} bình luận nêu khẳng định cần kiểm tra (không phải kết luận là sai)"
+
     return signal.key

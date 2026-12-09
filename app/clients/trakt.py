@@ -32,31 +32,37 @@ async def configured() -> bool:
 
 async def _get(path: str, params: dict[str, Any] | None = None) -> Any:
     key = await external_keys.get_key(KEY_NAME)
+
     if not key:
         raise TraktNotConfigured(
             "Trakt API key is not configured (external_api_keys in cinemark-config-db)", error_code="trakt_key_missing"
         )
     headers = {"Content-Type": "application/json", "trakt-api-version": "2", "trakt-api-key": key}
+
     return await get_json("Trakt", f"{BASE_URL}{path}", params=params, headers=headers)
 
 
 async def trending(page: int = 1, limit: int = 24) -> list[dict[str, Any]]:
     """[{watchers, movie}] - phim đang được xem nhiều nhất trên Trakt."""
+
     return await _get("/movies/trending", {"page": page, "limit": limit, "extended": EXTENDED}) or []
 
 
 async def anticipated(page: int = 1, limit: int = 24) -> list[dict[str, Any]]:
     """[{list_count, movie}] - phim sắp ra được mong chờ nhất (số danh sách người dùng Trakt đã thêm phim)."""
+
     return await _get("/movies/anticipated", {"page": page, "limit": limit, "extended": EXTENDED}) or []
 
 
 async def box_office() -> list[dict[str, Any]]:
     """[{revenue, movie}] - top 10 phòng vé Mỹ cuối tuần gần nhất."""
+
     return await _get("/movies/boxoffice", {"extended": EXTENDED}) or []
 
 
 async def calendar(start: date, days: int = 7) -> list[dict[str, Any]]:
     """[{released, movie}] - phim phát hành trong `days` ngày từ `start` (lịch chung của Trakt)."""
+
     return (
         await _get(f"/calendars/all/movies/{start.isoformat()}/{min(max(days, 1), 31)}", {"extended": EXTENDED}) or []
     )
@@ -68,6 +74,8 @@ async def search(query: str, page: int = 1, limit: int = 24) -> list[dict[str, A
 
 async def movie(movie_id: str) -> dict[str, Any] | None:
     """Chi tiết phim theo IMDb ID, Trakt ID hoặc slug."""
+
     if not _ID.match(movie_id):
         raise NotFoundError("Trakt id must be an IMDb id, a Trakt id or a slug", error_code="trakt_id_invalid")
+
     return await _get(f"/movies/{movie_id}", {"extended": EXTENDED})

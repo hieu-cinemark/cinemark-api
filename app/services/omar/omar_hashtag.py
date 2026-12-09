@@ -42,13 +42,16 @@ RESET_KEEP = ("video_count", "view_count", "info_at", "hashtag_id")
 async def _crawl_hashtag_now(keyword: dict[str, Any]) -> None:
     kw_id = keyword["id"]
     api_key = ((await get_omar_api_settings() or {}).get("api_key") or "").strip()
+
     if not api_key:
         return
     redis = get_redis_client()
     raw = await redis.hget(STATE_KEY, kw_id)
     entry = json.loads(raw) if raw else {}
+
     if entry.get("done_at"):
         kept_entry = {}
+
         for field_name in RESET_KEEP:
             if field_name in entry:
                 kept_entry[field_name] = entry[field_name]
@@ -104,18 +107,22 @@ async def recrawl_hashtag_now(keyword: dict[str, Any]) -> bool:
     đầu ngay (crawl_hashtag_now). False khi hashtag đang được cào riêng - không đụng con trỏ đang chạy. Lượt Omar đang chạy sẽ
     bỏ qua hashtag này (xem manual_running); lượt sau thấy nó đã xong lại thì cào lại theo omar_recrawl_days như mọi hashtag."""
     kw_id = keyword["id"]
+
     if kw_id in manual_running:
         return False
     redis = get_redis_client()
     raw = await redis.hget(STATE_KEY, kw_id)
     entry = loads_or_none(raw, source="omar_hashtag.state")
+
     if not isinstance(entry, dict):
         entry = {}
     kept_entry = {}
+
     for field_name in RESET_KEEP:
         if field_name in entry:
             kept_entry[field_name] = entry[field_name]
     await redis.hset(STATE_KEY, kw_id, json.dumps(kept_entry))
+
     return crawl_hashtag_now(keyword)
 
 
@@ -123,6 +130,7 @@ def crawl_hashtag_now(keyword: dict[str, Any]) -> bool:
     """Cào NGAY một hashtag tới hết (ô "Thêm hashtag" ở tab Omar), độc lập với lượt đang chạy - lượt chế độ liên tục có
     thể kéo dài nhiều giờ và chỉ nạp danh sách hashtag lúc bắt đầu. False khi hashtag đang được cào riêng."""
     kw_id = keyword["id"]
+
     if kw_id in manual_running:
         return False
     manual_running.add(kw_id)
@@ -138,12 +146,14 @@ def crawl_hashtag_now(keyword: dict[str, Any]) -> bool:
     task = asyncio.create_task(run())
     _manual_tasks.add(task)
     task.add_done_callback(_manual_tasks.discard)
+
     return True
 
 
 async def _crawled_posts() -> dict[str, int]:
     """keyword_id -> số bài TikTok đã lưu (tổng bảng thống kê theo ngày, nhỏ hơn nhiều so với đếm bảng posts). Lỗi D1 thì
     rỗng: bảng tiến độ vẫn hiện, chỉ thiếu cột "đã cào"."""
+
     try:
         rows = await d1_exec(
             select(keyword_daily.c.keyword_id, func.sum(keyword_daily.c.posts).label("posts"))
@@ -153,7 +163,9 @@ async def _crawled_posts() -> dict[str, int]:
         )
     except Exception as exc:  # noqa: BLE001 - chỉ là số liệu phụ của bảng tiến độ
         logger.warning("omar_crawled_posts_failed", error=exc)
+
         return {}
+
     return {row["keyword_id"]: int(row["posts"] or 0) for row in rows or []}
 
 
@@ -162,22 +174,27 @@ async def _latest_scale() -> dict[str, dict[str, Any]]:
         return await hashtag_stats.latest_by_keyword()
     except Exception as exc:  # noqa: BLE001 - bảng bản chụp chưa tạo hoặc D1 lỗi: dùng số của hashtag_info
         logger.warning("omar_hashtag_scale_failed", error=exc)
+
         return {}
 
 
 async def hashtag_progress() -> list[dict[str, Any]]:
     """Mỗi hashtag TikTok đang bật: tên, phim, số trang đã lấy, cursor, đã cào xong lúc nào (từ Redis omar:hashtag_state)."""
     keywords = []
+
     for enabled_keyword in await get_enabled_keywords(platform="tiktok"):
         if str(enabled_keyword["keyword"]).startswith("#"):
             keywords.append(enabled_keyword)
     titles = {}
+
     for movie_row in await d1_exec(select(movies.c.id, movies.c.title), quiet=True) or []:
         titles[movie_row["id"]] = movie_row["title"]
     raw = await get_redis_client().hgetall(STATE_KEY) or {}
     state = {}
+
     for key, value in raw.items():
         parsed = loads_or_none(value, source="omar_hashtag_state")
+
         if parsed is not None:
             if isinstance(key, bytes):
                 state[key.decode()] = parsed
@@ -186,6 +203,7 @@ async def hashtag_progress() -> list[dict[str, Any]]:
     crawled = await _crawled_posts()
     scale = await _latest_scale()
     out = []
+
     for keyword in keywords:
         entry = state.get(keyword["id"]) or {}
         snap = scale.get(keyword["id"]) or {}
@@ -207,4 +225,5 @@ async def hashtag_progress() -> list[dict[str, Any]]:
                 "missing_at": entry.get("missing_at"),
             }
         )
+
     return sorted(out, key=lambda row: (row["done_at"] is not None, -row["pages"]))

@@ -41,6 +41,7 @@ async def reputable_authors() -> set[tuple[str, str]]:
     is_reputable_author của movie_hashtag_present."""
     global _reputable_authors_cache
     now = time.monotonic()
+
     if _reputable_authors_cache is not None and now - _reputable_authors_cache[0] < _REPUTABLE_AUTHORS_TTL_SECONDS:
         return _reputable_authors_cache[1]
     rows = await d1_exec(
@@ -50,4 +51,5 @@ async def reputable_authors() -> set[tuple[str, str]]:
     )
     result = {(r["platform"], r["author"]) for r in (rows or [])}
     _reputable_authors_cache = (now, result)
+
     return result

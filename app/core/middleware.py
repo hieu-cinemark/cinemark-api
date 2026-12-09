@@ -26,6 +26,7 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
         bind_request_context(request_id=request_id)
 
         start = time.perf_counter()
+
         try:
             response = await call_next(request)
         except Exception:
@@ -49,4 +50,5 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
         )
         response.headers[REQUEST_ID_HEADER] = request_id
         clear_request_context()
+
         return response

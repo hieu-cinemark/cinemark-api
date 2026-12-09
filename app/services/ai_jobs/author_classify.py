@@ -56,13 +56,16 @@ def _iso(value: datetime) -> str:
 
 async def _classified_handles() -> set[str]:
     global _tiers_cache
+
     if _tiers_cache and time.monotonic() - _tiers_cache[0] < _CACHE_SECONDS:
         return _tiers_cache[1]
     rows = await d1_exec(select(classifications.c.handle), database="app", timeout=60.0)
+
     if rows is None:
         raise RuntimeError("author_classifications unavailable")
     handles = {row["handle"] for row in rows}
     _tiers_cache = (time.monotonic(), handles)
+
     return handles
 
 
@@ -78,12 +81,15 @@ async def _unclassified_authors(movie_id: str) -> list[dict[str, Any]]:
         ),
         timeout=60.0,
     )
+
     if rows is None:
         raise RuntimeError("posts unavailable")
     tiers = await _classified_handles()
     by_handle: dict[str, dict[str, Any]] = {}
+
     for post in rows:
         handle = extract_handle(post["platform"], post.get("author"), post.get("url"))
+
         if not handle or handle in tiers:
             continue
         entry = by_handle.setdefault(
@@ -91,6 +97,7 @@ async def _unclassified_authors(movie_id: str) -> list[dict[str, Any]]:
         )
         entry["posts"] += 1
         entry["interactions"] += int(post.get("interactions") or 0)
+
     return sorted(by_handle.values(), key=lambda a: (-a["interactions"], -a["posts"]))
 
 
@@ -104,16 +111,20 @@ async def suggest_author_tiers(movie_id: str, wanted: list[dict[str, Any]]) -> l
         .order_by(_P.c.posted_at.desc())
         .limit(3000)
     )
+
     if platforms:
         query = query.where(_P.c.platform.in_(platforms))
     rows = await d1_exec(query, timeout=60.0) or []
     wanted_keys = {a["handle"] for a in wanted}
     samples: dict[str, dict[str, Any]] = {}
+
     for post in rows:
         handle = extract_handle(post["platform"], post.get("author"), post.get("url"))
+
         if handle not in wanted_keys:
             continue
         entry = samples.setdefault(handle, {"name": post.get("author") or handle, "captions": []})
+
         if len(entry["captions"]) < 5 and post.get("content"):
             entry["captions"].append(" ".join(str(post["content"]).split()))
     movie = (await d1_exec(select(movies.c.title, movies.c.distributor).where(movies.c.id == movie_id)) or [{}])[0]
@@ -137,9 +148,11 @@ async def suggest_author_tiers(movie_id: str, wanted: list[dict[str, Any]]) -> l
     )
     items = parsed.get("items") if isinstance(parsed, dict) else None
     out = []
+
     for item in items or []:
         if not isinstance(item, dict) or item.get("handle") not in wanted_keys or item.get("tier") not in TIERS:
             continue
+
         try:
             confidence = max(0, min(100, round(float(item.get("confidence") or 0))))
         except TypeError, ValueError:
@@ -152,6 +165,7 @@ async def suggest_author_tiers(movie_id: str, wanted: list[dict[str, Any]]) -> l
                 "reason": str(item.get("reason") or "")[:200],
             }
         )
+
     return out
 
 
@@ -162,22 +176,27 @@ async def classify_movie_authors(movie_id: str) -> dict[str, Any]:
     review_rows = await d1_exec(
         select(review.c.handle, review.c.applied, review.c.reviewed_at), database="app", timeout=60.0
     )
+
     if review_rows is None:
         raise RuntimeError("author_ai_review unavailable")
     cutoff = _now() - REASK_AFTER
     reviewed = set()
+
     for row in review_rows:
         try:
             at = datetime.fromisoformat(str(row["reviewed_at"]))
         except ValueError:
             at = cutoff
+
         if row.get("applied") or at > cutoff:
             reviewed.add(row["handle"])
     pending = [a for a in await _unclassified_authors(movie_id) if a["handle"] not in reviewed]
     reviewed_count = applied = 0
     applied_handles: list[str] = []
+
     for batch in range(BATCHES_PER_RUN):
         wanted = pending[batch * SUGGEST_BATCH : (batch + 1) * SUGGEST_BATCH]
+
         if not wanted:
             break
         suggestions = {item["handle"]: item for item in await suggest_author_tiers(movie_id, wanted)}
@@ -202,6 +221,7 @@ async def classify_movie_authors(movie_id: str) -> dict[str, Any]:
             database="app",
         )
         reviews = []
+
         for author in wanted:
             item = suggestions.get(author["handle"]) or {}
             reviews.append(
@@ -221,8 +241,10 @@ async def classify_movie_authors(movie_id: str) -> dict[str, Any]:
         reviewed_count += len(wanted)
         applied += len(confident)
         applied_handles += [a["handle"] for a in confident]
+
     if applied_handles and _tiers_cache:
         _tiers_cache[1].update(applied_handles)
+
     return {
         "movie_id": movie_id,
         "reviewed": reviewed_count,
@@ -235,6 +257,7 @@ async def process_author_queue() -> dict[str, Any] | None:
     """Một lượt: nhận phim đến hạn lâu nhất rồi phân loại."""
     enabled = await d1_exec(select(movies.c.id).where(movies.c.enabled == 1))
     state_rows = await d1_exec(select(state.c.movie_id, state.c.next_at), database="app")
+
     if not enabled or state_rows is None:
         return None
     next_at = {row["movie_id"]: row["next_at"] for row in state_rows}
@@ -247,6 +270,7 @@ async def process_author_queue() -> dict[str, Any] | None:
         (m["id"] for m in enabled if not due_at(m["id"]) or datetime.fromisoformat(due_at(m["id"])) <= now),
         key=due_at,
     )
+
     if not due:
         return None
     movie_id = due[0]
@@ -260,6 +284,7 @@ async def process_author_queue() -> dict[str, Any] | None:
         ).returning(state.c.movie_id),
         database="app",
     )
+
     if not claimed:
         return None
 
@@ -277,4 +302,5 @@ async def process_author_queue() -> dict[str, Any] | None:
         await set_next(timedelta(hours=1), str(exc)[:300])
         raise
     await set_next(CONTINUE_AFTER if result["remaining"] else RECHECK_AFTER)
+
     return result

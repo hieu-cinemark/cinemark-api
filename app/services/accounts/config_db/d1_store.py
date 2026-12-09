@@ -22,8 +22,10 @@ _ai_settings_seeded = False
 
 async def _run(stmt: Any) -> list[dict[str, Any]]:
     rows = await d1_exec(stmt, database="config", timeout=15.0)
+
     if rows is None:
         raise UpstreamError("Could not reach the config database (D1)", error_code="config_db_unreachable")
+
     return rows
 
 
@@ -35,6 +37,7 @@ def to_datetime(value: Any) -> datetime | None:
     if not value:
         return None
     parsed = datetime.fromisoformat(str(value))
+
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 
 
@@ -44,12 +47,14 @@ def _json(value: Any) -> Any:
             return json.loads(value)
         except ValueError:
             return {}
+
     return value if value is not None else {}
 
 
 async def seed_ai_settings_row() -> None:
     """Gieo dòng ai_settings (id=1) nếu chưa có, một lần mỗi tiến trình. Đây là dữ liệu mặc định, không phải DDL."""
     global _ai_settings_seeded
+
     if _ai_settings_seeded:
         return
     seed = insert(ai_settings).values(id=1, enabled=0, model="", prompts="{}", updated_at=_now())
@@ -87,6 +92,7 @@ _SETTINGS_COLUMNS = (
 async def get_ai_settings() -> dict[str, Any] | None:
     await seed_ai_settings_row()
     rows = await _run(select(*_SETTINGS_COLUMNS).where(ai_settings.c.id == 1))
+
     return _settings_row(rows[0]) if rows else None
 
 
@@ -105,6 +111,7 @@ async def upsert_ai_settings(*, enabled_flag: bool, prompts: dict[str, str]) -> 
         index_elements=["id"],
         set_={"enabled": stmt.excluded.enabled, "prompts": stmt.excluded.prompts, "updated_at": now},
     ).returning(*_SETTINGS_COLUMNS)
+
     return _settings_row((await _run(stmt))[0])
 
 
@@ -130,6 +137,7 @@ async def list_ai_providers() -> list[dict[str, Any]]:
 
 async def get_ai_provider(key: str) -> dict[str, Any] | None:
     rows = await _run(select(*_PROVIDER_COLUMNS).where(ai_providers.c.key == key))
+
     return _provider_row(rows[0]) if rows else None
 
 
@@ -140,11 +148,13 @@ async def upsert_ai_provider(key: str, fields: dict[str, str]) -> dict[str, Any]
     stmt = stmt.on_conflict_do_update(
         index_elements=["key"], set_={**{name: stmt.excluded[name] for name in fields}, "updated_at": now}
     ).returning(*_PROVIDER_COLUMNS)
+
     return _provider_row((await _run(stmt))[0])
 
 
 async def delete_ai_provider(key: str) -> bool:
     rows = await _run(delete(ai_providers).where(ai_providers.c.key == key).returning(ai_providers.c.key))
+
     return bool(rows)
 
 
@@ -170,9 +180,11 @@ async def get_latest_accuracy_run() -> dict[str, Any] | None:
         .order_by(cols.id.desc())
         .limit(1)
     )
+
     if not rows:
         return None
     row = rows[0]
+
     return {
         "labeled_at": date.fromisoformat(str(row["labeled_at"])[:10]),
         "sample_size": row["sample_size"],
@@ -187,8 +199,10 @@ async def get_latest_accuracy_run() -> dict[str, Any] | None:
 
 async def get_proxy_settings() -> dict[str, Any] | None:
     rows = await _run(select(proxy_settings.c.settings, proxy_settings.c.updated_at).where(proxy_settings.c.id == 1))
+
     if not rows:
         return None
+
     return {"settings": _json(rows[0]["settings"]), "updated_at": to_datetime(rows[0]["updated_at"])}
 
 
@@ -199,4 +213,5 @@ async def upsert_proxy_settings(values: dict[str, Any]) -> dict[str, Any]:
         index_elements=["id"], set_={"settings": stmt.excluded.settings, "updated_at": now}
     ).returning(proxy_settings.c.settings, proxy_settings.c.updated_at)
     row = (await _run(stmt))[0]
+
     return {"settings": _json(row["settings"]), "updated_at": to_datetime(row["updated_at"])}

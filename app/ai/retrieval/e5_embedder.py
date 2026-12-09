@@ -12,6 +12,7 @@ class E5Embedder:
 
     def embed(self, texts: Sequence[str]) -> list[list[float]]:
         """Embed danh sách văn bản, trả về list vector (rỗng nếu không có văn bản)."""
+
         if not texts:
             return []
 

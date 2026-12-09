@@ -35,11 +35,13 @@ async def save(result: dict[str, Any]) -> bool:
         "summary": None,
     }
     saved = await d1_exec(insert(attack_signals).values(**row)) is not None
+
     if saved:
         try:
             await history.record(result)  # lịch sử gọn 90 ngày; lỗi ở đây không làm mất dòng attack_signals đã ghi
         except Exception as exc:  # noqa: BLE001
             logger.warning("attack_history_failed", movie_id=result["movie_id"], error=exc)
+
     return saved
 
 

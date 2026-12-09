@@ -28,22 +28,28 @@ async def related_hashtags_for_keywords(keyword_ids: list[str]) -> dict[str, lis
     """Hashtag TikTok xuất hiện cùng hashtag của từng từ khoá - gộp từ spider-hub (list sau mỗi lượt crawl) và Omar
     (số video cộng dồn), cùng tag (không phân biệt hoa thường) lấy count lớn hơn. Dùng chung cho chip duyệt trên
     dashboard (stats_summary) (AI duyệt hashtag đã bỏ 17/11/2026). Thiếu Redis / key rỗng = chưa có gì."""
+
     if not keyword_ids:
         return {}
+
     try:
         client = get_redis_client()
         values = await client.mget([SPIDER_RELATED_KEY_TMPL.format(keyword_id=kid) for kid in keyword_ids])
         pipe = client.pipeline()
+
         for kid in keyword_ids:
             pipe.hgetall(OMAR_COOCCUR_KEY_TMPL.format(keyword_id=kid))
         omar_values = await pipe.execute()
     except Exception as exc:  # noqa: BLE001 - Redis lỗi thì coi như chưa có hashtag liên quan
         logger.warning("related_hashtags_redis_failed", error=exc)
+
         return {}
     out: dict[str, list[dict[str, Any]]] = {}
+
     for kid, raw, omar_raw in zip(keyword_ids, values or [], omar_values or [], strict=False):
         merged: dict[str, dict[str, Any]] = {}
         parsed = loads_or_none(raw, source="overview.keyword_hashtags")
+
         for item in parsed if isinstance(parsed, list) else []:
             if not isinstance(item, dict) or not item.get("title"):
                 continue
@@ -58,13 +64,16 @@ async def related_hashtags_for_keywords(keyword_ids: list[str]) -> dict[str, lis
             ((tag.decode() if isinstance(tag, bytes) else tag, int(n)) for tag, n in (omar_raw or {}).items()),
             key=lambda pair: -pair[1],
         )
+
         for tag, count in [pair for pair in omar_items if pair[1] >= OMAR_RELATED_MIN_VIDEOS][
             :OMAR_RELATED_PER_KEYWORD
         ]:
             entry = merged.setdefault(tag.lower(), {"id": "", "title": tag, "count": 0, "bfs_depth": 1})
             entry["count"] = max(entry["count"], count)
+
         if merged:
             out[kid] = sorted(merged.values(), key=lambda item: -item["count"])
+
     return out
 
 

@@ -39,10 +39,13 @@ def trim_post_raw(raw: Any) -> dict[str, Any] | None:
     if not isinstance(raw, dict):
         return None
     kept = {key: raw[key] for key in RAW_JSON_KEEP if raw.get(key) is not None}
+
     if isinstance(kept.get("author_signature"), str):
         kept["author_signature"] = kept["author_signature"][:SIGNATURE_MAX_CHARS] or None
+
         if kept["author_signature"] is None:
             kept.pop("author_signature")
+
     return kept or None
 
 
@@ -82,13 +85,16 @@ def _is_preview_image_url(url: Any) -> bool:
     if not isinstance(url, str) or not url.startswith("http"):
         return False
     lower = url.lower()
+
     if any(hint in lower for hint in _VIDEO_URL_HINTS):
         return False
+
     return any(hint in lower for hint in _IMAGE_URL_HINTS)
 
 
 def hydrate_post_rows(rows: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
     out = rows or []
+
     for row in out:
         media = json.loads(row.pop("media_json") or "{}")
         raw_cover = row.pop("raw_cover_url", None)
@@ -111,4 +117,5 @@ def hydrate_post_rows(rows: list[dict[str, Any]] | None) -> list[dict[str, Any]]
             if quoted
             else None
         )
+
     return out

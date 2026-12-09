@@ -47,6 +47,7 @@ def upsert_statement(start: datetime, end: datetime, run: str):
         .group_by(p.c.movie_id, hour)
     )
     stmt = insert(h).from_select(["movie_id", "hour", "total", "negative", "run"], rows)
+
     return stmt.on_conflict_do_update(
         index_elements=[h.c.movie_id, h.c.hour],
         set_={"total": stmt.excluded.total, "negative": stmt.excluded.negative, "run": stmt.excluded.run},
@@ -56,12 +57,15 @@ def upsert_statement(start: datetime, end: datetime, run: str):
 def cleanup_statement(start: datetime, end: datetime, run: str):
     """Xoá dòng của khoảng [start, end) không thuộc lượt `run` (giờ không còn bình luận - bài bị ẩn/xoá)."""
     h = movie_comment_hourly
+
     return delete(h).where(h.c.hour >= vn_hour(start), h.c.hour < vn_hour(end), h.c.run != run)
 
 
 async def rebuild_hours(start: datetime, end: datetime) -> bool:
     """Tính lại các giờ trong [start, end) (UTC) cho mọi phim. False khi D1 lỗi (giữ số cũ của khoảng đó)."""
     run = uuid.uuid4().hex[:12]
+
     if await d1_exec(upsert_statement(start, end, run), timeout=120.0) is None:
         return False
+
     return await d1_exec(cleanup_statement(start, end, run), timeout=60.0) is not None

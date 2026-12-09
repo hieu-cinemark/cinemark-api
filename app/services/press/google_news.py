@@ -24,9 +24,11 @@ SEARCH_URL = "https://serpapi.com/search"
 class _RedactSerpApiKey(logging.Filter):
     def filter(self, record: logging.LogRecord) -> bool:
         message = record.getMessage()
+
         if "serpapi.com" in message and "api_key=" in message:
             record.msg = re.sub(r"api_key=[^&\s\"']+", "api_key=[REDACTED]", message)
             record.args = ()
+
         return True
 
 
@@ -45,12 +47,14 @@ RSS_PAGE_SIZE = 10
 async def search(payload: GoogleNewsRequest) -> dict[str, Any]:
     if settings.google_news_provider == "rss":
         return await search_rss(payload)
+
     return await _search(payload, engine="google_news_light")
 
 
 def web_search_available() -> bool:
     if settings.web_search_provider == "searxng":
         return bool((settings.searxng_url or "").strip())
+
     return bool((settings.serpapi_api_key or "").strip())
 
 
@@ -79,14 +83,17 @@ async def search_rss(payload: GoogleNewsRequest) -> dict[str, Any]:
         "search_parameters": {"engine": "google_news_rss", "q": payload.q, "gl": payload.gl, "hl": payload.hl},
         "news_results": results,
     }
+
     if payload.start + RSS_PAGE_SIZE < len(items):
         data["serpapi_pagination"] = {"next_link": f"rss:start={payload.start + RSS_PAGE_SIZE}"}
+
     return data
 
 
 async def search_web(payload: GoogleNewsRequest) -> dict[str, Any]:
     if settings.web_search_provider == "searxng":
         return await search_searxng(payload)
+
     return await _search(payload, engine="google")
 
 
@@ -100,10 +107,12 @@ async def search_searxng(payload: GoogleNewsRequest) -> dict[str, Any]:
     payload.start (bội số của 10, như SerpApi) -> pageno. SearXNG gộp nhiều công cụ nên một trang có thể hơn 10 kết quả;
     các trang chồng nhau thì press_paging bỏ trùng theo link."""
     base = (settings.searxng_url or "").strip().rstrip("/")
+
     if not base:
         raise UpstreamError("SEARXNG_URL is not configured", error_code="searxng_url_missing")
     pageno = payload.start // SEARXNG_PAGE_SIZE + 1
     params = {"q": payload.q, "format": "json", "language": payload.hl, "categories": "general", "pageno": pageno}
+
     try:
         async with httpx.AsyncClient(timeout=settings.searxng_timeout_seconds) as client:
             response = await client.get(f"{base}/search", params=params)
@@ -114,11 +123,14 @@ async def search_searxng(payload: GoogleNewsRequest) -> dict[str, Any]:
     except httpx.HTTPError, ValueError:
         raise UpstreamError("Could not call SearXNG search", error_code="searxng_unreachable") from None
     rows = data.get("results") if isinstance(data, dict) else None
+
     if not isinstance(rows, list):
         raise UpstreamError("SearXNG returned an unexpected result", error_code="searxng_unexpected_result")
     results = []
+
     for row in rows:
         link = row.get("url") if isinstance(row, dict) else None
+
         if not link:
             continue
         host = httpx.URL(link).host.removeprefix("www.") if link.startswith("http") else ""
@@ -140,16 +152,20 @@ async def search_searxng(payload: GoogleNewsRequest) -> dict[str, Any]:
         "search_parameters": {"engine": "searxng", "q": payload.q, "gl": payload.gl, "hl": payload.hl},
         "organic_results": results,
     }
+
     if results and pageno < SEARXNG_MAX_PAGE:
         out["serpapi_pagination"] = {"next_link": f"searxng:pageno={pageno + 1}"}
     unresponsive = data.get("unresponsive_engines") or []
+
     if unresponsive:
         out["search_metadata"]["unresponsive_engines"] = [item[0] for item in unresponsive if item][:10]
+
     return out
 
 
 async def _search(payload: GoogleNewsRequest, *, engine: str) -> dict[str, Any]:
     key = (settings.serpapi_api_key or "").strip()
+
     if not key:
         raise SerpApiNotConfigured("SERPAPI_API_KEY is not configured", error_code="serpapi_key_missing")
     params = payload.model_dump(exclude_none=True)
@@ -165,11 +181,13 @@ async def _search(payload: GoogleNewsRequest, *, engine: str) -> dict[str, Any]:
         raise UpstreamError("SerpApi Google Search timed out", error_code="serpapi_timeout") from None
     except httpx.HTTPError:
         raise UpstreamError("Could not call SerpApi Google Search", error_code="serpapi_unreachable") from None
+
     try:
         data = response.json()
     except ValueError:
         raise UpstreamError("SerpApi returned invalid JSON", error_code="serpapi_invalid_json") from None
     metadata = data.get("search_metadata") if isinstance(data, dict) else None
+
     if (
         not isinstance(data, dict)
         or data.get("error")
@@ -183,4 +201,5 @@ async def _search(payload: GoogleNewsRequest, *, engine: str) -> dict[str, Any]:
     # Không trả lại credential nếu nhà cung cấp echo nó trong search_parameters.
     if isinstance(data.get("search_parameters"), dict):
         data["search_parameters"].pop("api_key", None)
+
     return data

@@ -42,6 +42,7 @@ async def list_source_pages() -> dict[str, Any]:
 @router.get("/sources/suggestions")
 async def source_page_suggestions() -> dict[str, Any]:
     """Trang có nhiều bài liên quan nhất 30 ngày qua chưa có trong danh sách và AI chưa quyết định."""
+
     return {"items": await source_pages.pending_suggestions()}
 
 
@@ -53,12 +54,14 @@ async def create_source_page(payload: SourcePageCreate) -> dict[str, Any]:
 @router.patch("/sources/{source_id}")
 async def update_source_page(source_id: str, payload: SourcePageUpdate) -> dict[str, bool]:
     await source_pages.set_enabled(source_id, payload.enabled)
+
     return {"ok": True}
 
 
 @router.delete("/sources/{source_id}")
 async def delete_source_page(source_id: str) -> dict[str, bool]:
     await source_pages.delete_source(source_id)
+
     return {"ok": True}
 
 

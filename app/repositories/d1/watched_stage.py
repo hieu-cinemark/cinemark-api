@@ -14,6 +14,7 @@ from app.ai.domain.aspects import WATCHED_EARLY_DAYS
 def watched_from_sql(movie_alias: str = "m", settings_alias: str = "s") -> str:
     """Biểu thức SQL mốc UTC của phim (movies alias + movie_measure_settings alias LEFT JOIN); NULL khi không có ngày.
     Ngày-1 T17:00:00 = 00:00 giờ VN."""
+
     return (
         "strftime('%Y-%m-%dT%H:%M:%S', COALESCE("
         f"substr(NULLIF({settings_alias}.premiere_date, ''), 1, 10), date({movie_alias}.released_at, '-{WATCHED_EARLY_DAYS} days')"
@@ -24,6 +25,7 @@ def watched_from_sql(movie_alias: str = "m", settings_alias: str = "s") -> str:
 def clamped_stage_sql(stage: str, posted_at: str, movie_alias: str = "m", settings_alias: str = "s") -> str:
     """CASE kẹp stage: 'da_xem' đăng trước mốc (hoặc phim không có mốc) -> 'khac'. posted_at NULL -> giữ nguyên."""
     start = watched_from_sql(movie_alias, settings_alias)
+
     return (
         f"CASE WHEN {stage} = 'da_xem' AND {posted_at} IS NOT NULL AND ({start} IS NULL OR {posted_at} < {start}) "
         f"THEN 'khac' ELSE {stage} END"

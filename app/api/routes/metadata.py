@@ -34,6 +34,7 @@ async def wikidata_movies(
     items = await wikidata.movies_by_country(
         country.upper(), year_from=year_from, year_to=year_to, limit=limit, offset=offset, lang=lang
     )
+
     return {
         "source": "wikidata",
         "license": "CC0",
@@ -52,17 +53,21 @@ async def wikidata_search(
 ) -> dict[str, Any]:
     """Tìm phim trên Wikidata theo tên hoặc IMDb ID (tt...)."""
     items = await wikidata.search_movies(q, limit=limit, lang=lang)
+
     return {"source": "wikidata", "license": "CC0", "count": len(items), "items": items}
 
 
 @router.get("/wikidata/movies/{qid}")
 async def wikidata_movie(qid: str, lang: str = Query(default="vi,en", pattern=r"^[a-z,\-]+$")) -> dict[str, Any]:
     """Chi tiết một phim theo QID Wikidata (vd Q123456)."""
+
     if not qid.upper().startswith("Q") or not qid[1:].isdigit():
         raise NotFoundError("Wikidata id must look like Q123456", error_code="wikidata_id_invalid")
     items = await wikidata.movie_details([qid.upper()], lang=lang)
+
     if not items or not items[0].get("name"):
         raise NotFoundError("Movie not found on Wikidata", error_code="wikidata_movie_not_found")
+
     return {"source": "wikidata", "license": "CC0", "item": items[0]}
 
 
@@ -81,6 +86,7 @@ async def tmdb_list(
     page: int = Query(default=1, ge=1, le=500),
 ) -> dict[str, Any]:
     """Phim đang chiếu (now_playing) / sắp chiếu (upcoming) / phổ biến (popular) / điểm cao (top_rated) theo vùng."""
+
     return _tmdb(await tmdb.movie_list(kind, region=region, language=language, page=page))
 
 
@@ -110,6 +116,7 @@ async def tmdb_discover(
         language=language,
         page=page,
     )
+
     return _tmdb(data)
 
 
@@ -121,12 +128,14 @@ async def tmdb_calendar(
 ) -> dict[str, Any]:
     """Phim ra rạp tại `region` trong `days` ngày từ `start` (mặc định hôm nay)."""
     first = start or today_vn()
+
     return _tmdb(await tmdb.release_calendar(first, first + timedelta(days=days - 1), region=region))
 
 
 @router.post("/tmdb/release-check")
 async def tmdb_release_check(body: ReleaseCheckRequest) -> dict[str, Any]:
     """Đối chiếu ngày chiếu của các phim đang theo dõi với ngày chiếu tại VN trên TMDB."""
+
     return _tmdb(await release_date_check.check([movie.model_dump() for movie in body.movies]))
 
 
@@ -135,6 +144,7 @@ async def tmdb_trending(
     window: str = Query(default="week", pattern=r"^(day|week)$"), page: int = Query(default=1, ge=1, le=500)
 ) -> dict[str, Any]:
     """Phim đang được quan tâm nhất trong ngày / tuần."""
+
     return _tmdb(await tmdb.trending(window, page=page))
 
 
@@ -148,24 +158,28 @@ async def tmdb_people(
     q: str = Query(min_length=1, max_length=120), page: int = Query(default=1, ge=1, le=500)
 ) -> dict[str, Any]:
     """Tìm diễn viên / đoàn làm phim theo tên."""
+
     return _tmdb(await tmdb.search_people(q, page=page))
 
 
 @router.get("/tmdb/companies")
 async def tmdb_companies(q: str = Query(min_length=1, max_length=120)) -> dict[str, Any]:
     """Tìm hãng sản xuất theo tên."""
+
     return _tmdb(await tmdb.search_companies(q))
 
 
 @router.get("/tmdb/person/{person_id}")
 async def tmdb_person(person_id: int) -> dict[str, Any]:
     """Tiểu sử và phim đã tham gia của một người; không có thì data = null."""
+
     return _tmdb(await tmdb.person(person_id))
 
 
 @router.get("/tmdb/collection/{collection_id}")
 async def tmdb_collection(collection_id: int) -> dict[str, Any]:
     """Các phim cùng một loạt."""
+
     return _tmdb(await tmdb.collection(collection_id))
 
 
@@ -183,6 +197,7 @@ async def tmdb_movie(
     movie_id: str, language: str = Query(default="vi-VN", pattern=r"^[a-z]{2}(-[A-Z]{2})?$")
 ) -> dict[str, Any]:
     """Chi tiết phim theo TMDB ID hoặc IMDb ID (tt...); không có thì data = null."""
+
     return _tmdb(await tmdb.movie(movie_id, language=language))
 
 
@@ -210,12 +225,14 @@ async def trakt_anticipated(
 @router.get("/trakt/boxoffice")
 async def trakt_box_office() -> dict[str, Any]:
     """Top 10 phòng vé Mỹ cuối tuần gần nhất (doanh thu USD)."""
+
     return _trakt(await trakt.box_office())
 
 
 @router.get("/trakt/calendar")
 async def trakt_calendar(start: date | None = None, days: int = Query(default=7, ge=1, le=31)) -> dict[str, Any]:
     """Phim phát hành trong `days` ngày từ `start` (mặc định hôm nay)."""
+
     return _trakt(await trakt.calendar(start or today_vn(), days))
 
 
@@ -244,12 +261,14 @@ async def trakt_movie_detail(movie_id: str) -> dict[str, Any]:
 @router.get("/omdb/{imdb_id}")
 async def omdb_ratings(imdb_id: str) -> dict[str, Any]:
     """Điểm IMDb (kèm số phiếu), Rotten Tomatoes, Metacritic của một phim theo IMDb ID (tt...)."""
+
     return {"source": "omdb", "attribution": omdb.ATTRIBUTION, "data": await omdb.ratings(imdb_id)}
 
 
 @router.get("/sources")
 async def sources() -> dict[str, Any]:
     """Nguồn nào đang dùng được (giao diện báo nguồn chưa cấu hình)."""
+
     return {
         "wikidata": True,
         "tmdb": await tmdb.configured(),

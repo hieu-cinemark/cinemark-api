@@ -49,11 +49,13 @@ async def list_filter_keywords(category: str | None) -> list[dict[str, Any]]:
         if category
         else select(*_FK).order_by(_FK.category, _FK.id)
     )
+
     return [_keyword_row(r) for r in await _run(stmt)]
 
 
 async def create_filter_keyword(fields: dict[str, Any]) -> dict[str, Any]:
     category, keyword = fields.get("category"), fields.get("keyword")
+
     if await _run(select(_FK.id).where(_FK.category == category, _FK.keyword == keyword)):
         raise ConflictError(
             f"A {category} keyword {keyword!r} already exists",
@@ -66,17 +68,21 @@ async def create_filter_keyword(fields: dict[str, Any]) -> dict[str, Any]:
         "created_at": now,
         "updated_at": now,
     }
+
     if "enabled" in values:
         values["enabled"] = int(bool(values["enabled"]))
     rows = await _run(insert(filter_keywords).values(**values).returning(*_FK))
+
     return _keyword_row(rows[0])
 
 
 async def update_filter_keyword(keyword_id: int, fields: dict[str, Any]) -> dict[str, Any]:
     values = {k: fields[k] for k in ("keyword", "category", "enabled") if k in fields}
+
     if not values:
         raise NotFoundError("No fields to update", error_code="no_fields_to_update")
     current = await _run(select(_FK.category, _FK.keyword).where(_FK.id == keyword_id))
+
     if not current:
         raise NotFoundError(
             f"Filter keyword {keyword_id} not found",
@@ -85,15 +91,18 @@ async def update_filter_keyword(keyword_id: int, fields: dict[str, Any]) -> dict
         )
     category, keyword = values.get("category", current[0]["category"]), values.get("keyword", current[0]["keyword"])
     clash = await _run(select(_FK.id).where(_FK.category == category, _FK.keyword == keyword, _FK.id != keyword_id))
+
     if clash:
         raise ConflictError(
             "A keyword with that category/text already exists", error_code="filter_keyword_duplicate_pair"
         )
+
     if "enabled" in values:
         values["enabled"] = int(bool(values["enabled"]))
     rows = await _run(
         update(filter_keywords).where(_FK.id == keyword_id).values(**values, updated_at=_now()).returning(*_FK)
     )
+
     return _keyword_row(rows[0])
 
 
@@ -161,6 +170,7 @@ async def upsert_crawl_schedule(
         set_={name: stmt.excluded[name] for name in ("run_time", "enabled", "nurture_before", "nurture_after")}
         | {"updated_at": now},
     ).returning(*_CS_COLUMNS)
+
     return _crawl_schedule_row((await _run(stmt))[0])
 
 
@@ -214,6 +224,7 @@ async def upsert_comment_crawl_schedule(platform: str, *, run_time: str, enabled
         index_elements=["platform"],
         set_={name: stmt.excluded[name] for name in ("run_time", "enabled", "top_n")} | {"updated_at": now},
     ).returning(*_CC_COLUMNS)
+
     return _comment_schedule_row((await _run(stmt))[0])
 
 
@@ -224,8 +235,10 @@ async def get_cleanup_settings() -> dict[str, Any]:
     rows = await _run(
         select(cleanup_settings.c.settings, cleanup_settings.c.updated_at).where(cleanup_settings.c.id == 1)
     )
+
     if not rows:
         return {"settings": {}, "updated_at": None}
+
     return {"settings": _json(rows[0]["settings"]), "updated_at": to_datetime(rows[0]["updated_at"])}
 
 
@@ -239,6 +252,7 @@ async def upsert_cleanup_settings(values: dict[str, Any]) -> dict[str, Any]:
         index_elements=["id"], set_={"settings": stmt.excluded.settings, "updated_at": now}
     ).returning(cleanup_settings.c.settings, cleanup_settings.c.updated_at)
     row = (await _run(stmt))[0]
+
     return {"settings": _json(row["settings"]), "updated_at": to_datetime(row["updated_at"])}
 
 
@@ -248,6 +262,7 @@ async def record_cleanup_run_start(*, dry_run: bool, triggered_by: str) -> int:
         .values(started_at=_now(), dry_run=int(dry_run), triggered_by=triggered_by)
         .returning(cleanup_run_history.c.id)
     )
+
     return int((await _run(stmt))[0]["id"])
 
 
@@ -286,6 +301,7 @@ async def list_cleanup_run_history(limit: int) -> list[dict[str, Any]]:
         .order_by(c.started_at.desc())
         .limit(limit)
     )
+
     return [
         {
             **r,
@@ -304,8 +320,10 @@ async def get_discovery_settings() -> dict[str, Any]:
     rows = await _run(
         select(discovery_settings.c.enabled, discovery_settings.c.updated_at).where(discovery_settings.c.id == 1)
     )
+
     if not rows:
         return {"enabled": True, "updated_at": None}
+
     return {"enabled": bool(rows[0]["enabled"]), "updated_at": to_datetime(rows[0]["updated_at"])}
 
 
@@ -316,6 +334,7 @@ async def set_discovery_enabled(enabled: bool) -> dict[str, Any]:
         index_elements=["id"], set_={"enabled": stmt.excluded.enabled, "updated_at": now}
     ).returning(discovery_settings.c.enabled, discovery_settings.c.updated_at)
     row = (await _run(stmt))[0]
+
     return {"enabled": bool(row["enabled"]), "updated_at": to_datetime(row["updated_at"])}
 
 
@@ -324,6 +343,7 @@ async def get_omar_api_settings() -> dict[str, Any] | None:
     rows = await _run(
         select(c.api_key, c.requests_per_minute, c.daily_requests, c.concurrency, c.updated_at).where(c.id == 1)
     )
+
     return {**rows[0], "updated_at": to_datetime(rows[0]["updated_at"])} if rows else None
 
 
@@ -344,11 +364,13 @@ async def upsert_omar_api_key(api_key: str) -> dict[str, Any]:
         index_elements=["id"], set_={"api_key": stmt.excluded.api_key, "updated_at": now}
     ).returning(omar_api_settings.c.api_key, omar_api_settings.c.updated_at)
     row = (await _run(stmt))[0]
+
     return {**row, "updated_at": to_datetime(row["updated_at"])}
 
 
 async def get_external_api_key(name: str) -> str | None:
     rows = await _run(select(external_api_keys.c.api_key).where(external_api_keys.c.name == name))
+
     return (rows[0]["api_key"] or None) if rows else None
 
 

@@ -58,8 +58,10 @@ class AccountOut(BaseModel):
         data["secrets_set"] = [
             name for name in ACCOUNT_SECRET_FIELDS if data.pop(f"has_{name}", False) or data.get(name)
         ]
+
         for name in ACCOUNT_SECRET_FIELDS:
             data[name] = ""
+
         return cls(**data)
 
 
@@ -140,11 +142,14 @@ class ProxyOut(BaseModel):
 def _clean_proxy_credential(value: str | None, field: str) -> str | None:
     """Bỏ khoảng trắng đầu/cuối; username không được chứa ":" (Basic auth tách user:pass ở dấu ":" đầu tiên). 16/11/2026
     proxy TikTok lưu username "leokelly130:" do tách sai dòng host:port:user:pass -> proxy trả 407 cả buổi."""
+
     if value is None:
         return None
     value = value.strip()
+
     if field == "username" and ":" in value:
         raise ValueError("Proxy username must not contain ':' - check how host:port:user:pass is split")
+
     return value
 
 

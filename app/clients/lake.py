@@ -50,4 +50,5 @@ async def list_keys(prefix: str) -> list[str]:
         paginator = s3.get_paginator("list_objects_v2")
         async for page in paginator.paginate(Bucket=settings.lake_bucket, Prefix=prefix):
             keys.extend(item["Key"] for item in page.get("Contents", []))
+
     return keys

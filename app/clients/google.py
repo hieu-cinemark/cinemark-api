@@ -49,17 +49,20 @@ class GoogleBlocked(UpstreamError):
 
 def _client() -> httpx.AsyncClient:
     """Tạo client httpx async với header/timeout chuẩn của module. Trả về httpx.AsyncClient (chỗ gọi tự đóng)."""
+
     return httpx.AsyncClient(headers=HEADERS, timeout=TIMEOUT_SECONDS, follow_redirects=True)
 
 
 def _check(response: httpx.Response, label: str) -> None:
     """Kiểm tra mã HTTP của phản hồi: 403/429 raise GoogleBlocked, mã khác 200 raise UpstreamError. Không trả gì."""
+
     if response.status_code in (403, 429):
         raise GoogleBlocked(
             f"Google blocked the request ({response.status_code}) at {label}",
             error_code="google_blocked",
             params={"status": response.status_code, "label": label},
         )
+
     if response.status_code != 200:
         raise UpstreamError(
             f"Google returned HTTP {response.status_code} at {label}",
@@ -70,15 +73,19 @@ def _check(response: httpx.Response, label: str) -> None:
 
 def _strip_xssi(text: str) -> str:
     """Bỏ tiền tố chống XSSI: ")]}'" (explore, batchexecute) hoặc ")]}'," (widgetdata). Trả về chuỗi đã bỏ tiền tố."""
+
     if not text.startswith(_XSSI):
         return text
+
     return text[len(_XSSI) :].lstrip().removeprefix(",").lstrip()
 
 
 def _iso(pubdate: str | None) -> str | None:
     """Đổi ngày kiểu RSS (RFC 2822) sang chuỗi ISO UTC. Trả về None khi trống hoặc sai định dạng."""
+
     if not pubdate:
         return None
+
     try:
         return parsedate_to_datetime(pubdate).astimezone(UTC).isoformat()
     except TypeError, ValueError:
@@ -88,34 +95,42 @@ def _iso(pubdate: str | None) -> str | None:
 def _split_title(title: str) -> tuple[str, str | None]:
     """'Tiêu đề - Báo' -> ('Tiêu đề', 'Báo'). Không tách được thì trả (tiêu đề đã cắt khoảng trắng, None)."""
     head, sep, source = (title or "").rpartition(" - ")
+
     if sep and source and len(source) < 60:
         return head.strip(), source.strip()
+
     return (title or "").strip(), None
 
 
 def article_id(link: str | None) -> str | None:
     """Lấy id bài từ link news.google.com/(rss/)articles/<id>. Trả về None khi link không khớp."""
     match = _ARTICLE_ID_RE.search(link or "")
+
     if match is None:
         return None
+
     return match.group(1)
 
 
 def parse_news_rss(xml: bytes | str) -> list[dict[str, Any]]:
     """Đọc RSS Google News thành list bài (id, title, google_link, source, source_url, published_at). RSS hỏng thì raise
     UpstreamError."""
+
     if isinstance(xml, str):
         xml = xml.encode()
+
     try:
         root = ElementTree.fromstring(xml)
     except ElementTree.ParseError:
         raise UpstreamError("Google News returned invalid RSS", error_code="google_news_invalid_rss") from None
 
     channel = root.find("channel")
+
     if channel is None:
         return []
 
     items = []
+
     for item in channel.findall("item"):
         headline, source_from_title = _split_title(item.findtext("title") or "")
         source_element = item.find("source")
@@ -125,6 +140,7 @@ def parse_news_rss(xml: bytes | str) -> list[dict[str, Any]]:
             source = (source_element.text or "").strip()
         else:
             source = source_from_title
+
         if source_element is not None:
             source_url = source_element.get("url")
         else:
@@ -140,6 +156,7 @@ def parse_news_rss(xml: bytes | str) -> list[dict[str, Any]]:
                 "published_at": _iso(item.findtext("pubDate")),
             }
         )
+
     return items
 
 
@@ -149,6 +166,7 @@ async def news_search(
     """Tìm bài Google News qua RSS. hl/gl là tên tham số của Google (ngôn ngữ/quốc gia). when: '7d', '1m'... (thêm
     'when:<when>' vào query). Trả về list bài như parse_news_rss."""
     gl = gl.upper()
+
     if when:
         query_text = f"{query} when:{when}"
     else:
@@ -157,11 +175,13 @@ async def news_search(
     async with _maybe(client) as http_client:
         response = await http_client.get(f"{NEWS_SITE}/rss/search", params=params)
     _check(response, "Google News RSS")
+
     return parse_news_rss(response.content)
 
 
 def _garturlreq(ident: str, signature: str, timestamp: str) -> str:
     """Dựng chuỗi f.req của batchexecute (rpc Fbv4je) để đổi id bài thành URL gốc. Trả về chuỗi JSON."""
+
     if str(timestamp).isdigit():
         timestamp_value: Any = int(timestamp)
     else:
@@ -187,19 +207,24 @@ def _garturlreq(ident: str, signature: str, timestamp: str) -> str:
         signature,
     ]
     rpc = [[["Fbv4je", json.dumps(payload, separators=(",", ":")), None, "generic"]]]
+
     return json.dumps(rpc, separators=(",", ":"))
 
 
 def parse_batchexecute_link(text: str) -> str | None:
     """Tìm URL bài gốc trong phản hồi batchexecute (gói garturlres). Trả về None khi không thấy."""
+
     for line in _strip_xssi(text).splitlines():
         line = line.strip()
+
         if not line.startswith("["):
             continue
+
         try:
             chunk = json.loads(line)
         except ValueError:
             continue  # dòng độ dài/rác của luồng batchexecute, không phải JSON
+
         for row in chunk:
             if isinstance(row, list) and len(row) > 2 and row[0] == "wrb.fr" and isinstance(row[2], str):
                 try:
@@ -208,6 +233,7 @@ def parse_batchexecute_link(text: str) -> str | None:
                     continue  # gói con không phải JSON: bỏ qua
                 if isinstance(inner, list) and len(inner) > 1 and inner[0] == "garturlres":
                     return inner[1]
+
     return None
 
 
@@ -216,11 +242,14 @@ async def resolve_news_link(link_or_id: str, *, client: httpx.AsyncClient | None
     ident = article_id(link_or_id) or link_or_id.strip()
     async with _maybe(client) as http_client:
         page = await http_client.get(f"{NEWS_SITE}/rss/articles/{ident}")
+
         if page.status_code != 200:
             return None
         match = _SIG_RE.search(page.text)
+
         if not match:
             return None
+
         if match.group(1):
             signature = match.group(1)
             timestamp = match.group(2)
@@ -232,8 +261,10 @@ async def resolve_news_link(link_or_id: str, *, client: httpx.AsyncClient | None
             data={"f.req": _garturlreq(ident, signature, timestamp)},
             headers={"origin": NEWS_SITE, "referer": NEWS_SITE + "/"},
         )
+
     if response.status_code != 200:
         return None
+
     return parse_batchexecute_link(response.text)
 
 
@@ -252,6 +283,7 @@ async def resolve_links(items: list[dict[str, Any]], *, concurrency: int = 4) ->
             item["link"] = url or item.get("google_link")
 
         tasks = []
+
         for item in items:
             if item.get("id") or item.get("google_link"):
                 tasks.append(resolve_one(item))
@@ -266,6 +298,7 @@ async def autocomplete(query: str, *, hl: str = "vi", gl: str = "vn") -> list[st
             params={"q": query, "client": "chrome", "hl": hl, "gl": gl.lower()},
         )
     _check(response, "Google autocomplete")
+
     try:
         data = response.json()
     except ValueError:
@@ -276,9 +309,11 @@ async def autocomplete(query: str, *, hl: str = "vi", gl: str = "vn") -> list[st
     if not isinstance(data, list) or len(data) <= 1 or not isinstance(data[1], list):
         return []
     suggestions = []
+
     for text in data[1]:
         if isinstance(text, str) and text:
             suggestions.append(str(text))
+
     return suggestions
 
 
@@ -287,17 +322,21 @@ async def trending(geo: str = "VN", hl: str = "vi") -> list[dict[str, Any]]:
     async with _client() as http_client:
         response = await http_client.get(f"{TRENDS_SITE}/trending/rss", params={"geo": geo.upper(), "hl": hl})
     _check(response, "Google Trends RSS")
+
     try:
         root = ElementTree.fromstring(response.content)
     except ElementTree.ParseError:
         raise UpstreamError("Google Trends returned invalid RSS", error_code="google_trends_invalid_rss") from None
 
     topics = []
+
     for item in root.iter("item"):
         title = (item.findtext("title") or "").strip()
+
         if not title:
             continue
         news = []
+
         for news_item in item.findall(f"{_TRENDS_NS}news_item"):
             news.append(
                 {
@@ -314,6 +353,7 @@ async def trending(geo: str = "VN", hl: str = "vi") -> list[dict[str, Any]]:
                 "news": news,
             }
         )
+
     return topics
 
 
@@ -322,11 +362,13 @@ async def _trends_api(http_client: httpx.AsyncClient, path: str, params: dict[st
     url = f"{TRENDS_SITE}{path}"
     headers = {"referer": f"{TRENDS_SITE}/trends/explore"}
     response = await http_client.get(url, params=params, headers=headers)
+
     if response.status_code == 429:
         # Chưa có cookie NID: trang explore đặt cookie (chính nó cũng trả 429), rồi thử lại một lần.
         await http_client.get(f"{TRENDS_SITE}/trends/explore", params={"q": "google", "geo": "VN", "hl": "vi"})
         response = await http_client.get(url, params=params, headers=headers)
     _check(response, label)
+
     try:
         return json.loads(_strip_xssi(response.text))
     except ValueError:
@@ -341,6 +383,7 @@ async def _explore(
     """Gọi /trends/api/explore để lấy các widget (request + token). Trả về list widget; không có widget thì raise
     UpstreamError."""
     comparison_items = []
+
     for keyword in keywords:
         comparison_items.append({"keyword": keyword, "geo": geo.upper(), "time": timeframe})
     explore_request = {
@@ -355,18 +398,23 @@ async def _explore(
         "Trends explore",
     )
     widgets = data.get("widgets") if isinstance(data, dict) else None
+
     if not widgets:
         raise UpstreamError("Google Trends returned no widgets", error_code="google_trends_no_widgets")
+
     return widgets
 
 
 def _widget(widgets: list[dict], widget_id: str) -> dict | None:
     """Tìm widget theo id (khớp đúng hoặc id bắt đầu bằng "<widget_id>_"). Trả về widget đầu tiên khớp hoặc None."""
+
     for widget in widgets:
         if widget.get("id") == widget_id:
             return widget
+
         if str(widget.get("id", "")).startswith(widget_id + "_"):
             return widget
+
     return None
 
 
@@ -378,6 +426,7 @@ async def _widget_data(http_client: httpx.AsyncClient, widget: dict, endpoint: s
         "req": json.dumps(widget["request"], separators=(",", ":")),
         "token": widget["token"],
     }
+
     return await _trends_api(http_client, f"/trends/api/widgetdata/{endpoint}", params, f"Trends {endpoint}")
 
 
@@ -390,11 +439,13 @@ async def interest_over_time(
     async with _client() as http_client:
         widgets = await _explore(http_client, keywords, geo, timeframe, hl)
         widget = _widget(widgets, "TIMESERIES")
+
         if not widget:
             return {"keywords": keywords, "timeline": [], "averages": {}}
         data = await _widget_data(http_client, widget, "multiline", hl)
     default = data.get("default") or {}
     timeline = []
+
     for point in default.get("timelineData") or []:
         timeline.append(
             {
@@ -404,6 +455,7 @@ async def interest_over_time(
                 "partial": bool(point.get("isPartial")),
             }
         )
+
     return {
         "keywords": keywords,
         "timeframe": timeframe,
@@ -420,6 +472,7 @@ async def related_queries(
     async with _client() as http_client:
         widgets = await _explore(http_client, [keyword], geo, timeframe, hl)
         widget = _widget(widgets, "RELATED_QUERIES")
+
         if not widget:
             return {"top": [], "rising": []}
         data = await _widget_data(http_client, widget, "relatedsearches", hl)
@@ -428,6 +481,7 @@ async def related_queries(
     def query_rows(section: dict) -> list[dict[str, Any]]:
         """Đổi một mục rankedList thành list {query, value, formatted}, bỏ dòng không có query."""
         result = []
+
         for ranked in section.get("rankedKeyword") or []:
             if ranked.get("query"):
                 result.append(
@@ -437,14 +491,18 @@ async def related_queries(
                         "formatted": ranked.get("formattedValue"),
                     }
                 )
+
         return result
 
     top_queries = []
     rising_queries = []
+
     if ranked_lists:
         top_queries = query_rows(ranked_lists[0])
+
     if len(ranked_lists) > 1:
         rising_queries = query_rows(ranked_lists[1])
+
     return {"top": top_queries, "rising": rising_queries}
 
 
@@ -459,6 +517,7 @@ class _maybe:
         if self._given is not None:
             return self._given
         self._own = _client()
+
         return self._own
 
     async def __aexit__(self, *exc: object) -> None:

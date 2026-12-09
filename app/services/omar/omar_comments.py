@@ -56,20 +56,24 @@ _MAX_REPLY_PAGES = 200
 
 def _daily() -> bool:
     """Lịch cào bình luận đang là mỗi ngày (settings.omar_comments_cadence = "daily") hay mỗi tuần. Trả về True/False."""
+
     return settings.omar_comments_cadence.strip().lower() == "daily"
 
 
 def iso_week(now: datetime) -> str:
     """Mã của kỳ xếp hàng: ngày (YYYY-MM-DD) khi chạy mỗi ngày, tuần ISO (YYYY-Www) khi chạy mỗi tuần."""
+
     if _daily():
         return now.date().isoformat()
     year, week, _ = now.isocalendar()
+
     return f"{year}-W{week:02d}"
 
 
 def weekly_due(now: datetime) -> bool:
     """Đã qua mốc giờ của hôm nay (mỗi ngày) / mốc (thứ, giờ) của tuần này (mỗi tuần) chưa - bỏ lỡ mốc (API tắt) thì chạy
     bù khi bật lại trong kỳ."""
+
     try:
         hour_text, minute_text = settings.omar_comments_time.split(":", 1)
         hour = int(hour_text)
@@ -79,8 +83,10 @@ def weekly_due(now: datetime) -> bool:
 
     now_minutes = now.hour * 60 + now.minute
     due_minutes = hour * 60 + minute
+
     if _daily():
         return now_minutes >= due_minutes
+
     return (now.weekday(), now_minutes) >= (settings.omar_comments_weekday, due_minutes)
 
 
@@ -91,6 +97,7 @@ _POST = posts.alias("p")
 
 def video_score(post_alias):
     """Thứ tự "nhiều tương tác" của video TikTok (bình luận nặng gấp 3). Trả về biểu thức SQL tính điểm từ bảng posts."""
+
     return (
         func.coalesce(post_alias.c.like_count, 0)
         + 3 * func.coalesce(post_alias.c.reply_count, 0)
@@ -105,6 +112,7 @@ _VIDEO_SCORE = video_score(_POST)
 def _needs_crawl():
     """Điều kiện SQL: video chưa cào bằng Omar, hoặc bình luận đã tăng đủ (regrowth) từ lần cào trước."""
     crawled = func.coalesce(_POST.c.comments_crawled_replies, 0)
+
     return or_(
         func.coalesce(_POST.c.comments_crawl_reason, "").not_like("omar%"),
         and_(
@@ -125,6 +133,7 @@ async def _top_videos(keyword_ids: list[str], since: str, limit: int) -> dict[st
     """Top `limit` video theo tương tác của MỖI từ khoá, một truy vấn cho mọi từ khoá (ROW_NUMBER theo keyword_id).
     Trước 14/10/2026 là một truy vấn mỗi từ khoá chạy lần lượt: 147 hashtag ~140 giây, nút "Cào bình luận ngay" của
     dashboard hết giờ chờ 15 giây. Danh sách id truyền qua json_each (D1 giới hạn 100 tham số mỗi câu)."""
+
     if not keyword_ids:
         return {}
     row_rank = func.row_number().over(partition_by=_POST.c.keyword_id, order_by=_VIDEO_SCORE.desc()).label("rn")
@@ -135,6 +144,7 @@ async def _top_videos(keyword_ids: list[str], since: str, limit: int) -> dict[st
         _POST.c.reply_count >= await _min_comments(),
         relevant_post(_POST),
     )
+
     if _daily():
         ranked = ranked.where(_needs_crawl())
     top = ranked.subquery()
@@ -149,8 +159,10 @@ async def _top_videos(keyword_ids: list[str], since: str, limit: int) -> dict[st
         or []
     )
     by_keyword: dict[str, list[dict[str, Any]]] = {}
+
     for row in rows:
         by_keyword.setdefault(str(row["keyword_id"]), []).append(row)
+
     return by_keyword
 
 
@@ -159,25 +171,30 @@ async def all_videos_enabled() -> bool:
     chọn (mọi thời điểm) mà Omar chưa cào. Chỉ áp dụng cho từ khoá chọn tay - danh sách trống (mặc định mọi hashtag)
     thì bỏ qua, tránh xếp hàng hàng chục nghìn video một lúc."""
     rows = await d1_exec(select(options_table.c.value).where(options_table.c.key == "all_videos"), quiet=True) or []
+
     if not rows:
         return False
+
     return str(rows[0]["value"]) == "1"
 
 
 async def set_all_videos(enabled: bool) -> bool:
     """Bật/tắt tuỳ chọn "toàn bộ video" ở tab Omar (lưu vào bảng tuỳ chọn). Trả về đúng giá trị enabled đã lưu."""
+
     if enabled:
         stored_value = "1"
     else:
         stored_value = "0"
     await d1_insert_many(options_table, [{"key": "all_videos", "value": stored_value}], conflict=["key"], quiet=True)
     logger.info("omar_comment_all_videos_set", enabled=enabled)
+
     return enabled
 
 
 async def _all_videos(keyword_ids: list[str]) -> dict[str, list[dict[str, Any]]]:
     """Mọi video TikTok liên quan, có bình luận, của các từ khoá này mà Omar chưa cào xong (comments_crawl_reason không
     bắt đầu bằng "omar") - nhiều tương tác trước. Video Omar đã cào thì lịch tuần (top 7 ngày) lo phần bình luận mới."""
+
     if not keyword_ids:
         return {}
     rows = (
@@ -197,23 +214,28 @@ async def _all_videos(keyword_ids: list[str]) -> dict[str, list[dict[str, Any]]]
         or []
     )
     by_keyword: dict[str, list[dict[str, Any]]] = {}
+
     for row in rows:
         by_keyword.setdefault(str(row["keyword_id"]), []).append(row)
+
     return by_keyword
 
 
 async def selected_keyword_ids() -> list[str]:
     """Từ khoá người dùng chọn để cào bình luận (tab Omar). Rỗng = mặc định: mọi hashtag TikTok đang bật."""
     rows = await d1_exec(select(keyword_table.c.keyword_id).order_by(keyword_table.c.created_at), quiet=True) or []
+
     return [str(row["keyword_id"]) for row in rows]
 
 
 async def set_selected_keyword_ids(keyword_ids: list[str]) -> list[str]:
     """Thay toàn bộ danh sách (chỉ giữ id là từ khoá TikTok đang có). Danh sách rỗng = quay về mặc định."""
     known = set()
+
     for keyword in await get_enabled_keywords(platform="tiktok"):
         known.add(str(keyword["id"]))
     known_ids = []
+
     for keyword_id in keyword_ids:
         if str(keyword_id) in known:
             known_ids.append(str(keyword_id))
@@ -221,10 +243,12 @@ async def set_selected_keyword_ids(keyword_ids: list[str]) -> list[str]:
     now = datetime.now(tz=UTC).isoformat()
     await d1_exec(delete(keyword_table), quiet=True)
     new_rows = []
+
     for keyword_id in wanted:
         new_rows.append({"keyword_id": keyword_id, "created_at": now})
     await d1_insert_many(keyword_table, new_rows, quiet=True)
     logger.info("omar_comment_keywords_set", count=len(wanted))
+
     return wanted
 
 
@@ -234,23 +258,27 @@ async def comment_keywords() -> list[dict[str, Any]]:
     enabled = await get_enabled_keywords(platform="tiktok")
     selected = set(await selected_keyword_ids())
     result = []
+
     for keyword in enabled:
         if selected:
             if str(keyword["id"]) in selected:
                 result.append(keyword)
         elif str(keyword["keyword"]).startswith("#"):
             result.append(keyword)
+
     return result
 
 
 async def _queued_video_ids(redis: Any) -> set[str]:
     """Id video còn trong hàng đợi Redis (chưa cào xong từ lượt trước)."""
     existing = set()
+
     for key in await redis.hkeys(JOBS_KEY) or []:
         if isinstance(key, bytes):
             existing.add(key.decode())
         else:
             existing.add(key)
+
     return existing
 
 
@@ -265,10 +293,12 @@ def _build_jobs(
     video_id, số video của mỗi từ khoá)."""
     per_hashtag = {}
     jobs: dict[FieldT, EncodableT] = {}
+
     for keyword in keywords:
         # Top 7 ngày trước (rank nhỏ = cào trước), rồi phần còn lại của tuỳ chọn "toàn bộ video".
         rows = top.get(str(keyword["id"]), []) + rest.get(str(keyword["id"]), [])
         per_hashtag[keyword["keyword"]] = len(rows)
+
         for rank, row in enumerate(rows):
             video_id = str(row.get("external_id") or "")
             if not video_id or video_id in existing or video_id in jobs:
@@ -286,6 +316,7 @@ def _build_jobs(
                     "comments": 0,
                 }
             )
+
     return jobs, per_hashtag
 
 
@@ -299,19 +330,23 @@ async def enqueue_weekly_job(*, week: str | None = None, trigger: str = "schedul
     existing = await _queued_video_ids(redis)
     added = 0
     keyword_ids = []
+
     for keyword in keywords:
         keyword_ids.append(str(keyword["id"]))
     top = await _top_videos(keyword_ids, since, settings.omar_comments_top_per_hashtag)
     all_videos = bool(await selected_keyword_ids()) and await all_videos_enabled()
+
     if all_videos:
         rest = await _all_videos(keyword_ids)
     else:
         rest = {}
+
     if _daily():
         job_reason = "omar_daily"
     else:
         job_reason = "omar_weekly"
     jobs, _per_hashtag = _build_jobs(keywords, top, rest, existing, job_reason)
+
     if jobs:
         await redis.hset(JOBS_KEY, mapping=jobs)
         added = len(jobs)
@@ -333,10 +368,12 @@ async def enqueue_weekly_job(*, week: str | None = None, trigger: str = "schedul
     }
     await redis.set(LAST_JOB_KEY, json.dumps(info))
     logged_info = {}
+
     for info_key, info_value in info.items():
         if info_key != "finished_at":
             logged_info[info_key] = info_value
     logger.info("omar_comments_enqueued", **logged_info)
+
     return info
 
 
@@ -344,11 +381,14 @@ async def weekly_enqueue_due(now_local: datetime) -> bool:
     """Gọi từ scheduler mỗi tick (phải nhanh - tick bị cắt sau 25 giây): tới mốc tuần, tuần này chưa xếp hàng và không có
     lượt xếp hàng nào đang chạy thì giữ khoá và trả True - bên gọi chạy enqueue_weekly_job ở nền (một truy vấn D1 mỗi
     hashtag, lâu hơn một tick nhiều). Khoá tự hết hạn sau 15 phút, nên xếp hàng lỗi thì tick sau thử lại."""
+
     if not weekly_due(now_local):
         return False
     redis = get_redis_client()
+
     if await redis.get(WEEK_KEY) == iso_week(now_local):
         return False
+
     return bool(await redis.set(ENQUEUE_LOCK_KEY, "1", ex=15 * 60, nx=True))
 
 
@@ -357,10 +397,13 @@ async def pending_jobs() -> list[dict[str, Any]]:
     job."""
     raw = await get_redis_client().hgetall(JOBS_KEY) or {}
     jobs = []
+
     for value in raw.values():
         job = loads_or_none(value, source="omar_comment_jobs")
+
         if job is not None:
             jobs.append(job)
+
     return sorted(jobs, key=lambda job: (job.get("rank", 0), -int(job.get("reply_count") or 0)))
 
 
@@ -370,6 +413,7 @@ async def job_status() -> dict[str, Any]:
     raw = await redis.get(LAST_JOB_KEY)
     last = json.loads(raw) if raw else None
     pending = await redis.hlen(JOBS_KEY)
+
     return {"last": last, "pending_videos": int(pending or 0)}
 
 
@@ -378,11 +422,14 @@ async def _update_last_job(**delta: int) -> None:
     finished_at. Không trả gì."""
     redis = get_redis_client()
     raw = await redis.get(LAST_JOB_KEY)
+
     if not raw:
         return
     info = json.loads(raw)
+
     for key, value in delta.items():
         info[key] = int(info.get(key) or 0) + value
+
     if not await redis.hlen(JOBS_KEY) and not info.get("finished_at"):
         info["finished_at"] = datetime.now(tz=UTC).isoformat()
     await redis.set(LAST_JOB_KEY, json.dumps(info))
@@ -390,14 +437,17 @@ async def _update_last_job(**delta: int) -> None:
 
 async def _publish(video_id: str, comments: list[dict[str, Any]]) -> int:
     """Gửi các bình luận chưa có trong tập dedupe chung với spider. Trả số đã gửi."""
+
     if not comments:
         return 0
     redis = get_redis_client()
     pipe = redis.pipeline()
+
     for comment in comments:
         pipe.sadd(_SPIDER_SEEN_COMMENTS_KEY, comment["comment_id"])
     added = await pipe.execute()
     sent = 0
+
     for comment, is_new in zip(comments, added, strict=True):
         if not is_new:
             continue
@@ -405,23 +455,28 @@ async def _publish(video_id: str, comments: list[dict[str, Any]]) -> int:
             key=f"tiktok:{comment['comment_id']}",
             value={"platform": "tiktok", "post_id": video_id, "video_id": video_id, **comment},
         )
+
         if was_sent:
             sent += 1
         else:
             await redis.srem(_SPIDER_SEEN_COMMENTS_KEY, comment["comment_id"])  # chưa tới Kafka: lần sau gửi lại
+
     return sent
 
 
 def _map_comments(raw_comments: list[Any], parent_comment_id: str | None = None) -> list[dict[str, Any]]:
     """Map bình luận dạng gốc của TikTok sang dạng của spider, bỏ mục thiếu id."""
     mapped = []
+
     for raw_comment in raw_comments:
         if parent_comment_id is None:
             mapped_comment = map_comment(raw_comment)
         else:
             mapped_comment = map_comment(raw_comment, parent_comment_id=parent_comment_id)
+
         if mapped_comment:
             mapped.append(mapped_comment)
+
     return mapped
 
 
@@ -449,22 +504,27 @@ class _QueueRun:
 
     def halted(self) -> bool:
         """Lượt phải dừng: đã có OmarStop, người gọi yêu cầu dừng, hoặc hết ngân sách."""
+
         return bool(self.stopped) or self.should_stop() or self.budget.exhausted
 
     async def get(self, path: str, params: dict[str, Any]) -> dict[str, Any] | None:
         """Một request Omar có tính ngân sách và số liệu. None khi hết ngân sách hoặc phản hồi không phải object."""
+
         if not self.budget.take():
             return None
         self.stats["requests"] += 1
         self.stats["comment_requests"] += 1
         data = await omar_get(self.client, self.pacer.wait, self.api_key, path, params)
+
         if isinstance(data, dict):
             return data
+
         return None
 
     async def replies_of(self, video_id: str, comment_id: str) -> bool:
         """Mọi trả lời của một bình luận. False khi hết ngân sách giữa chừng."""
         cursor = "0"
+
         for _ in range(_MAX_REPLY_PAGES):
             if self.halted():
                 return False
@@ -483,6 +543,7 @@ class _QueueRun:
             cursor = next_cursor(data)
             if cursor is None:
                 return True
+
         return True
 
     async def crawl_page_replies(self, job: dict[str, Any], mapped: list[dict[str, Any]]) -> bool:
@@ -491,6 +552,7 @@ class _QueueRun:
         # Bình luận đã lấy hết trả lời ở trang này - hết ngân sách giữa trang thì lượt sau làm lại trang nhưng
         # bỏ qua chúng (bình luận đã gửi thì dedupe bỏ qua).
         replied = set(job.get("replied") or [])
+
         for comment in mapped:
             if int(comment["reply_count"] or 0) <= 0 or comment["comment_id"] in replied:
                 continue
@@ -499,6 +561,7 @@ class _QueueRun:
             replied.add(comment["comment_id"])
             job["replied"] = sorted(replied)
             await self.redis.hset(JOBS_KEY, video_id, json.dumps(job))
+
         return True
 
     async def finish_video(self, job: dict[str, Any]) -> None:
@@ -523,6 +586,7 @@ class _QueueRun:
         nguyên trong hàng đợi cho lượt sau."""
         video_id = job["video_id"]
         cursor = str(job.get("cursor") or "0")
+
         for _ in range(_MAX_PAGES_PER_VIDEO - int(job.get("pages") or 0)):
             if self.halted():
                 return
@@ -550,6 +614,7 @@ class _QueueRun:
 
     async def worker(self, queue: asyncio.Queue[dict[str, Any]]) -> None:
         """Lấy video từ hàng đợi và cào cho tới khi hết video hoặc lượt phải dừng."""
+
         while not queue.empty() and not self.halted():
             job = queue.get_nowait()
             try:
@@ -573,11 +638,13 @@ async def process_queue(
     """Cào bình luận các video trong hàng đợi trên `workers` (mặc định settings.omar_concurrency) worker song song (mỗi video một worker),
     trong `budget` dùng chung với lượt. OmarStop được ném ra cho run_omar_round dừng lượt."""
     jobs = await pending_jobs()
+
     if not jobs:
         return
     run = _QueueRun(client, pacer, api_key, budget, stats, should_stop)
     stats.update(comment_videos=0, comment_requests=0, comments=0, comment_replies=0, comments_published=0)
     queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
+
     for job in jobs:
         queue.put_nowait(job)
 
@@ -592,5 +659,6 @@ async def process_queue(
         published=stats["comments_published"],
         pending=await run.redis.hlen(JOBS_KEY),
     )
+
     if run.stopped:
         raise run.stopped[0]

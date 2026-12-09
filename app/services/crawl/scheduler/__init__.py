@@ -107,6 +107,7 @@ TICKS: list[tuple[str, Callable[[], Awaitable[None]], bool]] = [
 
 async def run_tick(name: str, tick: Callable[[], Awaitable[None]], alert: bool) -> None:
     """Một nhịp: lỗi (D1/Kafka/DB trục trặc) hay treo chỉ được log, không giết vòng lặp."""
+
     try:
         await asyncio.wait_for(tick(), timeout=TICK_TIMEOUT_SECONDS)
     except TimeoutError:
@@ -127,6 +128,7 @@ _task: asyncio.Task[None] | None = None
 
 def start() -> None:
     global _task
+
     if _task is None:
         _task = asyncio.create_task(_loop())
         logger.info("scheduler_started")
@@ -137,6 +139,7 @@ def stop() -> None:
 
     stop_news()
     global _task
+
     if _task is not None:
         _task.cancel()
         _task = None

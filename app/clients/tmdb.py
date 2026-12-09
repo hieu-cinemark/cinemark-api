@@ -35,15 +35,18 @@ async def configured() -> bool:
 
 async def _get(path: str, params: dict[str, Any] | None = None) -> Any:
     token = await external_keys.get_key(KEY_NAME)
+
     if not token:
         raise TmdbNotConfigured(
             "TMDB token is not configured (external_api_keys in cinemark-config-db)", error_code="tmdb_token_missing"
         )
+
     return await get_json("TMDB", f"{BASE_URL}{path}", params=params, headers={"Authorization": f"Bearer {token}"})
 
 
 def _page(data: Any) -> dict[str, Any]:
     data = data or {}
+
     return {
         "page": data.get("page", 1),
         "total_pages": data.get("total_pages", 0),
@@ -54,12 +57,14 @@ def _page(data: Any) -> dict[str, Any]:
 
 async def movie_list(kind: str, *, region: str = "VN", language: str = "vi-VN", page: int = 1) -> dict[str, Any]:
     """now_playing / upcoming / popular / top_rated, lọc theo vùng phát hành."""
+
     if kind not in LISTS:
         raise NotFoundError(
             f"TMDB list must be one of {', '.join(LISTS)}",
             error_code="tmdb_list_invalid",
             params={"lists": ", ".join(LISTS)},
         )
+
     return _page(await _get(f"/movie/{kind}", {"region": region, "language": language, "page": page}))
 
 
@@ -89,6 +94,7 @@ async def release_calendar(
         )
     )
     movies = first["results"] + [movie for data in rest for movie in _page(data)["results"]]
+
     return list({movie["id"]: movie for movie in movies}.values())
 
 
@@ -96,6 +102,7 @@ async def release_dates(movie_id: int, region: str = "VN") -> list[dict[str, Any
     """[{date: YYYY-MM-DD, type}] của một phim tại `region`. Loại: 1 công chiếu / suất sớm, 2 giới hạn, 3 ra rạp,
     4 trực tuyến, 5 đĩa, 6 truyền hình."""
     data = await _get(f"/movie/{movie_id}/release_dates") or {}
+
     return [
         {"date": str(item.get("release_date") or "")[:10], "type": item.get("type")}
         for entry in data.get("results") or []
@@ -107,8 +114,10 @@ async def release_dates(movie_id: int, region: str = "VN") -> list[dict[str, Any
 
 async def trending(window: str = "week", *, language: str = "vi-VN", page: int = 1) -> dict[str, Any]:
     """Phim đang được quan tâm nhất trên TMDB trong ngày (day) hoặc tuần (week)."""
+
     if window not in ("day", "week"):
         raise NotFoundError("TMDB trending window must be day or week", error_code="tmdb_window_invalid")
+
     return _page(await _get(f"/trending/movie/{window}", {"language": language, "page": page}))
 
 
@@ -151,14 +160,18 @@ async def discover(
         "with_companies": company,
     }
     params.update({key: value for key, value in optional.items() if value})
+
     if sort == "rating":
         params["vote_count.gte"] = _MIN_VOTES_BY_COUNTRY if country or person or company else _MIN_VOTES
+
     if year_from:
         params["primary_release_date.gte"] = f"{year_from}-01-01"
+
     if year_to:
         params["primary_release_date.lte"] = f"{year_to}-12-31"
     elif sort == "newest":
         params["primary_release_date.lte"] = (datetime.now(UTC) + timedelta(days=365)).date().isoformat()
+
     return _page(await _get("/discover/movie", params))
 
 
@@ -183,31 +196,39 @@ async def person(person_id: int, *, language: str = "vi-VN") -> dict[str, Any] |
     data = await _get(
         f"/person/{person_id}", {"language": language, "append_to_response": "movie_credits,external_ids"}
     )
+
     if data is None:
         return None
     data["biography_language"] = language[:2]
+
     if not data.get("biography") and not language.startswith("en"):
         english = await _get(f"/person/{person_id}", {"language": "en-US"})
+
         if english and english.get("biography"):
             data["biography"] = english["biography"]
             data["biography_language"] = "en"
+
     return data
 
 
 async def collection(collection_id: int, *, language: str = "vi-VN") -> dict[str, Any] | None:
     """Các phim trong cùng một loạt."""
+
     return await _get(f"/collection/{collection_id}", {"language": language})
 
 
 async def movie(movie_id: str, *, language: str = "vi-VN") -> dict[str, Any] | None:
     """Chi tiết theo TMDB ID (số) hoặc IMDb ID (tt...), kèm trailer, diễn viên / đoàn làm phim, ngày phát hành theo nước, phim
     đề xuất, bộ ảnh, từ khoá và bài đánh giá."""
+
     if _IMDB.match(movie_id):
         found = await _get(f"/find/{movie_id}", {"external_source": "imdb_id", "language": language})
         hits = (found or {}).get("movie_results") or []
+
         if not hits:
             return None
         movie_id = str(hits[0]["id"])
+
     if not movie_id.isdigit():
         raise NotFoundError("TMDB id must be a number or an IMDb id", error_code="tmdb_id_invalid")
     detail, reviews = await asyncio.gather(
@@ -224,13 +245,16 @@ async def movie(movie_id: str, *, language: str = "vi-VN") -> dict[str, Any] | N
         # Bài đánh giá lọc theo ngôn ngữ: hỏi bằng vi-VN thì gần như luôn rỗng nên hỏi riêng bản tiếng Anh.
         _reviews(movie_id),
     )
+
     if detail is not None:
         detail["reviews"] = reviews
+
     return detail
 
 
 async def _reviews(movie_id: str) -> dict[str, Any]:
     """Bài đánh giá là phần phụ: lỗi thì trả rỗng, không làm hỏng trang chi tiết."""
+
     try:
         return _page(await _get(f"/movie/{movie_id}/reviews", {"language": "en-US"}))
     except AppError:

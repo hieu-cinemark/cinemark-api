@@ -84,19 +84,23 @@ async def _active_rows() -> list[dict[str, Any]]:
         return []
     today = today_vn()
     out = []
+
     for row in rows or []:
         released = str(row.get("released_at") or "")[:10]
+
         try:
             if released and date.fromisoformat(released) + timedelta(days=TRACK_DAYS_AFTER_RELEASE) < today:
                 continue
         except ValueError:
             pass  # ngày phát hành sai định dạng: vẫn theo dõi bài
         out.append(row)
+
     return out
 
 
 def _tiktok_id(url: str) -> str | None:
     match = re.search(r"/(?:video|photo)/(\d+)", url)
+
     return match.group(1) if match else None
 
 
@@ -104,18 +108,22 @@ def _fb_page_slug(url: str | None) -> str | None:
     if not url or "facebook.com" not in url:
         return None
     path = urlparse(url).path.strip("/").split("/")
+
     if not path or not path[0] or path[0].lower() in _NOT_A_PAGE or path[0].endswith(".php"):
         return None
+
     return path[0]
 
 
 async def _keyword_id(movie_id: str, platform: str, title: str) -> str | None:
     keyword = await get_or_create_keyword(movie_id, platform, title)
+
     return keyword["id"] if keyword else None
 
 
 async def _refresh_tiktok(rows: list[dict[str, Any]], stats: dict[str, Any]) -> None:
     api_key = (((await get_omar_api_settings()) or {}).get("api_key") or "").strip()
+
     if not api_key:
         stats["tiktok_skipped"] = "no_api_key"
         return
@@ -154,6 +162,7 @@ async def _queue_facebook(rows: list[dict[str, Any]], stats: dict[str, Any]) -> 
     không ghi last_queued_at cho chúng."""
     matched_urls: dict[str, str] = {}
     ids = [row["external_id"] for row in rows if row.get("external_id")]
+
     if ids:
         found = await d1_exec(
             select(posts.c.external_id, posts.c.url).where(
@@ -164,17 +173,21 @@ async def _queue_facebook(rows: list[dict[str, Any]], stats: dict[str, Any]) -> 
         matched_urls.update({r["external_id"]: r["url"] for r in found or []})
     slug_by_name: dict[str, str] = {}
     slugs: list[str | None] = []
+
     for row in rows:
         slug = _fb_page_slug(row["url"]) or _fb_page_slug(matched_urls.get(row.get("external_id") or ""))
         slugs.append(slug)
+
         if slug and row.get("page"):
             slug_by_name.setdefault(row["page"].strip().lower(), slug)
     metrics_posts: list[dict[str, Any]] = []
     deferred: set[str] = set()
+
     for row, slug in zip(rows, slugs, strict=True):
         slug = slug or slug_by_name.get((row.get("page") or "").strip().lower())
         external_id = row.get("external_id") or ""
         known_url = matched_urls.get(external_id)
+
         if known_url:
             # Link đã lưu trong D1 (dạng chuẩn spider-hub tạo ra), không dùng link sheet (share/..., m.facebook...).
             metrics_posts.append(
@@ -186,11 +199,13 @@ async def _queue_facebook(rows: list[dict[str, Any]], stats: dict[str, Any]) -> 
             )
         else:
             deferred.add(row.get("id"))
+
         if not slug:
             if not known_url:
                 stats["facebook_no_page"] = stats.get("facebook_no_page", 0) + 1
             continue
     redis = get_redis_client()
+
     if metrics_posts:
         request = {
             "platform": "facebook",
@@ -203,8 +218,10 @@ async def _queue_facebook(rows: list[dict[str, Any]], stats: dict[str, Any]) -> 
         }
         await redis.lpush(IDLE_QUEUE_KEY, json.dumps(request, ensure_ascii=False))
         stats["facebook_metrics_posts"] = len(metrics_posts)
+
     if deferred:
         stats["facebook_deferred"] = len(deferred)
+
     return deferred
 
 
@@ -213,18 +230,23 @@ async def run_daily() -> dict[str, Any]:
     global _running
     _running = True
     stats: dict[str, Any] = {}
+
     try:
         rows = [row for row in await _active_rows() if int(row.get("crawlable") or 0)]
         by_platform: dict[str, list[dict[str, Any]]] = defaultdict(list)
+
         for row in rows:
             by_platform[row["platform"]].append(row)
         stats["rows"] = {platform: len(items) for platform, items in by_platform.items()}
         deferred: set[str] = set()
+
         if by_platform.get("facebook"):
             deferred = await _queue_facebook(by_platform["facebook"], stats)
+
         if by_platform.get("tiktok"):
             await _refresh_tiktok(by_platform["tiktok"], stats)
         queued_at = datetime.now(tz=UTC).isoformat(timespec="seconds")
+
         if rows and not deferred:
             await d1_exec(
                 update(tracked).where(tracked.c.status == "active").values(last_queued_at=queued_at), quiet=True
@@ -236,6 +258,7 @@ async def run_daily() -> dict[str, Any]:
                 quiet=True,
             )
         logger.info("tracked_posts_refreshed", **stats)
+
         return stats
     finally:
         _running = False
@@ -250,6 +273,7 @@ _token_cache: tuple[float, dict[str, tuple[str, str]]] | None = None
 def _link_tokens(text: str) -> set[str]:
     album = set(re.findall(r"set=a\.(\d+)", text))
     tokens = set(re.findall(r"pfbid[0-9A-Za-z]+", text)) | set(re.findall(r"(?<!\d)\d{9,}(?!\d)", text))
+
     return tokens - album
 
 
@@ -257,24 +281,30 @@ async def _tracked_tokens() -> dict[str, tuple[str, str]]:
     """mã trong link / mã bài đã khớp -> (movie_id, tên phim) của các bài đang theo dõi; cache vài phút."""
     global _token_cache
     now = time.monotonic()
+
     if _token_cache and now - _token_cache[0] < _TOKEN_TTL_SECONDS:
         return _token_cache[1]
     tokens: dict[str, tuple[str, str]] = {}
+
     for row in await _active_rows():
         for token in _link_tokens(f"{row['url']} {row.get('external_id') or ''}"):
             tokens[token] = (row["movie_id"], row["movie_title"])
     _token_cache = (now, tokens)
+
     return tokens
 
 
 async def tracked_keyword_for(platform: str, payload: dict[str, Any]) -> str | None:
     """keyword_id của phim khi bài này là một bài booking đang theo dõi (khớp mã bài / mã trong link), không thì None."""
     tokens = await _tracked_tokens()
+
     if not tokens:
         return None
     text = " ".join(str(payload.get(k) or "") for k in ("post_id", "video_id", "url", "media_url"))
+
     for token in _link_tokens(text):
         if token in tokens:
             movie_id, title = tokens[token]
             return await _keyword_id(movie_id, platform, title)
+
     return None

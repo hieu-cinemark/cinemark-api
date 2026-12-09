@@ -27,6 +27,7 @@ COMMENT_RAW_KEEP = ("sticker_url", "gif", "image", "video")
 def trim_comment_raw(raw: Any) -> dict[str, Any] | None:
     if not isinstance(raw, dict):
         return None
+
     return {key: raw[key] for key in COMMENT_RAW_KEEP if raw.get(key)} or None
 
 
@@ -84,14 +85,19 @@ _FEED_COLUMNS = (
 def _feed_filters(platform: str | None, movie_id: str | None, keyword_id: str | None, sentiment: str | None) -> list:
     """Bộ lọc không bắt buộc, cộng dồn, của list_all_comments / list_all_comments_cursor."""
     filters = []
+
     if platform:
         filters.append(_C.c.platform == platform)
+
     if movie_id:
         filters.append(_P.c.movie_id == movie_id)
+
     if keyword_id:
         filters.append(_P.c.keyword_id == keyword_id)
+
     if sentiment:
         filters.append(_C.c.sentiment == sentiment)
+
     return filters
 
 
@@ -110,6 +116,7 @@ class CommentRepository:
             .limit(MAX_COMMENTS_PER_POST)
         )
         rows = rows or []
+
         return rows
 
     async def list_all_comments(
@@ -136,6 +143,7 @@ class CommentRepository:
             timeout=20.0 if sentiment else 10.0,
         )
         items = rows or []
+
         if sentiment and not movie_id and not keyword_id:
             n = len(items)
             total = offset + n + (limit if n == limit else 0)
@@ -146,6 +154,7 @@ class CommentRepository:
                 .where(*filters)
             )
             total = (count_rows[0]["total"] if count_rows else 0) or 0
+
         return items, total
 
     async def list_all_comments_cursor(
@@ -165,6 +174,7 @@ class CommentRepository:
         đầu từ đầu. Không có tổng số - xem comment trong list_posts_cursor về việc đó là chủ
         đích, không phải thiếu sót."""
         filters = _feed_filters(platform, movie_id, keyword_id, sentiment)
+
         if cursor:
             cursor_scraped_at, _, cursor_id = cursor.partition("|")
             filters.append(
@@ -183,6 +193,7 @@ class CommentRepository:
         )
         items = rows or []
         next_cursor = f"{items[-1]['scraped_at']}|{items[-1]['id']}" if len(items) == limit else None
+
         return items, next_cursor
 
     async def persist_comment(
@@ -199,10 +210,12 @@ class CommentRepository:
 
         Không lưu link ảnh đại diện người bình luận (26/11/2026): cột author_profile_picture tốn ~0,6 GB trên D1 và
         báo cáo không dùng; cột giữ lại (luôn NULL) để API đọc không đổi."""
+
         if not _configured():
             return False
 
         external_id = draft.get("external_id")
+
         if not external_id:
             return False
 
@@ -225,6 +238,7 @@ class CommentRepository:
         existing_rows = await d1_exec(
             select(comments.c.id).where(comments.c.platform == platform, comments.c.external_id == external_id)
         )
+
         if existing_rows:
             # Giữ giá trị đã có khi lần quét này không mang theo (COALESCE).
             written = await d1_exec(
@@ -251,6 +265,7 @@ class CommentRepository:
                     **fields,
                 )
             )
+
         if written is None:
             return False
         parent = await d1_exec(select(posts.c.keyword_id).where(posts.c.id == post_id))
@@ -262,6 +277,7 @@ class CommentRepository:
             scraped_at=scraped_at,
             is_new=not existing_rows,
         )
+
         return True
 
 

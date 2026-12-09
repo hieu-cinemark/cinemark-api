@@ -43,10 +43,13 @@ async def _niches() -> list[dict[str, Any]]:
     rows = await d1_exec(
         select(config_settings.c.value).where(config_settings.c.key == "audience_niches").limit(1), database="config"
     )
+
     if rows:
         parsed = loads_or_none(rows[0]["value"], source="audience_niches")
+
         if isinstance(parsed, list):
             niches = parsed
+
     return [n for n in niches if isinstance(n, dict) and n.get("key") and n.get("active") is not False]
 
 
@@ -92,6 +95,7 @@ async def process_channel_niches() -> dict[str, Any]:
     `RECHECK_DAYS`, trừ nhãn gắn tay), hỏi AI theo lô và ghi `channel_profiles`. Trả số kênh đã kiểm tra/gắn nhãn,
     hoặc lý do bỏ qua (`no_niches`, `d1_unavailable`)."""
     niches = await _niches()
+
     if not niches:
         return {"checked": 0, "labelled": 0, "skipped": "no_niches"}
     now = datetime.now(tz=UTC)
@@ -108,6 +112,7 @@ async def process_channel_niches() -> dict[str, Any]:
     profiles = await d1_exec(
         select(cp.platform, cp.handle, cp.niche_at, cp.niche_source).where(cp.niche_at.is_not(None)), timeout=60.0
     )
+
     if sample is None or profiles is None:
         return {"checked": 0, "labelled": 0, "skipped": "d1_unavailable"}
     done = {
@@ -116,29 +121,36 @@ async def process_channel_niches() -> dict[str, Any]:
         if p.get("niche_source") == "manual" or (p.get("niche_at") or "") >= recheck_before
     }
     by_channel: dict[str, dict[str, Any]] = {}
+
     for post in sample:
         channel = channel_of_post(post)
+
         if not channel:
             continue
         key = f"{post['platform']}|{channel['handle']}"
+
         if key in done:
             continue
         entry = by_channel.setdefault(
             key, {"platform": post["platform"], "handle": channel["handle"], "name": "", "captions": [], "posts": 0}
         )
         entry["posts"] += 1
+
         if not entry["name"] and channel["kind"] != "group" and post.get("author"):
             entry["name"] = post["author"]
+
         if len(entry["captions"]) < CAPTIONS_PER_CHANNEL and (post.get("content") or "").strip():
             entry["captions"].append(" ".join(str(post["content"]).split()))
     queue = sorted((c for c in by_channel.values() if c["posts"] >= MIN_POSTS), key=lambda c: -c["posts"])[
         :CHANNELS_PER_RUN
     ]
+
     if not queue:
         return {"checked": 0, "labelled": 0}
     keys = {n["key"] for n in niches}
     stamp = _iso(datetime.now(tz=UTC))
     labelled = 0
+
     for start in range(0, len(queue), BATCH):
         batch = queue[start : start + BATCH]
         user = json.dumps(
@@ -162,6 +174,7 @@ async def process_channel_niches() -> dict[str, Any]:
         )
         results = parsed.get("results") if isinstance(parsed, dict) else None
         rows = []
+
         for i, channel in enumerate(batch):
             hit = next((r for r in results or [] if isinstance(r, dict) and str(r.get("i")) == str(i + 1)), {})
             try:
@@ -182,4 +195,5 @@ async def process_channel_niches() -> dict[str, Any]:
                 }
             )
         await save_niches(rows, stamp)
+
     return {"checked": len(queue), "labelled": labelled}

@@ -52,10 +52,13 @@ def build_context(results: Sequence[ScoredDocument], *, max_chars: int = 6000) -
     """Ghép tài liệu thành khối ngữ cảnh đánh số [1], [2]... để chèn vào prompt, dừng khi vượt `max_chars`."""
     parts: list[str] = []
     used = 0
+
     for index, item in enumerate(results, start=1):
         block = f"[{index}] {item.document.text.strip()}"
+
         if used + len(block) > max_chars:
             break
         parts.append(block)
         used += len(block)
+
     return "\n\n".join(parts)

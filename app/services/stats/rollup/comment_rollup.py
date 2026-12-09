@@ -21,10 +21,12 @@ _lock = asyncio.Lock()
 
 async def rebuild_days(days: list[str]) -> dict[str, int]:
     """Tính lại lần lượt từng ngày; bỏ lượt nếu một lượt khác đang chạy (lượt đêm dài không chồng lên lượt 10 phút)."""
+
     if _lock.locked():
         return {"skipped": 1}
     async with _lock:
         done = failed = 0
+
         for i, day in enumerate(days):
             if i:
                 await asyncio.sleep(PAUSE_SECONDS)
@@ -35,4 +37,5 @@ async def rebuild_days(days: list[str]) -> dict[str, int]:
         logger.info(
             "comment_rollup_rebuilt", days=len(days), done=done, failed=failed, newest=days[0] if days else None
         )
+
         return {"done": done, "failed": failed}

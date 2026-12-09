@@ -33,6 +33,7 @@ class Pacer:
             per_minute = min(self.per_minute, self.cap) if self.cap > 0 else self.per_minute
             start = max(now, self.next_at)
             self.next_at = start + 60.0 / max(per_minute, 1) + 0.05
+
         if start > now:
             await asyncio.sleep(start - now)
 
@@ -51,6 +52,7 @@ class Budget:
         if self.used >= self.limit or (self.parent is not None and not self.parent.take()):
             return False
         self.used += 1
+
         return True
 
     @property

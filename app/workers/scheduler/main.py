@@ -32,6 +32,7 @@ _SHUTDOWN_STEP_TIMEOUT_SECONDS = 5
 
 async def _seed_schedules() -> None:
     """Dòng lịch mặc định cho nền tảng mới và đủ khoá proxy_settings (giống lúc web khởi động) - không bao giờ được làm treo service."""
+
     for coro, name in (
         (ensure_default_crawl_schedules(registered_platforms()), "crawl"),
         (ensure_default_comment_crawl_schedules(COMMENT_CRAWL_PLATFORMS), "comment"),
@@ -53,6 +54,7 @@ async def main() -> None:
 
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
+
     for sig in (signal.SIGTERM, signal.SIGINT):
         loop.add_signal_handler(sig, stop.set)
     await stop.wait()
@@ -60,6 +62,7 @@ async def main() -> None:
     logger.info("scheduler_service_stopping")
     scheduler.stop()
     ops_metrics.stop_sampler()
+
     for step, coro in (("kafka_producer", stop_kafka_producer()),):
         try:
             await asyncio.wait_for(coro, timeout=_SHUTDOWN_STEP_TIMEOUT_SECONDS)

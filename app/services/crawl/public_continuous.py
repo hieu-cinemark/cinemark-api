@@ -33,9 +33,11 @@ LAST_KEY = f"{REDIS_KEY_PREFIX}youtube_continuous:last"
 
 async def youtube_idle_tick(now: datetime | None = None) -> int:
     """Xếp tìm kiếm YouTube khi làn rảnh. Trả số phim đã xếp."""
+
     if not await crawl_setting("youtube_continuous"):
         return 0
     redis = get_redis_client()
+
     for key in YOUTUBE_QUEUE_KEYS:
         if await redis.llen(key):
             return 0
@@ -43,6 +45,7 @@ async def youtube_idle_tick(now: datetime | None = None) -> int:
 
     await ensure_youtube_keywords()
     keywords = await prefer_hashtag_keywords(await get_enabled_keywords(platform="youtube"))
+
     if not keywords:
         return 0
     now_ts = (now or datetime.now(tz=UTC)).timestamp()
@@ -55,10 +58,13 @@ async def youtube_idle_tick(now: datetime | None = None) -> int:
         key=lambda kw: last.get(kw["id"], 0.0),
     )
     queued = 0
+
     for kw in ready[: settings.youtube_continuous_batch]:
         if await publish_crawl_request(platform="youtube", keyword=kw["keyword"], keyword_id=kw["id"]):
             await redis.hset(LAST_KEY, kw["id"], str(now_ts))
             queued += 1
+
     if queued:
         logger.info("youtube_continuous_queued", queued=queued, ready=len(ready), keywords=len(keywords))
+
     return queued

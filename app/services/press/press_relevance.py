@@ -21,11 +21,13 @@ SHORT_TITLE_WORDS = 2
 
 def normalize(text: str | None) -> str:
     words = re.findall(r"\w+", unicodedata.normalize("NFC", str(text or "")).lower())
+
     return f" {' '.join(words)} " if words else " "
 
 
 def search_title(title: str) -> str:
     """Tên dùng để tìm: bỏ chú thích trong ngoặc và dấu ngoặc kép."""
+
     return " ".join(_PARENS.sub(" ", title).replace('"', " ").split()) or title.strip()
 
 
@@ -38,18 +40,22 @@ def title_aliases(title: str) -> list[str]:
     candidates = [title, main, *extras]
     # "Quỷ Ăn Tạng 4: Hổ Tinh" cũng được gọi là "Quỷ Ăn Tạng 4"; chỉ lấy phần chính khi đủ dài để không thành từ chung chung.
     head = re.split(r"\s*[:–|]\s*|\s-\s", main)[0]
+
     if len(head.split()) >= 3:
         candidates.append(head)
+
     return list(dict.fromkeys(a for a in (normalize(c) for c in candidates) if a.strip()))
 
 
 def mention_count(text: str | None, aliases: list[str]) -> int:
     haystack = normalize(text)
+
     return max((haystack.count(alias) for alias in aliases), default=0)
 
 
 def headline_matches(item: dict, aliases: list[str]) -> bool:
     head = " . ".join(str(item.get(key) or "") for key in ("title", "extracted_title", "snippet"))
+
     return mention_count(head, aliases) > 0
 
 
@@ -58,6 +64,7 @@ def named_as_a_work(text: str | None, aliases: list[str]) -> bool:
     raw = unicodedata.normalize("NFC", str(text or ""))
     quoted = {normalize(part) for part in _QUOTED.findall(raw)}
     haystack = normalize(raw)
+
     return any(alias in quoted or f" phim{alias}" in haystack for alias in aliases)
 
 
@@ -66,6 +73,7 @@ def content_matches(text: str | None, aliases: list[str]) -> bool:
         return False
     # Tên 1-2 từ ("Huyết Thống", "Mẹ Mìn") hay trùng cụm từ thường: nội dung phải viết nó như tên phim.
     common_phrase = all(len(alias.split()) <= SHORT_TITLE_WORDS for alias in aliases)
+
     return not common_phrase or named_as_a_work(text, aliases)
 
 
@@ -75,6 +83,7 @@ def is_relevant(item: dict, aliases: list[str]) -> bool:
 
 def published_since(release_date: str | None) -> str | None:
     """Mốc 'YYYY-MM-DD': bài đăng trước ngày công chiếu hơn MAX_DAYS_BEFORE_RELEASE ngày là về tác phẩm khác trùng tên."""
+
     try:
         return (date.fromisoformat(str(release_date)[:10]) - timedelta(days=MAX_DAYS_BEFORE_RELEASE)).isoformat()
     except ValueError:
@@ -84,6 +93,7 @@ def published_since(release_date: str | None) -> str | None:
 def too_old(item: dict, since: str | None) -> bool:
     """Chỉ loại khi ngày đăng đọc được dạng ISO; không rõ ngày thì giữ."""
     stamp = str(item.get("published_at") or item.get("iso_date") or item.get("date") or "")[:10]
+
     return bool(since) and bool(re.fullmatch(r"\d{4}-\d{2}-\d{2}", stamp)) and stamp < since
 
 
@@ -96,9 +106,11 @@ async def keep_relevant(
     """Giữ nguyên thứ tự. Bài chưa khớp ở tiêu đề được trích nội dung (tối đa news_articles.MAX_ARTICLES bài) rồi xét lại."""
     aliases = title_aliases(title)
     items = [item for item in items if not too_old(item, since)]
+
     if not aliases:
         return items
     unsure = [item for item in items if not is_relevant(item, aliases)][: news_articles.MAX_ARTICLES]
+
     if unsure:
         await (enrich or news_articles.enrich)(unsure)
     # Trích nội dung có thể lộ ngày đăng thật, nên xét tuổi bài thêm lần nữa.

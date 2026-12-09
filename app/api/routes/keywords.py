@@ -26,13 +26,16 @@ def build_keyword_routes(router: APIRouter, platform: str) -> None:
     @router.get("/keywords", response_model=list[KeywordOut])
     async def keywords() -> list[KeywordOut]:
         rows = await list_keywords(platform)
+
         return [KeywordOut(**row) for row in rows]
 
     @router.post("/keywords", response_model=KeywordOut)
     async def create_keyword(payload: KeywordCreateRequest) -> KeywordOut:
         keyword = payload.keyword.strip()
+
         if not keyword:
             raise ValidationError("keyword must not be empty", error_code="keyword_empty")
+
         if platform == "threads" and keyword.startswith("#"):
             # Tìm hashtag trên Threads trả bài ngẫu nhiên toàn cầu (đo 01-15/10/2026: ~1% liên quan) - chỉ cào dạng chữ.
             raise ValidationError(
@@ -40,21 +43,25 @@ def build_keyword_routes(router: APIRouter, platform: str) -> None:
                 error_code="threads_keyword_hashtag_unsupported",
             )
         row = await get_or_create_keyword(payload.movie_id, platform, keyword)
+
         if row is None:
             raise UpstreamError(
                 "Could not create keyword (D1 write failed or movie not found)", error_code="keyword_create_failed"
             )
+
         return KeywordOut(**row)
 
     @router.patch("/keywords/{keyword_id}", response_model=KeywordOut)
     async def update_keyword_enabled(keyword_id: str, payload: KeywordEnabledUpdate) -> KeywordOut:
         row = await set_keyword_enabled(platform, keyword_id, payload.enabled)
+
         if row is None:
             raise NotFoundError(
                 f"No {platform} keyword {keyword_id}",
                 error_code="keyword_not_found",
                 params={"platform": platform, "keyword_id": keyword_id},
             )
+
         return KeywordOut(**row)
 
     if platform not in YIELD_PLATFORMS:
@@ -82,4 +89,5 @@ def build_keyword_routes(router: APIRouter, platform: str) -> None:
             for row in rows or []
         ]
         items.sort(key=lambda item: (item["ratio"] is None, item["ratio"] if item["ratio"] is not None else 0))
+
         return {"items": items}

@@ -44,6 +44,7 @@ def shrink_jpeg(data: bytes) -> tuple[bytes, Image.Image]:
     image.thumbnail((STORE_MAX_SIDE, STORE_MAX_SIDE))
     out = io.BytesIO()
     image.save(out, "JPEG", quality=82)
+
     return out.getvalue(), image
 
 
@@ -59,6 +60,7 @@ class CinemaFrameClassifier:
         probe = json.loads(PROBE_PATH.read_text())
         self._torch = torch
         self.device = "cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu"
+
         if self.device == "cpu":
             # VPS (máy ảo): Conv2d cắt ô ảnh của SigLIP đi qua oneDNN, mà oneDNN đọc kích thước cache CPU của máy ảo ra 0
             # rồi chia cho 0 -> tiến trình chết vì SIGFPE. Tắt oneDNN: chỉ một lớp conv nhỏ, gần như không chậm.
@@ -82,6 +84,7 @@ class CinemaFrameClassifier:
                 ]
                 pooled = self._model(pixel_values=pixels.to(self.device)).pooler_output
                 chunks.append(torch.nn.functional.normalize(pooled, dim=-1).cpu().numpy())
+
         return np.concatenate(chunks).astype(np.float32) if chunks else np.zeros((0, self._coef.shape[1]), np.float32)
 
     def classify(self, images: list[Image.Image]) -> list[FrameLabel]:
@@ -91,6 +94,7 @@ class CinemaFrameClassifier:
         probs = np.exp(logits)
         probs /= probs.sum(axis=1, keepdims=True)
         out = []
+
         for row, emb in zip(probs, embeddings, strict=True):
             best = int(row.argmax())
             out.append(
@@ -101,4 +105,5 @@ class CinemaFrameClassifier:
                     embedding=emb,
                 )
             )
+
         return out

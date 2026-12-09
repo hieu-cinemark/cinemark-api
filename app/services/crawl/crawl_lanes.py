@@ -62,6 +62,7 @@ def focus_window(today: date) -> tuple[date, date]:
     chọn): lượt bài mới cào chúng ở MỌI lượt và xếp trước, lượt đào xếp chúng đầu hàng."""
     start = today.replace(day=1)
     after_next = date(start.year + (start.month + 1) // 12, (start.month + 1) % 12 + 1, 1)
+
     return start, date.fromordinal(after_next.toordinal() - 1)
 
 
@@ -71,11 +72,13 @@ def is_focus(released_at: str | None, today: date) -> bool:
     except ValueError:
         return False
     start, end = focus_window(today)
+
     return start <= released <= end
 
 
 def priority_of(released_at: str | None, today: date) -> int:
     """Thứ tự xếp hàng: phim tháng này / tháng sau trước, rồi đang chiếu, sắp chiếu xa hơn, phim cũ, chưa có ngày."""
+
     return -1 if is_focus(released_at, today) else STAGE_ORDER[stage_of(released_at, today)]
 
 
@@ -88,8 +91,10 @@ def stage_of(released_at: str | None, today: date) -> str:
         released = date.fromisoformat(str(released_at or "")[:10])
     except ValueError:
         return "unknown"
+
     if released > today:
         return "upcoming"
+
     return "showing" if (today - released).days <= SHOWING_DAYS else "older"
 
 
@@ -100,6 +105,7 @@ async def _facebook_keywords() -> list[dict[str, Any]]:
         .select_from(keywords_table.join(movies, movies.c.id == k.movie_id))
         .where(k.platform == "facebook", k.enabled == 1, movies.c.enabled == 1)
     )
+
     return rows or []
 
 
@@ -108,29 +114,36 @@ async def fresh_keywords(slot_index: int, today: date) -> list[dict[str, Any]]:
     đang chiếu khác và phim sắp chiếu xa hơn lượt chẵn (30/10/2026; trước đó phim đang chiếu mọi lượt). Phim tháng này /
     tháng sau xếp đầu - chỗ gọi giữ thứ tự đó sau plan_crawl (sort_by_priority)."""
     out = []
+
     for keyword in await _facebook_keywords():
         released_at = keyword.get("released_at")
         stage = stage_of(released_at, today)
+
         if is_focus(released_at, today) or (stage in ("showing", "upcoming") and slot_index % 2 == 0):
             out.append(keyword)
+
     return sort_by_priority(out, today)
 
 
 def sort_by_priority(keywords: list[dict[str, Any]], today: date) -> list[dict[str, Any]]:
     """Sắp xếp ổn định theo priority_of - trong cùng nhóm giữ nguyên thứ tự cũ (vd. theo hiệu quả từ khoá)."""
+
     return sorted(keywords, key=lambda keyword: priority_of(keyword.get("released_at"), today))
 
 
 def _resweep_due(state: dict[str, Any], keyword_id: str, today: date) -> bool:
     """Giống deep_cursor.resweep_due của spider-hub."""
     last = state.get("resweep")
+
     if last:
         return (today - date.fromisoformat(last)).days >= RESWEEP_EVERY_DAYS
+
     return (today.toordinal() + zlib.crc32(keyword_id.encode())) % RESWEEP_EVERY_DAYS == 0
 
 
 def _in_deep_hours(now: datetime) -> bool:
     start, _, end = settings.facebook_deep_hours.partition("-")
+
     try:
         return int(start) <= now.hour <= int(end)
     except ValueError:
@@ -139,8 +152,10 @@ def _in_deep_hours(now: datetime) -> bool:
 
 async def run_deep_tick(now: datetime) -> int:
     """Xếp job đào bài cũ của giờ này (mỗi giờ một lần); trả số job đã xếp."""
+
     if not settings.facebook_crawl_lanes or settings.facebook_deep_jobs_per_account_hour <= 0:
         return 0
+
     if now.minute < DEEP_TICK_MINUTE or not _in_deep_hours(now):
         return 0
     # Threads đang có job chạy / chờ: tài khoản FB và Threads dùng chung cổng proxy webtui (#12, #13) -
@@ -150,11 +165,13 @@ async def run_deep_tick(now: datetime) -> int:
         return 0
     redis = get_redis_client()
     hour_key = _DEEP_FIRED_KEY.format(hour=now.strftime("%Y-%m-%dT%H"))
+
     if not await redis.set(hour_key, "1", nx=True, ex=2 * 3600):
         return 0
 
     today = now.date()
     keywords = await _facebook_keywords()
+
     if not keywords:
         return 0
     raw_states = await redis.mget([DEEP_STATE_KEY.format(keyword_id=k["id"]) for k in keywords])
@@ -162,14 +179,18 @@ async def run_deep_tick(now: datetime) -> int:
     cutoff = time.time() - DEEP_REQUEUE_AFTER_SECONDS
 
     candidates = []
+
     for keyword, raw in zip(keywords, raw_states, strict=True):
         keyword_id = str(keyword["id"])
         queued_at = float(last_queued.get(keyword_id) or 0)
+
         if queued_at > cutoff:
             continue
         state = loads_or_none(raw, source="crawl_lanes.state")
+
         if not isinstance(state, dict):
             state = {}
+
         if state.get("done") and not _resweep_due(state, keyword_id, today):
             continue
         candidates.append((priority_of(keyword.get("released_at"), today), queued_at, keyword))
@@ -177,6 +198,7 @@ async def run_deep_tick(now: datetime) -> int:
 
     jobs = await deep_jobs_this_hour()
     queued = 0
+
     for _, _, keyword in candidates[:jobs]:
         ok = await publish_crawl_request(
             platform="facebook",
@@ -186,10 +208,12 @@ async def run_deep_tick(now: datetime) -> int:
             lane="deep",
             released_at=str(keyword.get("released_at") or "")[:10] or None,
         )
+
         if ok:
             queued += 1
             await redis.hset(DEEP_LAST_QUEUED_KEY, str(keyword["id"]), str(time.time()))
     logger.info("deep_crawl_queued", queued=queued, jobs=jobs, candidates=len(candidates), keywords=len(keywords))
+
     return queued
 
 
@@ -207,21 +231,26 @@ async def _threads_busy() -> bool:
         pending = await list_pending("threads")
     except Exception as exc:  # noqa: BLE001
         logger.warning("deep_threads_busy_check_failed", error=exc)
+
         return False
     busy = bool(running or pending)
     hour = datetime.now(tz=UTC).strftime("%Y-%m-%dT%H")
+
     if busy and _threads_busy_logged != hour:
         _threads_busy_logged = hour
         logger.info("deep_crawl_waiting_for_threads", running=len(running), pending=len(pending))
+
     return busy
 
 
 async def deep_jobs_this_hour() -> int:
     """Số job đào của giờ này theo số tài khoản FB dùng được - thêm tài khoản là đào nhanh hơn, không cần sửa cấu hình."""
+
     try:
         accounts = await count_crawl_ready_accounts("facebook")
     except Exception as exc:  # noqa: BLE001 - không đếm được (DB chập chờn) thì vẫn xếp mức tối thiểu
         logger.warning("deep_account_count_failed", error=exc)
         accounts = 1
     jobs = math.ceil(max(accounts, 1) * settings.facebook_deep_jobs_per_account_hour)
+
     return max(1, min(jobs, settings.facebook_deep_jobs_max_per_hour))

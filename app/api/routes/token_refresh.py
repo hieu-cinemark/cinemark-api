@@ -31,16 +31,20 @@ logger = get_logger(__name__)
 
 async def _has_saved_session(platform: str, account: dict) -> bool:
     cookie = (account.get("cookie") or "").strip()
+
     if cookie:
         return True
     client = get_redis_client()
     candidates = []
+
     for raw in (account.get("email"), account.get("account_id")):
         if raw and str(raw).strip():
             candidates.append(str(raw).strip().lower())
+
     for suffix in dict.fromkeys(candidates):
         if await client.exists(f"{REDIS_KEY_PREFIX}{platform}:storage_state:{suffix}"):
             return True
+
     return False
 
 
@@ -51,6 +55,7 @@ def build_token_refresh_routes(router: APIRouter, platform: str) -> None:
     @router.post("/import-cookies", response_model=TriggerTokenRefreshResponse)
     async def import_cookies(payload: ImportCookiesRequest) -> TriggerTokenRefreshResponse:
         account = await get_account(payload.account_id)
+
         if account is None or account["platform"] != platform:
             raise NotFoundError(
                 f"No {platform} account {payload.account_id}",
@@ -59,34 +64,41 @@ def build_token_refresh_routes(router: APIRouter, platform: str) -> None:
             )
         account_key = _account_key(account)
         run_id = str(uuid.uuid4())
+
         if not refresh_tracker.start_refresh(platform, run_id):
             return TriggerTokenRefreshResponse(ok=False)
         published = await publish_cookie_import_request(platform, account_key, payload.cookies, run_id=run_id)
+
         return TriggerTokenRefreshResponse(ok=published is not None)
 
     @router.post("/restore-session", response_model=TriggerTokenRefreshResponse)
     async def restore_session(payload: RestoreSessionRequest) -> TriggerTokenRefreshResponse:
         account = await get_account(payload.account_id)
+
         if account is None or account["platform"] != platform:
             raise NotFoundError(
                 f"No {platform} account {payload.account_id}",
                 error_code="platform_account_not_found",
                 params={"platform": platform, "account_id": payload.account_id},
             )
+
         if not await _has_saved_session(platform, account):
             raise NoSavedSessionError(
                 "This account has no saved login to reuse. Paste cookies from a real browser.",
                 error_code="no_saved_session",
             )
         run_id = str(uuid.uuid4())
+
         if not refresh_tracker.start_refresh(platform, run_id):
             return TriggerTokenRefreshResponse(ok=False)
         published = await publish_restore_session_request(platform, _account_key(account), run_id=run_id)
+
         return TriggerTokenRefreshResponse(ok=published is not None)
 
     @router.get("/token-status", response_model=TokenStatus)
     async def token_status() -> TokenStatus:
         account, ttl = await get_token_status(platform)
+
         return TokenStatus(valid=ttl is not None, account=account, expires_in_seconds=ttl)
 
     @router.websocket("/refresh-token/ws")
@@ -94,6 +106,7 @@ def build_token_refresh_routes(router: APIRouter, platform: str) -> None:
         await websocket.accept()
         await websocket.send_json(refresh_tracker.snapshot(platform))
         queue = refresh_tracker.subscribe(platform)
+
         try:
             while True:
                 message = await queue.get()

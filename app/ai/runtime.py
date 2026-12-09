@@ -42,9 +42,11 @@ def _normalize_prompts(raw: object) -> dict[str, str]:
     if not isinstance(raw, dict):
         return {}
     out: dict[str, str] = {}
+
     for key, value in raw.items():
         if isinstance(key, str) and isinstance(value, str) and value.strip():
             out[key] = value
+
     return out
 
 
@@ -52,9 +54,11 @@ async def load_ai_runtime() -> dict[str, Any]:
     """Cấu hình AI theo task: `{"enabled", "prompts", "updated_at"}`. Bảng chưa có thì tắt, không ghi đè."""
     global _ai_cfg_cache
     now = time.monotonic()
+
     if _ai_cfg_cache is not None and now - _ai_cfg_cache[0] < _AI_CFG_TTL_SECONDS:
         return _ai_cfg_cache[1]
     cfg: dict[str, Any] = {"enabled": False, "prompts": {}, "updated_at": None}
+
     try:
         from app.services.accounts.config_db.ai_config import get_ai_settings
 
@@ -67,6 +71,7 @@ async def load_ai_runtime() -> dict[str, Any]:
     except Exception as exc:  # noqa: BLE001 - đọc cài đặt AI lỗi thì dùng bản cache, không làm hỏng lời gọi AI
         logger.warning("ai_settings_load_failed", error=exc)
     _ai_cfg_cache = (now, cfg)
+
     return cfg
 
 
@@ -82,10 +87,13 @@ async def ai_is_enabled() -> bool:
 
 def resolve_system_prompt(task: str, fallback: str | None, stored: dict[str, str]) -> str:
     custom = (stored.get(task) or "").strip()
+
     if custom:
         return custom
+
     if fallback and fallback.strip():
         return fallback.strip()
+
     return default_system_prompts().get(task, "")
 
 
@@ -105,9 +113,11 @@ async def call_llm(
     provider lỗi; bên gọi tự bắt và fail open.
     """
     cfg = await load_ai_runtime()
+
     if not cfg["enabled"] and not force:
         raise RuntimeError("ai_temporarily_disabled")
     resolved = resolve_system_prompt(task, system_prompt, cfg["prompts"])
+
     return await call_ai(
         task=task,
         system_prompt=resolved,
@@ -126,6 +136,7 @@ async def call_llm_json(
     Dùng cho job nền (app/services/ai_jobs): lỗi provider hay JSON hỏng đều coi là một lượt hỏng để bên gọi tự xử lý.
     Chạy cả khi bộ phân loại ingest đang tắt AI (force=True).
     """
+
     try:
         content = await call_llm(
             system_prompt=system_prompt,
@@ -137,11 +148,14 @@ async def call_llm_json(
         )
     except Exception as exc:  # noqa: BLE001 - provider lỗi: coi là lượt hỏng
         logger.warning("llm_json_call_failed", task=task, error=exc)
+
         return None, ""
+
     try:
         return parse_json_response(content), content
     except ValueError:
         logger.warning("llm_json_unparsed", task=task, preview=content[:200])
+
         return None, content
 
 
@@ -155,10 +169,12 @@ async def prepare_llm_chat(
 ) -> tuple[ProviderConfig, str, str]:
     """Chuẩn bị cấu hình provider, tên model và system prompt trước khi mở phiên chat hoặc stream."""
     cfg = await load_ai_runtime()
+
     if not cfg["enabled"] and not force:
         raise RuntimeError("ai_temporarily_disabled")
     resolved_prompt = resolve_system_prompt(task, system_prompt, cfg["prompts"])
     provider_cfg, resolved_model = await resolve_active_provider(provider, model)
+
     return provider_cfg, resolved_model, resolved_prompt
 
 
@@ -188,4 +204,5 @@ async def stream_llm_chat(
         temperature=temperature,
         max_tokens=max_tokens,
     )
+
     return resolved_model, stream

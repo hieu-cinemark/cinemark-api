@@ -104,13 +104,17 @@ def _error_response(
     specific_code = error_code or code
     content["error_code"] = specific_code
     message_vi = translate_error(specific_code, params, "vi")
+
     if message_vi is not None:
         content["message_vi"] = message_vi
+
     if params:
         content["params"] = params
     request_id = structlog.contextvars.get_contextvars().get("request_id")
+
     if isinstance(request_id, str):
         content["request_id"] = request_id
+
     return JSONResponse(status_code=status_code, content=content, headers=headers)
 
 
@@ -120,6 +124,7 @@ def register_exception_handlers(app: FastAPI) -> None:
         logger.warning(
             "app_error", error=exc.message, error_type=type(exc).__name__, error_code=exc.code, path=request.url.path
         )
+
         return _error_response(exc.status_code, exc.code, exc.message, exc.error_code, exc.params)
 
     @app.exception_handler(RequestValidationError)
@@ -131,9 +136,11 @@ def register_exception_handlers(app: FastAPI) -> None:
         ]
         message = "Invalid request: " + "; ".join(problems)
         logger.info("request_validation_failed", path=request.url.path, error=message)
+
         return _error_response(422, "request_invalid", message)
 
     @app.exception_handler(Exception)
     async def handle_unexpected_error(request: Request, exc: Exception) -> JSONResponse:
         logger.error("unhandled_error", error=exc, error_code="internal_error", path=request.url.path, exc_info=exc)
+
         return _error_response(500, "internal_error", "Something went wrong.")

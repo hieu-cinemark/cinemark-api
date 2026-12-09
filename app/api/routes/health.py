@@ -20,6 +20,7 @@ async def health() -> dict[str, bool]:
 @router.get("/health/metrics", response_model=OpsMetricsResponse)
 async def health_metrics() -> OpsMetricsResponse:
     data: dict[str, Any] = await record_and_list_samples()
+
     return OpsMetricsResponse(
         current=OpsMetricPoint(**data["current"]),
         series=[OpsMetricPoint(**row) for row in data["series"]],

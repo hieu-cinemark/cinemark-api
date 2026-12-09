@@ -60,6 +60,7 @@ router = APIRouter(prefix="/settings", tags=["settings"])
 @router.get("/accounts", response_model=list[AccountOut])
 async def list_accounts(platform: str | None = Query(default=None)) -> list[AccountOut]:
     rows = await accounts_db.list_accounts(platform, with_secrets=False)
+
     return [AccountOut.masked(row) for row in rows]
 
 
@@ -69,11 +70,13 @@ async def create_account(payload: AccountCreate) -> AccountOut:
     refuse_bad_cookie(fields["platform"], fields["account_id"], fields.get("cookie") or "")
     row = await accounts_db.create_account(fields)
     await record_cookie_saved(row)
+
     return AccountOut.masked(row)
 
 
 @router.patch("/accounts/{account_id}", response_model=AccountOut)
 async def update_account(account_id: int, payload: AccountUpdate) -> AccountOut:
+    """Cập nhật thông tin tài khoản cào; chuỗi rỗng ở các trường bí mật nghĩa là giữ nguyên giá trị cũ."""
     changes = payload.model_dump(exclude_unset=True)
     # Danh sách tài khoản không còn trả giá trị bí mật (AccountOut.masked), nên form sửa
     # trên dashboard nhận về chuỗi rỗng - chuỗi rỗng ở đây nghĩa là "giữ nguyên", không
@@ -85,8 +88,10 @@ async def update_account(account_id: int, payload: AccountUpdate) -> AccountOut:
     # đang lưu. Form sửa nhận cookie đã tách UA (get_account_credentials), nên cookie mới gửi lên mà không kèm UA thì
     # giữ UA đang lưu.
     user_agent = (changes.pop("user_agent", None) or "").strip()
+
     if user_agent or "cookie" in changes:
         current = await accounts_db.get_account(account_id)
+
         if current is None:
             raise NotFoundError(
                 f"Account {account_id} not found.", error_code="account_not_found", params={"account_id": account_id}
@@ -94,6 +99,7 @@ async def update_account(account_id: int, payload: AccountUpdate) -> AccountOut:
         stored_cookie = current.get("cookie") or ""
         cookie = changes.get("cookie", stored_cookie)
         user_agent = user_agent or split_user_agent(cookie)[1] or split_user_agent(stored_cookie)[1]
+
         if user_agent:
             changes["cookie"] = merge_user_agent(cookie, user_agent)
         # Lưu lại đúng cookie cũ không phải cookie mới: không được làm spider-hub tưởng phiên đã được cứu.
@@ -101,22 +107,28 @@ async def update_account(account_id: int, payload: AccountUpdate) -> AccountOut:
             changes.pop("cookie")
         elif "cookie" in changes:
             refuse_bad_cookie(current["platform"], current["account_id"], changes["cookie"])
+
     if not changes:
         row = await accounts_db.get_account(account_id)
+
         if row is None:
             raise NotFoundError(
                 f"Account {account_id} not found.", error_code="account_not_found", params={"account_id": account_id}
             )
+
         return AccountOut.masked(row)
     row = await accounts_db.update_account(account_id, changes)
+
     if "cookie" in changes:
         await record_cookie_saved(row)
+
     return AccountOut.masked(row)
 
 
 @router.get("/accounts/{account_id}/credentials", response_model=AccountCredentialsOut)
 async def get_account_credentials(account_id: int) -> AccountCredentialsOut:
     row = await accounts_db.get_account(account_id)
+
     if row is None:
         raise NotFoundError(
             f"Account {account_id} not found.", error_code="account_not_found", params={"account_id": account_id}
@@ -124,6 +136,7 @@ async def get_account_credentials(account_id: int) -> AccountCredentialsOut:
     logger.info("account_credentials_viewed", account_id=account_id)
     secrets = {name: row.get(name) or "" for name in ACCOUNT_SECRET_FIELDS}
     secrets["cookie"], user_agent = split_user_agent(secrets["cookie"])
+
     return AccountCredentialsOut(id=row["id"], user_agent=user_agent, **secrets)
 
 
@@ -135,6 +148,7 @@ _ACCOUNT_REDIS_KEYS = ("session_cache", "storage_state", "comments_query", "repl
 async def delete_account(account_id: int) -> dict[str, bool]:
     account = await accounts_db.get_account(account_id)
     await accounts_db.delete_account(account_id)
+
     if account is not None and account.get("platform") in META_PLATFORMS:
         # Không dọn thì session cache + con trỏ active_account của tài khoản đã xoá vẫn còn: token-status vẫn báo tài
         # khoản đó và crawler vẫn dùng tiếp session của nó.
@@ -142,9 +156,11 @@ async def delete_account(account_id: int) -> dict[str, bool]:
         client = get_redis_client()
         await client.delete(*(f"{REDIS_KEY_PREFIX}{platform}:{name}:{key}" for name in _ACCOUNT_REDIS_KEYS))
         active_key = f"{REDIS_KEY_PREFIX}{platform}:active_account"
+
         if str((await client.get(active_key)) or "").strip('"').strip().lower() == key:
             await client.delete(active_key)
         logger.info("account_deleted_sessions_purged", platform=platform, account=key)
+
     return {"ok": True}
 
 
@@ -153,8 +169,10 @@ async def nurture_accounts(payload: NurtureRequest) -> NurtureResponse:
     """Xếp hàng một lượt lướt bảng tin Threads bằng phiên đã lưu, không tự đăng nhập.
     Facebook không còn luồng nuôi; chỉ cần bật account và lịch crawl."""
     targets: list[tuple[str, str | None]] = []
+
     if payload.account_id is not None:
         account = await accounts_db.get_account(payload.account_id)
+
         if account is None:
             raise NotFoundError(
                 f"Account {payload.account_id} not found",
@@ -162,6 +180,7 @@ async def nurture_accounts(payload: NurtureRequest) -> NurtureResponse:
                 params={"account_id": payload.account_id},
             )
         platform = account["platform"]
+
         if platform not in _NURTURE_PLATFORMS:
             raise ValidationError(
                 "Session warm-up is only supported for Threads accounts", error_code="warmup_threads_only"
@@ -173,16 +192,20 @@ async def nurture_accounts(payload: NurtureRequest) -> NurtureResponse:
         targets.extend((platform, None) for platform in platforms)
 
     queued = 0
+
     for platform, account_key in targets:
         ok = await publish_nurture_request(
             platform,
             account_key,
             visits=payload.visits,
         )
+
         if ok:
             queued += 1
+
     if queued == 0:
         raise UpstreamError("Could not queue session warm-up", error_code="warmup_queue_failed")
+
     return NurtureResponse(ok=True, queued=queued)
 
 
@@ -192,12 +215,14 @@ async def check_account(account_id: int) -> AccountOut:
     chặn trong Redis, cache session) thay vì gửi request mới tới nền tảng. Xem
     app/services/accounts/account_health.py."""
     account = await accounts_db.get_account(account_id)
+
     if account is None:
         raise NotFoundError(
             f"Account {account_id} not found", error_code="account_not_found", params={"account_id": account_id}
         )
     status = await evaluate_account_health(account)
     row = await accounts_db.update_account_check_result(account_id, status=status)
+
     return AccountOut.masked(row)
 
 
@@ -208,12 +233,14 @@ async def get_totp_code(account_id: int) -> TotpCodeResponse:
     tay* khi việc đăng nhập tự động không qua được - họ vẫn đọc mã rồi tự gõ, endpoint
     này chỉ đỡ cho họ phải chạy `pyotp.TOTP(secret).now()` trong terminal."""
     account = await accounts_db.get_account(account_id)
+
     if account is None:
         raise NotFoundError(
             f"Account {account_id} not found", error_code="account_not_found", params={"account_id": account_id}
         )
     # App/người bán thường cho secret dạng "ABCD EFGH ...", pyotp từ chối khoảng trắng.
     secret = "".join((account.get("totp_secret") or "").split())
+
     if not secret:
         raise ValidationError(
             f"Account {account_id} has no 2FA secret configured",
@@ -222,6 +249,7 @@ async def get_totp_code(account_id: int) -> TotpCodeResponse:
         )
     totp = TOTP(secret)
     expires_in = totp.interval - (int(time.time()) % totp.interval)
+
     try:
         code = totp.now()
     except (binascii.Error, ValueError) as exc:
@@ -230,6 +258,7 @@ async def get_totp_code(account_id: int) -> TotpCodeResponse:
             error_code="account_totp_invalid",
             params={"account_id": account_id},
         ) from exc
+
     return TotpCodeResponse(code=code, expires_in_seconds=expires_in)
 
 
@@ -239,6 +268,7 @@ async def set_account_enabled(account_id: int, payload: AccountSetEnabled) -> Ac
     config_db/accounts.set_account_enabled)."""
     row = await accounts_db.set_account_enabled(account_id, payload.enabled)
     await accounts_db.record_account_event(row, "account_enabled" if payload.enabled else "account_switched_off")
+
     return AccountOut.masked(row)
 
 
@@ -250,45 +280,53 @@ async def reset_tiktok_cookies(account_id: int) -> dict[str, bool]:
     token_refresh cho cả nền tảng (xem app/api/routes/token_refresh.py), chạy lại luồng
     bootstrap trình duyệt bằng mật khẩu/2FA của riêng chúng thay vì nhắm một dòng."""
     account = await accounts_db.get_account(account_id)
+
     if account is None:
         raise NotFoundError(
             f"Account {account_id} not found", error_code="account_not_found", params={"account_id": account_id}
         )
+
     if account["platform"] != "tiktok":
         raise ValidationError(
             "Cookie reset is only supported for tiktok accounts", error_code="cookie_reset_tiktok_only"
         )
     ok = await publish_tiktok_identity_reset(account_id)
+
     return {"ok": ok}
 
 
 @router.get("/proxies", response_model=list[ProxyOut])
 async def list_proxies(platform: str | None = Query(default=None)) -> list[ProxyOut]:
     rows = await accounts_db.list_proxies(platform)
+
     return [ProxyOut(**row) for row in rows]
 
 
 @router.post("/proxies", response_model=ProxyOut)
 async def create_proxy(payload: ProxyCreate) -> ProxyOut:
     row = await accounts_db.create_proxy(payload.model_dump())
+
     return ProxyOut(**row)
 
 
 @router.patch("/proxies/{proxy_id}", response_model=ProxyOut)
 async def update_proxy(proxy_id: int, payload: ProxyUpdate) -> ProxyOut:
     row = await accounts_db.update_proxy(proxy_id, payload.model_dump(exclude_unset=True))
+
     return ProxyOut(**row)
 
 
 @router.delete("/proxies/{proxy_id}")
 async def delete_proxy(proxy_id: int) -> dict[str, bool]:
     await accounts_db.delete_proxy(proxy_id)
+
     return {"ok": True}
 
 
 def _proxy_settings_out(row: dict) -> ProxySettingsOut:
     settings = row.get("settings") if isinstance(row.get("settings"), dict) else {}
     merged = proxy_settings_db.merge_proxy_settings(settings)
+
     return ProxySettingsOut(values=ProxySettings(**merged), defaults=ProxySettings(), updated_at=row.get("updated_at"))
 
 
@@ -297,6 +335,7 @@ async def get_proxy_settings() -> ProxySettingsOut:
     """Các tham số tinh chỉnh hành vi proxy mà spider-hub đọc (ghim proxy, cooldown, health
     check, nhịp gọi API của nhà cung cấp, backoff khi xếp hàng lại, số lần thử danh tính
     synthetic của TikTok)."""
+
     return _proxy_settings_out(await proxy_settings_db.get_proxy_settings())
 
 
@@ -306,6 +345,7 @@ async def set_proxy_settings(payload: ProxySettings) -> ProxySettingsOut:
         raise ValidationError(
             "cooldown_base_minutes must not exceed cooldown_max_minutes", error_code="cooldown_range_invalid"
         )
+
     if payload.exhausted_backoff_base_seconds > payload.exhausted_backoff_max_seconds:
         raise ValidationError(
             "exhausted_backoff_base_seconds must not exceed exhausted_backoff_max_seconds",
@@ -313,6 +353,7 @@ async def set_proxy_settings(payload: ProxySettings) -> ProxySettingsOut:
         )
     row = await proxy_settings_db.upsert_proxy_settings(payload.model_dump())
     logger.info("proxy_settings_updated", **payload.model_dump())
+
     return _proxy_settings_out(row)
 
 
@@ -333,6 +374,7 @@ async def list_proxy_providers() -> list[ProxyProviderOut]:
     """Các nguồn proxy của nhà cung cấp (dòng proxy_providers) - nơi duy nhất
     spider-hub đọc key của nhà cung cấp. Không bao giờ trả về key, chỉ cho biết đã
     lưu key hay chưa."""
+
     return [_proxy_provider_out(row) for row in await proxy_settings_db.list_proxy_providers()]
 
 
@@ -343,11 +385,13 @@ async def set_proxy_provider(key: str, payload: ProxyProviderUpdate) -> ProxyPro
 
     Mỗi nguồn chỉ gồm 1 link reset + 1 key: link reset được gọi để xoay IP của cổng
     đã ghim, key đi trong placeholder {token}."""
+
     if not re.fullmatch(r"[a-z0-9_]{1,64}", key):
         raise ValidationError("provider key must be 1-64 chars of a-z, 0-9, _", error_code="provider_key_invalid")
     token = payload.token.strip() if payload.token and payload.token.strip() else None
     row = await proxy_settings_db.upsert_proxy_provider(key, api_url=payload.api_url.strip(), token=token)
     logger.info("proxy_provider_updated", key=key, api_url=payload.api_url.strip(), token_changed=token is not None)
+
     return _proxy_provider_out(row)
 
 
@@ -358,41 +402,48 @@ async def delete_proxy_provider(key: str) -> dict[str, bool]:
     côi mà không ai hỏi."""
     await proxy_settings_db.delete_proxy_provider(key)
     logger.info("proxy_provider_deleted", key=key)
+
     return {"ok": True}
 
 
 @router.get("/filter-keywords", response_model=list[FilterKeywordOut])
 async def list_filter_keywords(category: str | None = Query(default=None)) -> list[FilterKeywordOut]:
     rows = await schedules_db.list_filter_keywords(category)
+
     return [FilterKeywordOut(**row) for row in rows]
 
 
 @router.post("/filter-keywords", response_model=FilterKeywordOut)
 async def create_filter_keyword(payload: FilterKeywordCreate) -> FilterKeywordOut:
     row = await schedules_db.create_filter_keyword(payload.model_dump())
+
     return FilterKeywordOut(**row)
 
 
 @router.patch("/filter-keywords/{keyword_id}", response_model=FilterKeywordOut)
 async def update_filter_keyword(keyword_id: int, payload: FilterKeywordUpdate) -> FilterKeywordOut:
     row = await schedules_db.update_filter_keyword(keyword_id, payload.model_dump(exclude_unset=True))
+
     return FilterKeywordOut(**row)
 
 
 @router.delete("/filter-keywords/{keyword_id}")
 async def delete_filter_keyword(keyword_id: int) -> dict[str, bool]:
     await schedules_db.delete_filter_keyword(keyword_id)
+
     return {"ok": True}
 
 
 @router.get("/crawl-schedule", response_model=list[CrawlScheduleOut])
 async def list_crawl_schedule() -> list[CrawlScheduleOut]:
     rows = await schedules_db.list_crawl_schedules()
+
     return [_crawl_schedule_out(row) for row in rows]
 
 
 def _crawl_schedule_out(row: dict[str, Any]) -> CrawlScheduleOut:
     times = parse_run_times(row["run_time"]) or ["07:00"]
+
     return CrawlScheduleOut(**{**row, "run_time": times[0], "run_times": times})
 
 
@@ -408,12 +459,14 @@ async def set_crawl_schedule(platform: str, payload: CrawlScheduleUpdate) -> Cra
         nurture_before=payload.nurture_before and platform != "facebook",
         nurture_after=payload.nurture_after and platform != "facebook",
     )
+
     return _crawl_schedule_out(row)
 
 
 @router.get("/comment-schedule", response_model=list[CommentScheduleOut])
 async def list_comment_schedule() -> list[CommentScheduleOut]:
     rows = await schedules_db.list_comment_crawl_schedules()
+
     return [CommentScheduleOut(**row) for row in rows]
 
 
@@ -424,6 +477,7 @@ async def set_comment_schedule(platform: str, payload: CommentScheduleUpdate) ->
     row = await schedules_db.upsert_comment_crawl_schedule(
         platform, run_time=payload.run_time, enabled=payload.enabled, top_n=payload.top_n
     )
+
     return CommentScheduleOut(**row)
 
 

@@ -53,6 +53,7 @@ _LOCK_TTL_SECONDS = 600
 
 def _film_columns(m: Any, s: Any) -> list[Any]:
     """Cột thông tin phim cho prompt: movies + ngày chiếu sớm (movie_measure_settings, NULL khi rỗng)."""
+
     return [
         *(m.c[name] for name in _FILM_FIELDS if name != "premiere_date"),
         func.nullif(s.c.premiere_date, "").label("premiere_date"),
@@ -63,6 +64,7 @@ def _clamp_stages(rows: list[dict[str, Any]], labels: list[CommentLabel | None])
     """Kẹp stage 'da_xem' -> 'khac' khi bình luận/bài đăng trước mốc có thể đã xem của phim (chiếu sớm, không có thì
     khởi chiếu - 3 ngày), cho cả nhãn LLM lẫn nhãn từ cache Redis. Dòng không thuộc phim nào (không có title) giữ nguyên."""
     result: list[CommentLabel | None] = []
+
     for row, label in zip(rows, labels, strict=True):
         if label is not None and row.get("title"):
             stage = clamp_stage(
@@ -70,6 +72,7 @@ def _clamp_stages(rows: list[dict[str, Any]], labels: list[CommentLabel | None])
             )
             label = {**label, "stage": stage}
         result.append(label)
+
     return result
 
 
@@ -77,21 +80,26 @@ async def _save(labels: dict[str, CommentLabel], *, insights_only: bool = False,
     """Một lệnh UPDATE cho cả lô bằng CASE id WHEN ... (tối đa BATCH_SIZE dòng x 3 cột x 2 tham số + id -
     thấp xa so với giới hạn 100 tham số mỗi câu lệnh của D1). insights_only: chỉ ghi khía cạnh/giai đoạn cho
     comment đã có sentiment (giữ nguyên nhãn cũ để tỉ lệ cảm xúc không đổi vì một lượt bổ sung)."""
+
     if not labels:
         return 0
     values = {
         "aspects": {cid: json.dumps(label["aspects"]) for cid, label in labels.items()},
         "audience_stage": {cid: label["stage"] for cid, label in labels.items()},
     }
+
     if not insights_only:
         values["sentiment"] = {cid: label["sentiment"] for cid, label in labels.items()}
     sets: list[str] = []
     params: list[str] = []
+
     for column, by_id in values.items():
         sets.append(f"{column} = CASE id {' '.join('WHEN ? THEN ?' for _ in by_id)} END")
+
         for cid, value in by_id.items():
             params.extend([cid, value])
     sets.append("insights_classified_at = CURRENT_TIMESTAMP")
+
     if not insights_only:
         sets.append("sentiment_classified_at = CURRENT_TIMESTAMP")
     ids = list(labels)
@@ -102,23 +110,28 @@ async def _save(labels: dict[str, CommentLabel], *, insights_only: bool = False,
         f"UPDATE {table} SET {', '.join(sets)} WHERE id IN ({','.join('?' * len(ids))}) AND {guard}",
         [*params, *ids],
     )
+
     if result is None:
         logger.warning("comment_sentiment_save_failed", count=len(ids), insights_only=insights_only)
+
         return 0
     # Nhãn của comment không có nội dung (sticker/emoji/tag - rule_sentiment): ghi nguồn "rule" để dashboard bỏ khỏi tỉ
     # lệ cảm xúc. Câu riêng, chỉ vài id, để câu UPDATE chính không vượt 100 tham số của D1.
     rule_ids = [cid for cid, label in labels.items() if label.get("source") == "rule"]
+
     if rule_ids and not insights_only and table == "comments":
         await d1_exec(update(comments).where(comments.c.id.in_(rule_ids)).values(sentiment_source="rule"))
     # Nhãn ViSoBERT chỉ có cảm xúc: ghi nguồn và để insights_classified_at NULL - lượt bổ sung khía cạnh/giai đoạn
     # (classify_pending(insights_only=True), model quyết định của Bee) còn lấy được các dòng này.
     viso_ids = [cid for cid, label in labels.items() if label.get("source") == "visobert"]
+
     if viso_ids and not insights_only and table == "comments":
         await d1_exec(
             update(comments)
             .where(comments.c.id.in_(viso_ids))
             .values(sentiment_source="visobert", insights_classified_at=None)
         )
+
     return len(ids)
 
 
@@ -159,15 +172,20 @@ async def classify_pending(
         .order_by(c.c.scraped_at.desc())
         .limit(limit + len(exclude))
     )
+
     if movie_id:
         query = query.where(c.c.post_id.in_(select(posts.c.id).where(posts.c.movie_id == movie_id)))
+
     if since is not None:
         query = query.where(c.c.scraped_at >= since.astimezone(UTC).isoformat())  # scraped_at là ISO-8601 UTC
+
     if before is not None:
         query = query.where(c.c.scraped_at < before.astimezone(UTC).isoformat())
+
     if platform:
         query = query.where(c.c.platform == platform)
     rows = await d1_exec(query)
+
     if rows is None:
         raise RuntimeError("comment_sentiment_select_failed")
     rows = [row for row in rows if row["id"] not in exclude][:limit]
@@ -176,6 +194,7 @@ async def classify_pending(
     # dict thường được trả về (khác Counter) sẽ lỗi khi thiếu key.
     stats: Counter[str] = Counter(selected=len(rows), classified=0)
     failed_ids: list[str] = []
+
     for start in range(0, len(rows), BATCH_SIZE):
         batch = rows[start : start + BATCH_SIZE]
         films = [{k: row.get(k) for k in _FILM_FIELDS} if row.get("title") else None for row in batch]
@@ -189,6 +208,7 @@ async def classify_pending(
         stats["with_aspects"] += sum(1 for label in done.values() if label["aspects"])
         stats["classified"] += len(done) if dry_run else await _save(done, insights_only=insights_only)
     stats["failed"] = len(failed_ids)
+
     return {**stats, "failed_ids": failed_ids}
 
 
@@ -223,16 +243,20 @@ async def classify_pending_posts(
         .order_by(p.c.scraped_at.desc())
         .limit(limit + len(exclude))
     )
+
     if movie_id:
         query = query.where(p.c.movie_id == movie_id)
+
     if since is not None:
         query = query.where(p.c.scraped_at >= since.astimezone(UTC).isoformat())
     rows = await d1_exec(query)
+
     if rows is None:
         raise RuntimeError("post_sentiment_select_failed")
     rows = [row for row in rows if row["id"] not in exclude][:limit]
     stats: Counter[str] = Counter(selected=len(rows), classified=0)
     failed_ids: list[str] = []
+
     for start in range(0, len(rows), BATCH_SIZE):
         batch = rows[start : start + BATCH_SIZE]
         films = [{k: row.get(k) for k in _FILM_FIELDS} if row.get("title") else None for row in batch]
@@ -242,6 +266,7 @@ async def classify_pending_posts(
         stats.update(label["sentiment"] for label in done.values())
         stats["classified"] += len(done) if dry_run else await _save(done, table="posts")
     stats["failed"] = len(failed_ids)
+
     return {**stats, "failed_ids": failed_ids}
 
 
@@ -250,6 +275,7 @@ async def _acquire_lock() -> bool:
         return bool(await get_redis_client().set(_LOCK_KEY, "1", nx=True, ex=_LOCK_TTL_SECONDS))
     except Exception as exc:  # noqa: BLE001 - không có Redis thì chạy không khoá (bình thường chỉ có một consumer)
         logger.warning("comment_sentiment_lock_unavailable", error=exc)
+
         return True
 
 
@@ -265,8 +291,10 @@ async def sweep_forever() -> None:
     attempts: Counter[str] = Counter()
     post_attempts: Counter[str] = Counter()
     last_post_sweep = 0.0
+
     while True:
         full_batch = False
+
         try:
             if await _acquire_lock():
                 try:

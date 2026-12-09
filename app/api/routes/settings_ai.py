@@ -32,6 +32,7 @@ async def _ai_settings_out(row: dict) -> AiSettingsOut:
     defaults = default_system_prompts()
     stored = value if isinstance(value := row.get("prompts"), dict) else {}
     prompts = []
+
     for task in AI_PROMPT_TASKS:
         default = defaults.get(task, "")
         current = str(stored.get(task) or "").strip() or default
@@ -42,6 +43,7 @@ async def _ai_settings_out(row: dict) -> AiSettingsOut:
                 "default_system_prompt": default,
             }
         )
+
     return AiSettingsOut(
         enabled=bool(row.get("enabled")),
         # Lấy thẳng từ ai_providers - rỗng nghĩa là "chưa đặt", không bao giờ đoán.
@@ -56,6 +58,7 @@ async def _ai_settings_out(row: dict) -> AiSettingsOut:
 @router.get("/ai", response_model=AiSettingsOut)
 async def get_ai_settings() -> AiSettingsOut:
     row = await ai_config_db.get_ai_settings()
+
     return await _ai_settings_out(row)
 
 
@@ -70,6 +73,7 @@ async def set_ai_settings(payload: AiSettingsUpdate) -> AiSettingsOut:
     row = await ai_config_db.upsert_ai_settings(enabled=payload.enabled, prompts=prompts)
     invalidate_ai_runtime_cache()
     logger.info("ai_settings_updated", enabled=payload.enabled, prompt_tasks=sorted(prompts))
+
     return await _ai_settings_out(row)
 
 
@@ -94,6 +98,7 @@ async def set_active_ai_provider(payload: AiActiveProviderUpdate) -> AiSettingsO
     from app.services.ops.ai_runtime_sync import sync_ai_runtime
 
     row = await ai_config_db.get_ai_provider(payload.provider)
+
     if not row or not row.get("base_url") or not row.get("api_key") or not row.get("model"):
         raise ValidationError(
             f"Provider {payload.provider} is missing base URL / API key / model",
@@ -105,6 +110,7 @@ async def set_active_ai_provider(payload: AiActiveProviderUpdate) -> AiSettingsO
     invalidate_ai_runtime_cache()
     await sync_ai_runtime()
     logger.info("ai_active_provider_set", provider=payload.provider)
+
     return await _ai_settings_out(await ai_config_db.get_ai_settings())
 
 
@@ -114,6 +120,7 @@ async def list_ai_providers() -> list[AiProviderOut]:
     from app.ai.providers.client import active_provider_key
 
     active = await active_provider_key()
+
     return [_ai_provider_out(row, active) for row in await ai_config_db.list_ai_providers()]
 
 
@@ -139,6 +146,7 @@ async def set_ai_provider(key: str, payload: AiProviderUpdate) -> AiProviderOut:
         reasoning_effort=payload.reasoning_effort,
     )
     active = await active_provider_key()
+
     if not active and row.get("base_url") and row.get("api_key") and row.get("model"):
         await ai_config_db.set_active_ai_provider(key)
         active = key
@@ -146,6 +154,7 @@ async def set_ai_provider(key: str, payload: AiProviderUpdate) -> AiProviderOut:
     invalidate_ai_runtime_cache()
     await sync_ai_runtime()
     logger.info("ai_provider_updated", key=key, base_url=payload.base_url.strip(), model=payload.model.strip())
+
     return _ai_provider_out(row, active)
 
 
@@ -160,6 +169,7 @@ async def delete_ai_provider(key: str) -> None:
             "This provider is currently in use - select another provider before deleting it",
             error_code="ai_provider_in_use",
         )
+
     if not await ai_config_db.delete_ai_provider(key):
         raise NotFoundError(f"Provider {key} not found", error_code="ai_provider_not_found", params={"key": key})
     invalidate_provider_cache()
@@ -173,8 +183,10 @@ async def list_ai_models(payload: AiModelsRequest) -> AiModelsOut:
     import httpx
 
     api_key = (payload.api_key or "").strip()
+
     if not api_key and payload.key:
         api_key = str((await ai_config_db.get_ai_provider(payload.key) or {}).get("api_key") or "")
+
     if not api_key:
         raise ValidationError(
             "An API key is required (or choose a provider with a saved key) to list models",
@@ -182,6 +194,7 @@ async def list_ai_models(payload: AiModelsRequest) -> AiModelsOut:
         )
     url = payload.base_url.strip().rstrip("/")
     url = url.removesuffix("/chat/completions")
+
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(15.0)) as client:
             resp = await client.get(f"{url}/models", headers={"Authorization": f"Bearer {api_key}"})
@@ -195,4 +208,5 @@ async def list_ai_models(payload: AiModelsRequest) -> AiModelsOut:
         ) from exc
     items = data.get("data") if isinstance(data, dict) else data
     ids = sorted({str(item.get("id")) for item in items or [] if isinstance(item, dict) and item.get("id")})
+
     return AiModelsOut(models=ids)

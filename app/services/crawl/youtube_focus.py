@@ -15,11 +15,13 @@ from app.services.accounts.config_db.proxy_settings import crawl_setting
 
 async def prefer_hashtag_keywords(keywords: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Danh sách từ khoá YouTube sau khi bỏ từ khoá chữ của phim đã có hashtag (giữ nguyên thứ tự)."""
+
     if await crawl_setting("youtube_text_search"):
         return keywords
 
     hashtag_movies = {kw.get("movie_id") for kw in keywords if str(kw.get("keyword") or "").strip().startswith("#")}
     hashtag_movies.discard(None)
+
     return [
         kw
         for kw in keywords

@@ -16,6 +16,7 @@ router = APIRouter(prefix="/jobs", tags=["jobs"])
 @router.get("", response_model=JobsSnapshot)
 async def jobs() -> JobsSnapshot:
     data: dict[str, list[dict[str, Any]]] = await snapshot()
+
     return JobsSnapshot(
         running=[JobTask(**row) for row in data["running"]],
         queued=[JobTask(**row) for row in data["queued"]],
@@ -31,4 +32,5 @@ async def kafka_lag() -> list[KafkaLagEntry]:
     consumer không bao giờ xoá được mục của nó (xem docstring của hàm đó về sự cố đã
     khiến route này được thêm vào)."""
     rows = await get_consumer_lag()
+
     return [KafkaLagEntry(**row) for row in rows]

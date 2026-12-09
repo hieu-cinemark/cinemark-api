@@ -32,9 +32,11 @@ def is_running() -> bool:
 async def process_pending() -> dict[str, int]:
     """Crawl các kênh ưu tiên chưa crawl (cũ nhất trước, tối đa BATCH), ghi crawled_at + kết quả."""
     global _running
+
     if _running:
         return {"skipped": 1}
     _running = True
+
     try:
         pc = priority_channels.c
         rows = await d1_exec(
@@ -44,19 +46,23 @@ async def process_pending() -> dict[str, int]:
             .limit(BATCH),
             quiet=True,
         )
+
         if not rows:
             return {"pending": 0}
         from app.services.crawl import channel_profiles
 
         by_platform: dict[str, list[str]] = {}
+
         for row in rows:
             by_platform.setdefault(str(row["platform"]), []).append(str(row["handle"]))
         results: dict[tuple[str, str], dict[str, Any]] = {}
+
         if by_platform.get("tiktok"):
             found = await channel_profiles.refresh_tiktok_handles(by_platform["tiktok"])
             for handle in by_platform["tiktok"]:
                 results[("tiktok", handle)] = {"followers_found": found}
         now = datetime.now(tz=UTC).isoformat()
+
         for (platform, handle), result in results.items():
             await d1_exec(
                 update(priority_channels)
@@ -68,9 +74,11 @@ async def process_pending() -> dict[str, int]:
             channels=len(results),
             by_platform={k: len(v) for k, v in by_platform.items()},
         )
+
         return {"processed": len(results)}
     except Exception as exc:  # noqa: BLE001 - chạy nền từ scheduler; vòng sau thử lại
         logger.error("priority_channels_failed", error=exc)
+
         return {"failed": 1}
     finally:
         _running = False

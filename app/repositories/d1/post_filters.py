@@ -44,9 +44,11 @@ RELEVANT_POST_SQL = "(p.relevance_label = 'related' OR (p.relevance_label IS NUL
 
 def relevant_post(p):
     """RELEVANT_POST_SQL cho query SQLAlchemy (p: bảng posts hoặc alias của nó)."""
+
     return or_(p.c.relevance_label == "related", and_(p.c.relevance_label.is_(None), p.c.keyword_match > 0))
 
 
 def engagement_score(p):
     """ENGAGEMENT_SCORE_SQL cho query SQLAlchemy."""
+
     return p.c.like_count + COMMENT_WEIGHT * p.c.reply_count + p.c.repost_count + p.c.quote_count + p.c.reshare_count

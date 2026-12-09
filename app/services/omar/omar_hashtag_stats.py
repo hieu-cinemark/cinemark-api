@@ -33,6 +33,7 @@ _DAY_KEY = "omar_hashtag_stats:day"
 
 def clean_name(value: str) -> str:
     """Tên hashtag người dùng gõ -> dạng TikTok dùng: bỏ "#" và khoảng trắng."""
+
     return value.strip().lstrip("#").replace(" ", "")
 
 
@@ -41,11 +42,13 @@ def split_matches(query: str, results: list[dict[str, Any]]) -> tuple[dict[str, 
     wanted = clean_name(query).casefold()
     exact = next((item for item in results if item["name"].casefold() == wanted), None)
     related = sorted((item for item in results if item is not exact), key=lambda item: -item["video_count"])
+
     return exact, related
 
 
 async def _api_key() -> str:
     row = await get_omar_api_settings()
+
     return ((row or {}).get("api_key") or "").strip()
 
 
@@ -54,26 +57,32 @@ async def search(query: str) -> dict[str, Any] | None:
 
     `tracked` đánh dấu hashtag đang là từ khoá TikTok của một phim (để giao diện không gợi ý thêm lại)."""
     api_key = await _api_key()
+
     if not api_key:
         return None
     name = clean_name(query)
     async with httpx.AsyncClient(timeout=httpx.Timeout(SEARCH_TIMEOUT_SECONDS)) as client:
         results = await search_hashtags(client, Pacer(settings.omar_requests_per_minute), api_key, name)
     tracked = set()
+
     for tracked_keyword in await get_enabled_keywords(platform="tiktok"):
         tracked.add(str(tracked_keyword["keyword"]).lstrip("#").casefold())
     exact, related = split_matches(name, results)
 
     def mark(item: dict[str, Any]) -> dict[str, Any]:
         """Thêm cờ tracked (hashtag đã là từ khoá của một phim) vào một kết quả tìm kiếm. Trả về dict mới."""
+
         return {**item, "tracked": item["name"].casefold() in tracked}
 
     marked_exact = None
+
     if exact:
         marked_exact = mark(exact)
     marked_related = []
+
     for item in related:
         marked_related.append(mark(item))
+
     return {"query": name, "exact": marked_exact, "related": marked_related}
 
 
@@ -82,11 +91,13 @@ async def snapshot_all(now: datetime | None = None) -> dict[str, int]:
     chính xác thì bỏ qua; dừng cả lượt khi Omar báo hết hạn mức hoặc key sai."""
     api_key = await _api_key()
     stats = {"hashtags": 0, "saved": 0, "missing": 0, "failed": 0}
+
     if not api_key:
         return stats
     moment = (now or datetime.now(tz=UTC)).astimezone(VN_TZ)
     day, captured_at = moment.date().isoformat(), datetime.now(tz=UTC).isoformat()
     keywords = []
+
     for enabled_keyword in await get_enabled_keywords(platform="tiktok"):
         if str(enabled_keyword["keyword"]).startswith("#"):
             keywords.append(enabled_keyword)
@@ -120,19 +131,24 @@ async def snapshot_all(now: datetime | None = None) -> dict[str, int]:
             )
             stats["saved"] += 1
     logger.info("omar_hashtag_stats_finished", **stats)
+
     return stats
 
 
 async def snapshot_due(now: datetime) -> bool:
     """Đến giờ chụp của hôm nay và chưa chụp: dùng khoá Redis theo ngày nên restart không chụp lặp. Đang tạm dừng vì hạn mức
     hoặc key thì bỏ qua (không gọi Omar thêm)."""
+
     if now.hour < SNAPSHOT_FROM_HOUR:
         return False
     redis = get_redis_client()
     day = now.date().isoformat()
+
     if await redis.get(_DAY_KEY) == day:
         return False
+
     if await get_pause():
         return False
     await redis.set(_DAY_KEY, day, ex=2 * 24 * 3600)
+
     return True

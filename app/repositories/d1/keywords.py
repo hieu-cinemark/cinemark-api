@@ -30,10 +30,12 @@ async def get_or_create_keyword(movie_id: str, platform: str, keyword: str) -> d
         .select_from(KEYWORD_JOIN)
         .where(keywords.c.movie_id == movie_id, keywords.c.platform == platform, keywords.c.keyword == keyword)
     )
+
     if existing:
         return existing[0]
 
     movie_rows = await d1_exec(select(movies.c.title).where(movies.c.id == movie_id, movies.c.enabled == 1))
+
     if not movie_rows:
         return None
     movie_title = movie_rows[0]["title"]
@@ -49,8 +51,10 @@ async def get_or_create_keyword(movie_id: str, platform: str, keyword: str) -> d
             created_at=datetime.now(tz=UTC).isoformat(),
         )
     )
+
     if inserted is None:
         return None
+
     return {"id": keyword_id, "movie_id": movie_id, "movie_title": movie_title, "keyword": keyword}
 
 
@@ -71,6 +75,7 @@ async def add_keyword(
             related_keywords="[]",
         )
     )
+
     return keyword_id if inserted is not None else None
 
 
@@ -87,6 +92,7 @@ async def movie_of_keyword(keyword_id: str) -> dict[str, Any] | None:
         .where(keywords.c.id == keyword_id),
         quiet=True,
     )
+
     return rows[0] if rows else None
 
 
@@ -101,6 +107,7 @@ async def list_keywords(platform: str) -> list[dict[str, Any]]:
         .where(keywords.c.platform == platform, keywords.c.enabled == 1, movies.c.enabled == 1)
         .order_by(movies.c.title, keywords.c.keyword)
     )
+
     return rows or []
 
 
@@ -125,9 +132,11 @@ async def get_keyword(keyword_id: str, platform: str, *, include_disabled: bool 
         .select_from(KEYWORD_JOIN)
         .where(keywords.c.id == keyword_id, keywords.c.platform == platform, movies.c.enabled == 1)
     )
+
     if not include_disabled:
         stmt = stmt.where(keywords.c.enabled == 1)
     rows = await d1_exec(stmt)
+
     return rows[0] if rows else None
 
 
@@ -140,9 +149,11 @@ async def get_enabled_keywords(platform: str, movie_id: str | None = None) -> li
         .select_from(KEYWORD_JOIN)
         .where(keywords.c.platform == platform, keywords.c.enabled == 1, movies.c.enabled == 1)
     )
+
     if movie_id:
         stmt = stmt.where(keywords.c.movie_id == movie_id)
     rows = await d1_exec(stmt)
+
     return rows or []
 
 
@@ -158,12 +169,15 @@ async def set_keyword_enabled(platform: str, keyword_id: str, enabled: bool) -> 
         .where(keywords.c.id == keyword_id, keywords.c.platform == platform)
         .values(enabled=1 if enabled else 0)
     )
+
     if updated is None:
         logger.warning("d1_set_keyword_enabled_failed", platform=platform, keyword_id=keyword_id, enabled=enabled)
+
         return None
     rows = await d1_exec(
         select(*KEYWORD_ROW, keywords.c.enabled)
         .select_from(KEYWORD_JOIN)
         .where(keywords.c.id == keyword_id, keywords.c.platform == platform)
     )
+
     return rows[0] if rows else None

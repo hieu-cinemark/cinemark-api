@@ -30,6 +30,7 @@ async def _run_trend_posts() -> None:
 
 async def trend_posts_tick() -> None:
     """Đánh dấu bài hưởng ứng trend của phim đang chiếu (app/services/relevance/trend_posts.py)."""
+
     if await claim("trend_posts:last_run", TREND_POSTS_INTERVAL_SECONDS, now_vn().isoformat()):
         spawn(_run_trend_posts())
 
@@ -37,13 +38,16 @@ async def trend_posts_tick() -> None:
 async def watch_pages_tick() -> None:
     """Quét lại page của phim đang chiếu (watch_pages). Lượt không xếp được gì (giờ yên lặng, chưa bật tài khoản) thì nhả khoá
     để nhịp sau thử lại, thay vì mất trọn một chu kỳ."""
+
     if not settings.facebook_watch_pages_enabled:
         return
     now = now_vn()
+
     if not await claim(
         "facebook_watch_pages:last_run", cycle_ttl(settings.facebook_watch_pages_interval_hours), now.isoformat()
     ):
         return
+
     if not await watch_pages.queue_round(now):
         await get_redis_client().delete(_WATCH_PAGES_KEY)
 
@@ -57,8 +61,10 @@ async def _run_tracked_posts() -> None:
 
 async def tracked_posts_tick() -> None:
     now = now_vn()
+
     if now.hour < TRACKED_POSTS_HOUR or tracked_posts.is_running():
         return
+
     if await claim(f"tracked_posts:{now.date().isoformat()}", 2 * DAY_SECONDS, now.isoformat()):
         logger.info("tracked_posts_firing")
         spawn(_run_tracked_posts())
@@ -66,6 +72,7 @@ async def tracked_posts_tick() -> None:
 
 async def _collect_threads_profiles() -> None:
     global _threads_collecting
+
     try:
         await channel_profiles.collect_threads_results()
     except Exception as exc:  # noqa: BLE001 - kết quả còn trong Redis, vòng sau gom lại
@@ -81,16 +88,21 @@ async def channel_profiles_tick() -> None:
     - Facebook / Threads: không tự crawl (spider-hub lo); kết quả spider-hub ghi vào Redis được gom mỗi vòng.
     - TikTok (Omar): Omar hết hạn mức thì chờ."""
     global _threads_collecting
+
     if not priority_channels.is_running():
         spawn(priority_channels.process_pending())
+
     if settings.channel_profiles_interval_hours <= 0:
         return
+
     if not _threads_collecting and await get_redis_client().hlen(channel_profiles.THREADS_RESULTS_KEY):
         _threads_collecting = True
         spawn(_collect_threads_profiles())
+
     if channel_profiles.is_running() or await get_omar_pause():
         return
     ttl = cycle_ttl(settings.channel_profiles_interval_hours)
+
     if await claim("channel_profiles", ttl, now_vn().isoformat()):
         spawn(channel_profiles.refresh_followers())
 
@@ -105,5 +117,6 @@ async def _run_youtube_hashtag_stats() -> None:
 async def youtube_hashtag_stats_tick() -> None:
     """Mỗi ngày một lần (từ 06:00 giờ Việt Nam): chụp tổng video / kênh YouTube của các hashtag phim cho thẻ "Quy mô trên nền
     tảng" ở Social Topic. Chạy nền để không chiếm nhịp."""
+
     if await youtube_hashtag_stats.snapshot_due(now_vn()):
         spawn(_run_youtube_hashtag_stats())

@@ -37,8 +37,10 @@ async def _guarded(name: str, job) -> None:
 async def ops_alerts_tick() -> None:
     """Cảnh báo vận hành (ops_alerts) mỗi settings.ops_alerts_interval_minutes phút; chạy nền vì /usage của Omar và D1 có
     thể chậm. Trừ một nhịp kiểm tra để lượt kế tiếp không trễ thêm 30 giây mỗi lần."""
+
     if not settings.ops_alerts_enabled:
         return
+
     if await claim("ops_alerts:last_run", max(60, settings.ops_alerts_interval_minutes * 60 - POLL_INTERVAL_SECONDS)):
         spawn(_guarded("ops_alerts", ops_alerts.run_checks))
 
@@ -46,8 +48,10 @@ async def ops_alerts_tick() -> None:
 async def health_checks_tick() -> None:
     """Sức khoẻ tài khoản mỗi 6 giờ + sản lượng bất thường mỗi ngày (health_checks)."""
     now = datetime.now(UTC)
+
     if await claim(f"account_health:{now:%Y-%m-%d}:{now.hour // 6}", 7 * 3600):
         spawn(_guarded("account_health_check", health_checks.check_account_health))
+
     if now.hour == _VOLUME_CHECK_UTC_HOUR and await claim(f"volume_anomaly:{now:%Y-%m-%d}", 26 * 3600):
         spawn(_guarded("volume_anomaly_check", health_checks.check_volume_anomaly))
 
@@ -55,6 +59,7 @@ async def health_checks_tick() -> None:
 async def stats_reconcile_tick() -> None:
     now = now_vn()
     slot = now.minute // _STATS_RECONCILE_EVERY_MINUTES
+
     if not await claim(f"stats_reconcile:{now:%Y-%m-%dT%H}:{slot}", 2 * 3600):
         return
     # Mỗi câu tổng hợp có thể tới vài chục giây khi D1 bận - chạy nền, không giữ vòng lặp lịch.
@@ -69,12 +74,15 @@ async def stats_reconcile_tick() -> None:
 async def post_rollup_tick() -> None:
     """Bảng tổng hợp bài theo ngày (post_rollup) mỗi 10 phút, lệch 5 phút với lượt đối soát/bảng bình luận ở trên để hai lượt
     không cùng đọc D1 một lúc. Tắt khi settings.post_rollup_mode = "off"."""
+
     if settings.post_rollup_mode not in post_rollup.MODES:
         return
     now = now_vn()
+
     if now.minute % _STATS_RECONCILE_EVERY_MINUTES < 5:
         return
     slot = now.minute // _STATS_RECONCILE_EVERY_MINUTES
+
     if await claim(f"post_rollup:{now:%Y-%m-%dT%H}:{slot}", 2 * 3600):
         spawn(_guarded("post_rollup", lambda: post_rollup.process(settings.post_rollup_mode)))
 
@@ -94,8 +102,10 @@ async def _run_report_schedule() -> None:
 async def report_schedule_tick() -> None:
     """Report Social Topic theo ngày hẹn (app/services/reports/report_schedule.py)."""
     global _report_schedule_running
+
     if _report_schedule_running:
         return
+
     if await claim("report_schedule", REPORT_SCHEDULE_CHECK_SECONDS, now_vn().isoformat()):
         _report_schedule_running = True
         spawn(_run_report_schedule())

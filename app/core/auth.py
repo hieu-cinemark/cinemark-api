@@ -32,6 +32,7 @@ def provided_key(scope: Scope) -> str:
         if name == API_KEY_HEADER:
             return value.decode("latin-1")
     query = parse_qs((scope.get("query_string") or b"").decode("latin-1"))
+
     return (query.get(API_KEY_QUERY) or [""])[0]
 
 

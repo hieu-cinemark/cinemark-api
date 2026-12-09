@@ -79,11 +79,13 @@ def _only_tags(text: str) -> bool:
     """Chỉ tag bạn bè: "@Nguyễn Văn A", "@Lan @Hoa" - tag Facebook là họ tên đầy đủ có dấu cách, nên các
     từ sau @ được tính là tên khi viết hoa chữ đầu. "@Lan đẹp quá" có chữ thường -> không phải."""
     tokens = text.split()
+
     return bool(tokens) and tokens[0].startswith("@") and all(t.startswith("@") or t[:1].isupper() for t in tokens)
 
 
 def strip_placeholders(message: str | None) -> str:
     """Nội dung comment bỏ các chỗ giữ chỗ "[Sticker]"/"[Photo]" - đưa cho model phần người viết thật sự gõ."""
+
     return " ".join(_PLACEHOLDER.sub(" ", message or "").split())
 
 
@@ -92,6 +94,7 @@ def _only_plain_name_tags(text: str) -> bool:
     "Thái Hoà khó mời lắm" có chữ thường -> không phải."""
     tokens = [t.strip(".,!?~-") for t in emoji.replace_emoji(text, " ").split()]
     tokens = [t for t in tokens if t]
+
     return (
         2 <= len(tokens) <= 9
         and tokens[0].lower() in _SURNAMES
@@ -107,8 +110,10 @@ def rule_sentiment(message: str | None) -> str | None:
     """Nhãn không cần model cho comment KHÔNG mang nội dung (rỗng, chỉ sticker/emoji, chỉ tag bạn bè, chỉ tiếng cười,
     quá ngắn); None nghĩa là có chữ, để AI/ViSoBERT gán."""
     text = _PLACEHOLDER.sub(" ", message or "")
+
     if _only_brackets(message):
         text = _BRACKET.sub(" ", text)
+
     if not text.strip() or text.strip().lower() in _EMPTY_LITERALS:
         return "neutral"
 
@@ -128,7 +133,9 @@ def rule_sentiment(message: str | None) -> str | None:
     if not letters:
         found = [e["emoji"].replace("\ufe0f", "") for e in emoji.emoji_list(text)]
         score = sum((e[0] in _POSITIVE) - (e[0] in _NEGATIVE) for e in found)
+
         return "positive" if score > 0 else "negative" if score < 0 else "neutral"
+
     return "neutral"
 
 
@@ -136,6 +143,7 @@ def with_parent_context(message: str | None, parent: str | None, parent_chars: i
     """Chữ đưa cho model: phản hồi đứng một mình thường không rõ nghĩa ("Coi bình thường nha ní"), nên đặt bình luận cha lên trước."""
     text = strip_placeholders(message)
     context = strip_placeholders(parent)[:parent_chars]
+
     return f"{context}\n{text}" if context else text
 
 
@@ -143,16 +151,21 @@ def is_tag_or_icon(message: str | None) -> bool:
     """Comment chỉ có tag tên, icon hoặc sticker: người vận hành coi là đang hóng (rủ bạn đi xem, thả cảm xúc), 05/11/2026.
     Comment rỗng, chỉ tiếng cười hay chữ quá ngắn không tính."""
     raw = message or ""
+
     if _only_brackets(raw):
         return True
     text = _URL.sub(" ", _PLACEHOLDER.sub(" ", raw)).strip()
+
     if not text:
         return bool(_PLACEHOLDER.search(raw))
+
     if _only_tags(text) or _only_plain_name_tags(text):
         return True
     without_mentions = _MENTION.sub(" ", text)
+
     if any(char.isalpha() for char in emoji.replace_emoji(without_mentions, " ")):
         return False
+
     return bool(_MENTION.search(text) or emoji.emoji_count(text))
 
 
@@ -162,6 +175,7 @@ CACHE_TTL = 30 * 24 * 3600
 # Cache nhãn đầy đủ (sentiment + aspects + stage) ở key riêng: cache cũ chỉ có sentiment.
 def _label_cache_key(message: str) -> str:
     normalized = " ".join(message.lower().split())
+
     return f"{REDIS_KEY_PREFIX}comment_label_cache:{hashlib.sha1(normalized.encode()).hexdigest()}"
 
 
@@ -171,15 +185,18 @@ async def cached_comment_labels(messages: list[str]) -> list[dict[str, Any] | No
     except Exception:  # noqa: BLE001 - Redis lỗi thì coi như cache trống
         return [None] * len(messages)
     result: list[dict[str, Any] | None] = []
+
     for value in values:
         parsed = loads_or_none(value, source="sentiment_rules.comment_label")
         result.append(parsed if isinstance(parsed, dict) else None)
+
     return result
 
 
 async def remember_comment_labels(pairs: list[tuple[str, dict[str, Any]]]) -> None:
     try:
         pipe = get_redis_client().pipeline()
+
         for message, label in pairs:
             pipe.set(_label_cache_key(message), json.dumps(label, ensure_ascii=False), ex=CACHE_TTL)
         await pipe.execute()
@@ -201,4 +218,5 @@ _SLANG_NEGATIVE_CONTEXT = re.compile(
 def slang_positive(message: str | None) -> bool:
     """Câu dùng tiếng lóng khen ("gãy", "u mê", "rụng tim"...) và không phải nghĩa chê "phim gãy nhịp"."""
     text = strip_placeholders(message)
+
     return bool(_SLANG_POSITIVE.search(text)) and not _SLANG_NEGATIVE_CONTEXT.search(text)

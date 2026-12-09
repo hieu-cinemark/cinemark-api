@@ -108,6 +108,7 @@ async def _candidates(platform: str, limit: int) -> list[dict[str, Any]]:
         .limit(limit)
     )
     rows = await d1_exec(stmt, timeout=60.0)
+
     return rows or []
 
 
@@ -115,6 +116,7 @@ async def _upsert(platform: str, rows: list[dict[str, Any]], now: str) -> None:
     """rows: {handle, name, followers}. Không tìm thấy (followers None) vẫn ghi followers_at để không hỏi lại tới lượt
     REFRESH_DAYS sau; follower nhập tay (followers_source='manual') không bao giờ bị ghi đè."""
     t = channel_profiles
+
     for start in range(0, len(rows), 200):
         src = json_rows(rows[start : start + 200])
         field = src.c.value.op("->>")
@@ -139,11 +141,14 @@ async def _upsert(platform: str, rows: list[dict[str, Any]], now: str) -> None:
 
 async def _fetch_profile(client: httpx.AsyncClient, api_key: str, handle: str) -> dict[str, Any] | None:
     base = settings.omar_api_base_url.rstrip("/")
+
     for attempt in range(3):
         resp = await client.get(f"{base}/profile", params={"username": handle}, headers={"X-API-Key": api_key})
+
         if resp.status_code == 429:
             await asyncio.sleep(min(60, int(resp.headers.get("Retry-After") or 10)))
             continue
+
         if resp.status_code in (404, 424) or resp.status_code >= 500:
             if attempt < 2 and resp.status_code >= 500:
                 await asyncio.sleep(3)
@@ -154,21 +159,26 @@ async def _fetch_profile(client: httpx.AsyncClient, api_key: str, handle: str) -
         stats = data.get("stats") or {}
         user = data.get("user") or (data.get("userInfo") or {}).get("user") or {}
         followers = stats.get("followerCount")
+
         return {
             "followers": int(followers) if followers is not None else None,
             "name": user.get("nickname") or None,
         }
+
     return None
 
 
 async def refresh_followers(limit: int = MAX_PER_RUN) -> dict[str, int]:
     """Một lượt: hỏi follower cho tối đa `limit` kênh TikTok, ghi channel_profiles."""
     global _running
+
     if _running:
         return {"skipped": 1}
     _running = True
+
     try:
         api_key = ((await get_omar_api_settings() or {}).get("api_key") or "").strip()
+
         if not api_key:
             return {"no_key": 1}
         candidates = await _candidates("tiktok", limit)
@@ -200,6 +210,7 @@ async def refresh_followers(limit: int = MAX_PER_RUN) -> dict[str, int]:
         await _upsert("tiktok", rows, now)
         found = sum(1 for row in rows if row["followers"] is not None)
         logger.info("channel_profiles_refreshed", candidates=len(candidates), found=found, failed=failed)
+
         return {"candidates": len(candidates), "found": found, "failed": failed}
     finally:
         _running = False
@@ -210,13 +221,16 @@ async def enqueue_threads_profiles(fill: bool, limit: int = THREADS_MAX_PER_RUN)
     hàng đợi còn handle thì xếp một mẻ type=profiles tối đa `limit` kênh cho spider-hub (scheduler gọi mỗi
     gọi tay khi cần - không còn lên lịch, xem docstring module)."""
     global _threads_running
+
     if _threads_running:
         return {"skipped": 1}
     _threads_running = True
+
     try:
         redis = get_redis_client()
         pending = int(await redis.scard(THREADS_QUEUE_KEY) or 0)
         added = 0
+
         if fill:
             candidates = await _candidates("threads", THREADS_FILL_LIMIT)
             handles = [str(row["handle"]) for row in candidates if row.get("handle")]
@@ -225,9 +239,11 @@ async def enqueue_threads_profiles(fill: bool, limit: int = THREADS_MAX_PER_RUN)
         queued = pending + added
         published = await publish_threads_profiles_request(limit) if queued else False
         logger.info("threads_profiles_enqueued", pending=pending, added=added, published=published)
+
         return {"pending": pending, "added": added, "published": int(published)}
     except Exception as exc:  # noqa: BLE001 - chạy nền từ scheduler; chu kỳ sau thử lại
         logger.error("threads_profiles_enqueue_failed", error=exc)
+
         return {"failed": 1}
     finally:
         _threads_running = False
@@ -238,11 +254,14 @@ async def collect_threads_results() -> dict[str, int]:
     đúng những trường đã ghi. Rẻ khi hash trống (một HGETALL) - scheduler gọi mỗi vòng."""
     redis = get_redis_client()
     raw = await redis.hgetall(THREADS_RESULTS_KEY)
+
     if not raw:
         return {"collected": 0}
     rows: list[dict[str, Any]] = []
+
     for handle, value in raw.items():
         result = loads_or_none(value, source="channel_profiles.result")
+
         if not isinstance(result, dict):
             result = {}
         followers = result.get("follower_count") if result.get("found") else None
@@ -257,12 +276,14 @@ async def collect_threads_results() -> dict[str, int]:
     await redis.hdel(THREADS_RESULTS_KEY, *raw.keys())
     found = sum(1 for row in rows if row["followers"] is not None)
     logger.info("threads_profiles_collected", collected=len(rows), found=found)
+
     return {"collected": len(rows), "found": found}
 
 
 async def refresh_tiktok_handles(handles: list[str]) -> int:
     """Follower TikTok qua Omar /profile cho đúng các kênh này (kênh ưu tiên); trả số kênh có follower."""
     api_key = ((await get_omar_api_settings() or {}).get("api_key") or "").strip()
+
     if not api_key or not handles:
         return 0
     rows: list[dict[str, Any]] = []
@@ -277,4 +298,5 @@ async def refresh_tiktok_handles(handles: list[str]) -> int:
                 {"handle": handle, "followers": (profile or {}).get("followers"), "name": (profile or {}).get("name")}
             )
     await _upsert("tiktok", rows, datetime.now(tz=UTC).isoformat())
+
     return sum(1 for row in rows if row["followers"] is not None)

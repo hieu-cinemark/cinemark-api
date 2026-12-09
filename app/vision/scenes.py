@@ -36,8 +36,10 @@ class SceneCluster:
 def cluster_scenes(embeddings: np.ndarray, authors: list[str]) -> list[SceneCluster]:
     """embeddings: (n, d) đã chuẩn hoá L2. Trả về các cụm đạt chuẩn, nhiều người đăng nhất trước."""
     n = len(embeddings)
+
     if n < 2:
         return []
+
     if n > MAX_IMAGES:
         raise ValueError(f"Too many images to group ({n} > {MAX_IMAGES})")
     sim = (embeddings @ embeddings.T).astype(np.float64)
@@ -49,6 +51,7 @@ def cluster_scenes(embeddings: np.ndarray, authors: list[str]) -> list[SceneClus
     while True:
         flat = int(np.argmin(dist))
         a, b = divmod(flat, n)
+
         if not np.isfinite(dist[a, b]) or dist[a, b] > SCENE_DISTANCE:
             break
         # Lance-Williams cho liên kết trung bình: d(a+b, k) = (|a| d(a,k) + |b| d(b,k)) / (|a| + |b|)
@@ -62,11 +65,13 @@ def cluster_scenes(embeddings: np.ndarray, authors: list[str]) -> list[SceneClus
         members[a].extend(members.pop(b))
 
     out: list[SceneCluster] = []
+
     for idx in members.values():
         if len(idx) < 2 or len({authors[i].strip().lower() for i in idx}) < MIN_AUTHORS:
             continue
         sub = sim[np.ix_(idx, idx)]
         cohesion = float((sub.sum() - len(idx)) / (len(idx) * (len(idx) - 1)))
+
         if cohesion < MIN_COHESION:
             continue
         centre = embeddings[idx].mean(axis=0)
@@ -77,10 +82,12 @@ def cluster_scenes(embeddings: np.ndarray, authors: list[str]) -> list[SceneClus
 
     merged: list[SceneCluster] = []
     centres: list[np.ndarray] = []
+
     for cluster in out:
         centre = embeddings[cluster.members].mean(axis=0)
         centre /= np.linalg.norm(centre)
         twin = next((k for k, other in enumerate(centres) if float(centre @ other) >= MERGE_SIMILARITY), None)
+
         if twin is None:
             merged.append(cluster)
             centres.append(centre)
@@ -88,4 +95,5 @@ def cluster_scenes(embeddings: np.ndarray, authors: list[str]) -> list[SceneClus
             merged[twin].members.extend(cluster.members)
     # Gộp làm cụm lớn thêm - xếp lại theo số người đăng.
     merged.sort(key=lambda c: (-len({authors[i].strip().lower() for i in c.members}), -len(c.members)))
+
     return merged

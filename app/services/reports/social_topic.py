@@ -69,16 +69,20 @@ _POST_EVIDENCE_TEXT_CHARS = 1500
 
 def _lookup_sample_comment(item: dict, by_id: dict[str, dict], by_text: dict[str, dict]) -> dict | None:
     comment_id = item.get("id")
+
     if isinstance(comment_id, str) and comment_id in by_id:
         return by_id[comment_id]
+
     return by_text.get(_norm_comment_text(item.get("text") or item.get("message")))
 
 
 def _hydrate_item(item: dict, comments: tuple[dict, dict], posts_by_id: dict[str, dict]) -> dict:
     item_id = item.get("id")
     post = posts_by_id.get(item_id) if isinstance(item_id, str) else None
+
     if post is not None and (item.get("source") == "post" or item_id not in comments[0]):
         text = (post.get("post_content") or "").strip()
+
         return {
             **item,
             "source": "post",
@@ -89,6 +93,7 @@ def _hydrate_item(item: dict, comments: tuple[dict, dict], posts_by_id: dict[str
             "platform": post.get("platform"),
         }
     match = _lookup_sample_comment(item, *comments)
+
     if match is None:
         return {**item, "source": "comment"}
     # AI chỉ thấy bản cắt ngắn của comment dài - hiện lại nguyên văn.
@@ -103,24 +108,30 @@ def hydrate_report_comments(topics_result: dict, sample: list[dict], posts: list
     comment trong mẫu) lấy tác giả/link từ chính bài đó và hiện nội dung đầy đủ hơn bản
     AI thấy."""
     posts_by_id: dict[str, dict] = {}
+
     for comment in sample:
         if comment.get("post_id") and comment.get("post_content"):
             posts_by_id.setdefault(comment["post_id"], comment)
+
     for post in posts or []:
         posts_by_id[post["id"]] = post
 
     by_id = {c["id"]: c for c in sample if c.get("id")}
     by_text: dict[str, dict] = {}
+
     for comment in sample:
         key = _norm_comment_text(comment.get("message"))
+
         if not key:
             continue
         previous = by_text.get(key)
+
         if previous is None or (comment.get("reactions_count") or 0) > (previous.get("reactions_count") or 0):
             by_text[key] = comment
 
     comments = (by_id, by_text)
     topics = []
+
     for topic in topics_result.get("top_10_topics") or []:
         evidence = [
             _hydrate_item(item, comments, posts_by_id)
@@ -140,15 +151,19 @@ def hydrate_report_comments(topics_result: dict, sample: list[dict], posts: list
 
 async def _latest_accuracy() -> dict | None:
     """Lần chấm độ chính xác gần nhất (ai_accuracy_runs), hoặc None - report vẫn tạo được khi D1 lỗi."""
+
     try:
         from app.services.accounts.config_db.ai_config import get_latest_accuracy_run
 
         run = await get_latest_accuracy_run()
     except Exception as exc:  # noqa: BLE001 - thiếu ghi chú độ chính xác không được chặn cả report
         logger.warning("report_accuracy_unavailable", error=exc)
+
         return None
+
     if not run:
         return None
+
     return {"labeled_at": str(run["labeled_at"]), "sample_size": run["sample_size"], **run["metrics"]}
 
 
@@ -156,6 +171,7 @@ async def get_movie_for_report(movie_id: str) -> dict | None:
     rows = await d1_exec(
         select(movies.c.id, *(movies.c[f] for f in MOVIE_CONTEXT_FIELDS)).where(movies.c.id == movie_id)
     )
+
     return rows[0] if rows else None
 
 
@@ -167,8 +183,10 @@ async def generate_report_for_movie(movie: dict, *, dry_run: bool = False) -> Re
 
     counts = await get_movie_sentiment_counts(movie_id)
     total_classified = sum(counts.values())
+
     if total_classified < MIN_COMMENTS_FOR_REPORT:
         logger.info("report_skip_insufficient_data", movie_id=movie_id, classified=total_classified)
+
         return "insufficient_data"
 
     report_sample = await get_report_sample_for_movie(movie_id)
@@ -176,8 +194,10 @@ async def generate_report_for_movie(movie: dict, *, dry_run: bool = False) -> Re
     post_count = len({c["post_id"] for c in sample} | {p["id"] for p in posts})
 
     topics_result = await generate_topics_and_verbatims(movie_title, sample, posts, movie=movie)
+
     if topics_result is None:
         logger.warning("report_skip_topics_failed", movie_id=movie_id)
+
         return "topics_failed"
 
     topics_result = hydrate_report_comments(topics_result, sample, posts)
@@ -230,6 +250,7 @@ async def generate_report_for_movie(movie: dict, *, dry_run: bool = False) -> Re
             topics=len(dashboard_data["top_10_topics"]),
             verbatims=len(dashboard_data["top_10_verbatims"]),
         )
+
         return "generated"
 
     # Model đã viết topics: model của nhà cung cấp AI đang chọn (khoá nhà cung cấp nếu dòng đó không ghi model).
@@ -246,8 +267,11 @@ async def generate_report_for_movie(movie: dict, *, dry_run: bool = False) -> Re
         # report.
         kira_model=model,
     )
+
     if not ok:
         logger.warning("report_upsert_failed", movie_id=movie_id)
+
         return "upsert_failed"
     logger.info("report_generated", movie_id=movie_id, comment_count=len(sample), post_count=post_count)
+
     return "generated"

@@ -66,11 +66,13 @@ async def set_source(source_id: str, *, quiet: bool = False, **values: Any) -> N
 
 async def _get_source(source_id: str) -> dict[str, Any] | None:
     rows = await d1_exec(select(source_pages).where(source_pages.c.id == source_id))
+
     return rows[0] if rows else None
 
 
 async def _movie_title(movie_id: str) -> str | None:
     rows = await d1_exec(select(movies.c.title).where(movies.c.id == movie_id), quiet=True)
+
     return rows[0]["title"] if rows else None
 
 
@@ -120,31 +122,41 @@ def is_threads_url(url: str) -> bool:
 def normalize_threads_url(url: str) -> str:
     """https://www.threads.com/@<handle> (chữ thường, bỏ /post/... và query)."""
     match = _THREADS_HANDLE.search(url or "")
+
     if not match:
         raise ValidationError(
             "Threads channel URL must look like threads.com/@channel_name", error_code="threads_channel_url_invalid"
         )
+
     return f"https://www.threads.com/@{match.group(1).lower()}"
 
 
 def normalize_page_url(url: str) -> str:
     """https://www.facebook.com/<trang> (bỏ query/đường dẫn con, giữ profile.php?id=...)."""
     raw = url.strip()
+
     if not raw:
         raise ValidationError("Page URL is required", error_code="page_url_required")
+
     if not raw.startswith("http"):
         raw = f"https://www.facebook.com/{raw.lstrip('@/')}"
     parsed = urlparse(raw)
+
     if "facebook.com" not in parsed.netloc:
         raise ValidationError("Only Facebook pages are accepted (facebook.com/...)", error_code="facebook_pages_only")
+
     if parsed.path.rstrip("/") == "/profile.php":
         match = re.search(r"(?:^|&)id=(\d+)", parsed.query)
+
         if not match:
             raise ValidationError("profile.php URL is missing the id", error_code="profile_url_id_missing")
+
         return f"https://www.facebook.com/profile.php?id={match.group(1)}"
     slug = parsed.path.strip("/").split("/")[0]
+
     if not slug or slug in _NOT_A_PAGE:
         raise ValidationError("URL is not a page or profile", error_code="page_url_invalid")
+
     return f"https://www.facebook.com/{slug}"
 
 
@@ -155,6 +167,7 @@ async def list_sources() -> list[dict[str, Any]]:
         .order_by(movies.c.title, source_pages.c.created_at),
         quiet=True,
     )
+
     return rows or []
 
 
@@ -170,6 +183,7 @@ async def add_source(
     platform = "threads" if is_threads_url(url) else "facebook"
     page_url = normalize_threads_url(url) if platform == "threads" else normalize_page_url(url)
     movie_id = (movie_id or "").strip() or None
+
     if movie_id and await _movie_title(movie_id) is None:
         raise NotFoundError("Movie not found", error_code="movie_not_found")
     existing = await d1_exec(
@@ -179,6 +193,7 @@ async def add_source(
             func.coalesce(source_pages.c.movie_id, "") == (movie_id or ""),
         )
     )
+
     if existing:
         raise ValidationError("This page is already in the list", error_code="source_page_duplicate")
     source_id = f"src_{uuid.uuid4()}"
@@ -197,12 +212,14 @@ async def add_source(
     )
     logger.info("source_page_added", platform=platform, url=page_url, movie_id=movie_id)
     row = await _get_source(source_id)
+
     if not row:
         raise NotFoundError(
             f"Source page {source_id} not found after insert",
             error_code="source_page_not_found_after_insert",
             params={"source_id": source_id},
         )
+
     return row
 
 
@@ -218,6 +235,7 @@ def _due(source: dict[str, Any], now: datetime) -> bool:
     base = FILM_INTERVAL_HOURS if source.get("movie_id") else SHARED_INTERVAL_HOURS
     interval = base * min(MAX_BACKOFF, 2 ** int(source.get("quiet_runs") or 0))
     last = str(source.get("last_queued_at") or "")
+
     try:
         return now - datetime.fromisoformat(last) >= timedelta(hours=interval) - timedelta(minutes=30)
     except ValueError:
@@ -227,18 +245,22 @@ def _due(source: dict[str, Any], now: datetime) -> bool:
 async def _update_quiet_runs(source: dict[str, Any]) -> None:
     """Lượt cào trước của trang không có bài mới (spider ghi page_feed_last:<url>) -> tăng quiet_runs (giãn lịch), có
     bài -> về 0."""
+
     try:
         raw = await get_redis_client().get(f"{REDIS_KEY_PREFIX}page_feed_last:{source['url']}")
     except Exception:  # noqa: BLE001 - không đọc được thì giữ nhịp cũ
         return
+
     if not raw:
         return
     last = json.loads(raw)
+
     if last.get("page_id") and not source.get("page_id"):
         # Spider đã dò ra id của trang - lưu lại để các lượt sau không tốn request dò lại.
         await set_source(source["id"], page_id=str(last["page_id"]), quiet=True)
         source["page_id"] = str(last["page_id"])
     quiet = 0 if int(last.get("new") or 0) > 0 else int(source.get("quiet_runs") or 0) + 1
+
     if quiet != int(source.get("quiet_runs") or 0):
         await set_source(source["id"], quiet_runs=quiet, quiet=True)
         source["quiet_runs"] = quiet
@@ -256,18 +278,22 @@ async def _refresh_public_plan(now: datetime) -> None:
     """Page cần đọc: tới hạn theo lịch trang nguồn trước, rồi mọi page đã xếp quá min_gap (cũ nhất trước) để worker không rảnh.
     Đọc lại tối đa mỗi _PUBLIC_PLAN_REFRESH, không phải mỗi page: D1 tính phí theo dòng đọc."""
     global _public_plan, _public_plan_at
+
     if _public_plan or (_public_plan_at and now - _public_plan_at < _PUBLIC_PLAN_REFRESH):
         return
     rows = await d1_exec(_ENABLED_SOURCES, quiet=True)
     min_gap = timedelta(minutes=settings.facebook_public_pages_min_gap_minutes)
     plan = []
+
     for row in rows or []:
         await _update_quiet_runs(row)
         last = str(row.get("last_queued_at") or "")
+
         try:
             ready = now - datetime.fromisoformat(last) >= min_gap
         except ValueError:
             ready = True
+
         if ready or _due(row, now):
             plan.append(row)
     plan.sort(
@@ -285,16 +311,20 @@ async def _refresh_public_plan(now: datetime) -> None:
 async def _public_since_days(url: str, now: datetime) -> int | None:
     """Lần đọc trước đã đi hết khoảng ngày thì lần này chỉ cần phần mới (cộng 1 ngày phòng bài đăng trễ). None: để job dùng
     khoảng mặc định, gồm cả khi lần trước dừng giữa chừng vì bị chặn. Bài đã thấy không được gửi lại nên đi lại toàn bộ là phí."""
+
     try:
         raw = await get_redis_client().get(f"{REDIS_KEY_PREFIX}page_feed_last:{url}")
         last = json.loads(raw) if raw else {}
     except Exception:  # noqa: BLE001 - không đọc được thì đọc đủ khoảng ngày
         return None
+
     if last.get("pagination_status") or last.get("stop_reason") not in ("exhausted", "since_days", "no_new_posts"):
         return None
+
     if not last.get("at"):
         return None
     days = (now.timestamp() - float(last["at"])) / DAY_SECONDS
+
     return min(SINCE_DAYS, int(days) + 2)
 
 
@@ -302,19 +332,24 @@ async def fill_public_pages_queue(now: datetime | None = None) -> int:
     """Gọi từ mỗi nhịp scheduler: thấy hàng đợi vơi là nạp đủ public_pages_queue_target (Settings › Proxy), trả số page đã xếp. Spider-hub
     không chạy thì hàng đợi đầy và không xếp thêm; last_queued_at chỉ ghi khi đã xếp nên page không bị tính là đã đọc."""
     now = now or datetime.now(tz=UTC)
+
     if not settings.facebook_public_pages_enabled:
         return 0
     redis = get_redis_client()
+
     if await redis.exists(_PUBLIC_PAUSED_KEY):
         return 0
     room = int(await crawl_setting("public_pages_queue_target")) - await redis.llen(_PUBLIC_QUEUE_KEY)
+
     if room <= 0:
         return 0
     await _refresh_public_plan(now)
     queued = 0
+
     while queued < room and _public_plan:
         source = _public_plan.pop(0)
         keyword_id = None
+
         if source.get("movie_id"):
             title = await _movie_title(source["movie_id"])
             keyword = await get_or_create_keyword(source["movie_id"], "facebook", title) if title else None
@@ -330,19 +365,23 @@ async def fill_public_pages_queue(now: datetime | None = None) -> int:
             "published_at": now.timestamp(),
         }
         since_days = await _public_since_days(source["url"], now)
+
         if since_days:
             request["since_days"] = since_days
         await enqueue_published(request)  # hiện trên trang Hàng đợi
         await redis.lpush(_PUBLIC_QUEUE_KEY, json.dumps(request, ensure_ascii=False))
         await set_source(source["id"], last_queued_at=now.isoformat(), quiet=True)
         queued += 1
+
     return queued
 
 
 async def run_source(source_id: str) -> bool:
     source = await _get_source(source_id)
+
     if not source:
         raise NotFoundError("Source page not found", error_code="source_page_not_found")
+
     if source.get("platform") == "threads":
         from app.services.crawl.threads_channels import queue_channel
 
@@ -356,18 +395,21 @@ async def run_source(source_id: str) -> bool:
         "run_id": str(uuid.uuid4()),
         "published_at": datetime.now(tz=UTC).timestamp(),
     }
+
     if source.get("movie_id") and (title := await _movie_title(source["movie_id"])):
         keyword = await get_or_create_keyword(source["movie_id"], "facebook", title)
         request["keyword_id"] = keyword["id"] if keyword else None
     await enqueue_published(request)
     await get_redis_client().rpush(_PUBLIC_QUEUE_KEY, json.dumps(request, ensure_ascii=False))
     await set_source(source["id"], last_queued_at=datetime.now(tz=UTC).isoformat(), quiet=True)
+
     return True
 
 
 def _page_from_post_url(url: str | None) -> str | None:
     if not url:
         return None
+
     try:
         return normalize_page_url(url)
     except ValidationError:
@@ -415,8 +457,10 @@ async def suggestions() -> list[dict[str, Any]]:
     film_pages: list[dict[str, Any]] = []
     shared: dict[str, dict[str, Any]] = {}
     per_movie: dict[str, int] = {}
+
     for row in rows:
         page_url = _page_from_post_url(row.get("url"))
+
         if not page_url:
             continue
         # Tên trang chứa tên phim -> trang của phim đó; còn lại (CGV, trang review, cá nhân) -> trang chung, gộp mọi phim.
@@ -424,6 +468,7 @@ async def suggestions() -> list[dict[str, Any]]:
             " ", ""
         )
         posts, engagement = int(row["posts"] or 0), int(row["engagement"] or 0)
+
         if own_page:
             if (row["movie_id"], page_url) in taken_film or per_movie.get(row["movie_id"], 0) >= SUGGEST_PER_MOVIE:
                 continue
@@ -441,6 +486,7 @@ async def suggestions() -> list[dict[str, Any]]:
                 }
             )
             continue
+
         if page_url in taken_shared:
             continue
         entry = shared.setdefault(
@@ -464,6 +510,7 @@ async def suggestions() -> list[dict[str, Any]]:
         :SUGGEST_SHARED
     ]
     out = film_pages + shared_pages
+
     return out
 
 
@@ -495,18 +542,21 @@ async def _sample_posts(name: str) -> list[str]:
         )
         or []
     )
+
     return [" ".join(str(row["content"]).split()) for row in rows]
 
 
 async def _decided_urls() -> set[str]:
     recheck = (datetime.now(tz=UTC) - timedelta(days=RECHECK_REJECTED_DAYS)).isoformat()
     rows = await d1_exec(select(decisions.c.url, decisions.c.verdict, decisions.c.decided_at), quiet=True) or []
+
     return {row["url"] for row in rows if row["verdict"] != "reject" or str(row["decided_at"]) >= recheck}
 
 
 async def pending_suggestions() -> list[dict[str, Any]]:
     """Gợi ý mà AI chưa quyết định (cho dashboard)."""
     decided = await _decided_urls()
+
     return [s for s in await suggestions() if s["url"] not in decided]
 
 
@@ -519,6 +569,7 @@ async def review_suggestions(*, dry_run: bool = False, limit: int | None = None)
         normalize_title(row["title"]): row["id"]
         for row in await d1_exec(select(movies.c.id, movies.c.title).where(movies.c.enabled == 1), quiet=True) or []
     }
+
     for start in range(0, len(candidates), REVIEW_BATCH):
         if stats["added"] >= MAX_ADDS_PER_RUN:
             break
@@ -530,6 +581,7 @@ async def review_suggestions(*, dry_run: bool = False, limit: int | None = None)
             + "\n".join(f"    * {text}" for text in samples)
             for cand, samples in zip(batch, samples_list, strict=True)
         ]
+
         try:
             raw = await call_llm(
                 task=REVIEW_TASK, system_prompt=REVIEW_PROMPT, user_prompt="\n".join(blocks), max_tokens=6000
@@ -542,6 +594,7 @@ async def review_suggestions(*, dry_run: bool = False, limit: int | None = None)
         parsed = parse_json_response(raw)
         results = parsed.get("results") if isinstance(parsed, dict) else None
         by_url = {str(r.get("url")): r for r in results if isinstance(r, dict)} if isinstance(results, list) else {}
+
         for cand in batch:
             verdict = by_url.get(cand["url"])
             if not verdict:
@@ -596,4 +649,5 @@ async def review_suggestions(*, dry_run: bool = False, limit: int | None = None)
             except (ValidationError, NotFoundError) as exc:
                 logger.info("source_page_ai_add_skipped", url=cand["url"], error=exc)
     logger.info("source_page_review_finished", telegram=bool(stats["added"]) and not dry_run, dry_run=dry_run, **stats)
+
     return stats

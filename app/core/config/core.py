@@ -19,4 +19,5 @@ class CoreSettings(BaseModel):
     @property
     def cors_origins_list(self) -> list[str]:
         """CORS origin đã tách theo dấu phẩy (cors_origins)."""
+
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]

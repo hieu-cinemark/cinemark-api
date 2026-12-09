@@ -17,6 +17,7 @@ async def get_key(name: str) -> str:
     """Key của nguồn `name`; chưa đặt (hoặc DB lỗi) thì chuỗi rỗng."""
     now = time.monotonic()
     hit = _cache.get(name)
+
     if hit and now - hit[0] < _CACHE_SECONDS:
         return hit[1]
     from app.services.accounts.config_db.d1_ops import get_external_api_key
@@ -28,4 +29,5 @@ async def get_key(name: str) -> str:
         # Còn key đọc được trước đó thì dùng tiếp.
         return hit[1] if hit else ""
     _cache[name] = (now, key)
+
     return key

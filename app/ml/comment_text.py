@@ -22,6 +22,7 @@ def normalize(text: str) -> str:
     for pattern in (URL_RE, MENTION_RE, TAG_RE, EMOJI_RE, LAUGH_RE):
         text = pattern.sub(" ", text)
     text = re.sub(r"([!?.,~])\1+", r"\1", text)  # "!!!!" -> "!"
+
     return " ".join(text.split())
 
 
@@ -29,11 +30,14 @@ def clean(rows: list[dict]) -> list[dict]:
     """Giữ comment đủ dài sau làm sạch, bỏ trùng nội dung; thêm khoá `embed_text`."""
     seen: set[str] = set()
     out = []
+
     for r in rows:
         norm = normalize(" ".join((r.get("message") or "").split()))
         key = norm.casefold()
+
         if len(norm) < MIN_CHARS or key in seen:
             continue
         seen.add(key)
         out.append({**r, "embed_text": norm})
+
     return out

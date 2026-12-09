@@ -47,7 +47,9 @@ async def ai_jobs_tick() -> None:
     if due("author_classify"):
         _run("author_classify", author_classify.process_author_queue)
     focus = await get_redis_client().exists(review_angles.REVIEW_FOCUS_KEY)
+
     if due("review_angles_focus" if focus else "review_angles"):
         _run("review_angles", review_angles.run_tick)
+
     if await claim("channel_niches", AI_JOB_EVERY["channel_niches"]):
         _run("channel_niches", channel_niches.process_channel_niches)

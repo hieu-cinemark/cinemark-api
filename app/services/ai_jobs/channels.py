@@ -17,9 +17,12 @@ _GROUP_URL = re.compile(r"facebook\.com/groups/([^/?#]+)", re.IGNORECASE)
 def extract_handle(platform: str, author: str | None, url: str | None) -> str:
     safe_author = (author or "").lower()
     url = url or ""
+
     if platform in ("tiktok", "threads"):
         match = re.search(r"@([^/?]+)", url)
+
         return match.group(1).lower() if match else safe_author
+
     if platform == "facebook" and url:
         try:
             parts = urlsplit(url)
@@ -32,28 +35,36 @@ def extract_handle(platform: str, author: str | None, url: str | None) -> str:
                 return segments[0].lower()
         except ValueError:
             pass  # URL hỏng: dùng tên tác giả gốc
+
     return safe_author
 
 
 def channel_of_post(post: dict[str, Any]) -> dict[str, str] | None:
     url = post.get("url") or ""
+
     if post.get("platform") == "facebook":
         group = _GROUP_URL.search(url)
+
         if group:
             return {"kind": "group", "handle": f"groups/{group.group(1).lower()}"}
     handle = extract_handle(post.get("platform") or "", post.get("author"), url)
+
     if not handle:
         return None
+
     return {"kind": "page" if post.get("platform") == "facebook" else "creator", "handle": handle}
 
 
 def channel_url(platform: str, kind: str, handle: str) -> str:
     if kind == "group":
         return f"https://www.facebook.com/{handle}"
+
     if platform == "tiktok":
         return f"https://www.tiktok.com/@{handle}"
+
     if platform == "threads":
         return f"https://www.threads.net/@{handle}"
+
     return (
         f"https://www.facebook.com/profile.php?id={handle}"
         if handle.isdigit()

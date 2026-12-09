@@ -36,12 +36,14 @@ MIN_BASELINE_TO_ALERT = 5  # nền tảng chỉ có 1-2 bài/ngày thì quá nhi
 
 async def check_account_health() -> None:
     accounts = await list_accounts()
+
     for account in accounts:
         previous_status = account["last_check_status"]
         status = await evaluate_account_health(account)
         await update_account_check_result(account["id"], status=status)
 
         newly_degraded = status in _DEGRADED_STATUSES and previous_status not in _DEGRADED_STATUSES
+
         if newly_degraded:
             await send_telegram_message(
                 f"⚠️ Account health: {account['platform']}/{account['account_id']} is now "
@@ -60,6 +62,7 @@ async def check_account_health() -> None:
 async def check_volume_anomaly() -> None:
     rows = await get_post_timeseries(BASELINE_DAYS + 1)
     by_platform: dict[str, dict[str, int]] = defaultdict(dict)
+
     for row in rows:
         by_platform[row["platform"]][row["day"]] = row["count"]
 
@@ -68,14 +71,17 @@ async def check_volume_anomaly() -> None:
     for platform, counts_by_day in by_platform.items():
         today_count = counts_by_day.get(today, 0)
         baseline_counts = [c for day, c in counts_by_day.items() if day != today]
+
         if len(baseline_counts) < 3:
             continue  # chưa đủ lịch sử để đánh giá
 
         baseline = statistics.median(baseline_counts)
+
         if baseline < MIN_BASELINE_TO_ALERT:
             continue
 
         ratio = today_count / baseline
+
         if ratio < LOW_RATIO:
             await send_telegram_message(
                 f"⚠️ Volume anomaly: {platform} got only {today_count} posts today "

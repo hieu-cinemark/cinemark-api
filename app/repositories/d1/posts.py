@@ -58,14 +58,19 @@ def _feed_filters(
 ) -> list:
     """Bộ lọc không bắt buộc, cộng dồn, của list_posts / list_posts_cursor."""
     filters = []
+
     if platform:
         filters.append(_P.c.platform == platform)
+
     if keyword_id:
         filters.append(_P.c.keyword_id == keyword_id)
+
     if movie_id:
         filters.append(_P.c.movie_id == movie_id)
+
     if keyword_match is not None:
         filters.append(_P.c.keyword_match == (1 if keyword_match else 0))
+
     return filters
 
 
@@ -116,6 +121,7 @@ class PostRepository:
         còn `limit` - bài chưa được AI gắn nhãn, hoặc không có hashtag/tên phim khớp nào, sẽ
         không chiếm chỗ dù tương tác cao."""
         filters = _feed_filters(platform, keyword_id, movie_id, keyword_match)
+
         if sort == "engagement":
             filters.append(relevant_post(_P))
             order = (engagement_score(_P).desc(),)
@@ -136,6 +142,7 @@ class PostRepository:
             timeout=20.0 if keyword_match is not None else 10.0,
         )
         hydrated = hydrate_post_rows(rows)
+
         if sort == "engagement":
             reputable = await reputable_authors()
             hydrated = [
@@ -159,6 +166,7 @@ class PostRepository:
         else:
             n = len(hydrated)
             total = offset + n + (limit if n == limit else 0)
+
         return hydrated, total
 
     async def list_posts_cursor(
@@ -187,10 +195,12 @@ class PostRepository:
         giây ở offset 90 nghìn khi có JOIN) - D1 không đẩy LIMIT/OFFSET xuống dưới phép join.
         Keyset né hoàn toàn chuyện này: điều kiện WHERE giới hạn phạm vi quét trước khi join
         chạy, nên `cursor` trỏ sâu tới đâu cũng không sao."""
+
         if sort != "recent":
             raise ValueError("list_posts_cursor only supports sort='recent'")
 
         filters = _feed_filters(platform, keyword_id, movie_id, keyword_match)
+
         if cursor:
             cursor_scraped_at, _, cursor_id = cursor.partition("|")
             filters.append(
@@ -209,6 +219,7 @@ class PostRepository:
         )
         hydrated = hydrate_post_rows(rows)
         next_cursor = f"{hydrated[-1]['scraped_at']}|{hydrated[-1]['id']}" if len(hydrated) == limit else None
+
         return hydrated, next_cursor
 
     async def list_posts_needing_comments(
@@ -247,6 +258,7 @@ class PostRepository:
         )
         reputable = await reputable_authors()
         selected: list[dict[str, Any]] = []
+
         for row in rows or []:
             if row.get("comment_n"):
                 continue
@@ -260,6 +272,7 @@ class PostRepository:
             selected.append({"id": row["id"], "external_id": row["external_id"], "url": row["url"]})
             if len(selected) >= top_n:
                 break
+
         return selected
 
     async def update_post_views(self, platform: str, external_id: str, view_count: int) -> bool:
@@ -272,6 +285,7 @@ class PostRepository:
             .values(view_count=views),
             quiet=True,
         )
+
         return result is not None
 
     async def update_post_engagement(
@@ -292,10 +306,12 @@ class PostRepository:
             ),
             quiet=True,
         )
+
         if not rows:
             return False
         existing = rows[0]
         engagement = {field: existing.get(field) or 0 for field in ENGAGEMENT_FIELDS}
+
         for field, value in (("like_count", like_count), ("reply_count", reply_count), ("repost_count", repost_count)):
             if value is not None:
                 engagement[field] = int(value)
@@ -312,14 +328,17 @@ class PostRepository:
             ),
             quiet=True,
         )
+
         if updated is None:
             logger.warning("d1_post_engagement_update_failed", platform=platform, external_id=external_id)
             return False
+
         if changed:
             await _snapshot(existing["id"], scraped_at, engagement)
         from app.services.stats.stats_summary import record_post
 
         await record_post(platform=platform, keyword_id=existing.get("keyword_id"), scraped_at=scraped_at, is_new=False)
+
         return True
 
     async def get_post_by_external_id(self, platform: str, external_id: str) -> dict[str, Any] | None:
@@ -327,6 +346,7 @@ class PostRepository:
         (xem handle_comment trong app/workers/ingest_consumer/main.py), khác với id nội bộ D1
         của get_post."""
         rows = await d1_exec(select(*_POST_REF).where(posts.c.platform == platform, posts.c.external_id == external_id))
+
         return rows[0] if rows else None
 
     async def get_post(self, post_id: str) -> dict[str, Any] | None:
@@ -335,6 +355,7 @@ class PostRepository:
         bootstrap/spider của spider-hub cần, từ id D1 mà dashboard đang có (xem Post.id
         trong app/schemas/stats.py)."""
         rows = await d1_exec(select(*_POST_REF).where(posts.c.id == post_id))
+
         return rows[0] if rows else None
 
     async def persist_post(
@@ -366,10 +387,12 @@ class PostRepository:
         lưu thẳng lên dòng lúc ingest (hệ 3 nhóm related/not_related/uncertain, không phải
         keyword_match kiểu boolean) - đặt ngay lúc đó, để bài hiện ra trong các màn hình lọc
         theo độ liên quan mà không phải chờ lượt chạy theo lô nào."""
+
         if not _configured() or platform not in registered_platforms():
             return False
 
         external_id = draft.get("external_id")
+
         if not external_id:
             return False
 
@@ -414,10 +437,12 @@ class PostRepository:
             "relevance_label": relevance_label,
             "relevance_confidence": relevance_confidence,
         }
+
         if existing is None:
             return await _insert_new_post(
                 movie_id, keyword_id, platform, external_id, draft, engagement, scraped_at, saved_fields
             )
+
         return await _update_existing_post(
             existing, keyword_id, platform, external_id, draft, engagement, scraped_at, saved_fields
         )
@@ -459,17 +484,20 @@ async def _insert_new_post(
             relevance_labeled_at=relevance_labeled_at,
         )
     )
+
     if inserted is None:
         # Insert thất bại (đua với một message khác cùng external_id, D1 sập, ...) - dòng bài
         # không tồn tại, nên một snapshot tham chiếu post_id ở đây sẽ thành mồ côi. Log rồi
         # dừng; lần crawl lại bài này sau sẽ thử lại toàn bộ upsert từ đầu.
         logger.warning("d1_post_insert_failed", platform=platform, external_id=external_id)
+
         return False
     await _snapshot(post_id, scraped_at, engagement)
     await _save_transcript(platform, external_id, draft, relevance_label, saved_fields["keyword_match"])
     from app.services.stats.stats_summary import record_post
 
     await record_post(platform=platform, keyword_id=keyword_id, scraped_at=scraped_at, is_new=True)
+
     return True
 
 
@@ -522,19 +550,23 @@ async def _update_existing_post(
             ),
         )
     )
+
     if updated is None:
         # UPDATE thất bại (D1 sập, ...) - post_id vẫn trỏ tới một dòng thật đã có từ trước
         # (khác với nhánh insert), nên không có gì bị mồ côi, nhưng số tương tác bên
         # dưới sẽ phản ánh payload của message này chứ không phải dữ liệu thực sự đang lưu.
         # Bỏ qua snapshot; lần crawl lại sau sẽ thử lại toàn bộ upsert.
         logger.warning("d1_post_update_failed", platform=platform, external_id=external_id, post_id=post_id)
+
         return False
+
     if changed:
         await _snapshot(post_id, scraped_at, engagement)
     await _save_transcript(platform, external_id, draft, relevance_label, saved_fields["keyword_match"])
     from app.services.stats.stats_summary import record_post
 
     await record_post(platform=platform, keyword_id=keyword_id, scraped_at=scraped_at, is_new=False)
+
     return True
 
 
@@ -545,6 +577,7 @@ async def _save_transcript(
     Bài đang ẩn (not_related/uncertain, hoặc chưa nhãn mà keyword_match=0 - ngược với RELEVANT_POST_SQL) thì không lưu:
     phụ đề dài hàng chục nghìn ký tự, lưu cho bài sẽ bị dọn đi chỉ tốn chỗ trên D1."""
     hidden = relevance_label in ("not_related", "uncertain") or (relevance_label is None and not keyword_match)
+
     if draft.get("transcript") and not hidden:
         from app.repositories.d1.transcripts import save_transcript
 

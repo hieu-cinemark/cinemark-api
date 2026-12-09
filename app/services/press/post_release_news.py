@@ -44,13 +44,16 @@ async def movie_for_news(movie_id: str) -> dict:
             .where(movies.c.id == movie_id)
             .limit(1)
         )
+
     if not rows:
         raise NotFoundError("Movie not found", error_code="movie_not_found")
     movie = rows[0]
+
     if not movie.get("enabled") or not released(movie.get("released_at")):
         raise ValidationError(
             "News is only available for released movies that are being tracked", error_code="news_not_released"
         )
+
     return movie
 
 
@@ -60,6 +63,7 @@ async def cached(movie_id: str) -> dict | None:
 
 async def read_news(movie_id: str) -> dict | None:
     await movie_for_news(movie_id)
+
     return await cached(movie_id)
 
 
@@ -72,16 +76,20 @@ async def refresh_news(movie_id: str, *, force: bool = False) -> dict:
     cache = get_redis_client()
     owner = uuid.uuid4().hex
     lock = PREFIX + movie_id + ":lock"
+
     if not await cache.set(lock, owner, nx=True, ex=600):
         old = await cached(movie_id)
+
         if old:
             return old
         raise ConflictError(
             "News for this movie is already loading; try again later", error_code="news_already_loading"
         )
     old = None
+
     try:
         old = await cached(movie_id)
+
         if (
             not force
             and old
@@ -102,6 +110,7 @@ async def refresh_news(movie_id: str, *, force: bool = False) -> dict:
                 await press_reviews.update_extracted(old, previous_id)
                 return await cached(movie_id) or old
             return old
+
         if not force and await cache.get(PREFIX + movie_id + ":retry"):
             if old:
                 return old
@@ -141,6 +150,7 @@ async def refresh_news(movie_id: str, *, force: bool = False) -> dict:
         # Một snapshot mới vô hiệu hoá phân tích của snapshot cũ.
         await press_reviews.save(result)
         await cache.delete(PREFIX + movie_id + ":retry")
+
         return result
     except Exception:  # lỗi tìm tin giữ snapshot cũ để vẫn xem được
         if old:
@@ -156,6 +166,7 @@ async def _keep_this_movie(title: str, news_query: str, data: dict, press: dict,
     aliases = press_relevance.title_aliases(title)
     next_start = google_news.RSS_PAGE_SIZE
     pagination = press.get("serpapi_pagination")
+
     while (
         settings.google_news_provider == "rss"
         and pagination
@@ -182,15 +193,18 @@ async def tick() -> None:
     if not settings.serpapi_api_key and settings.google_news_provider != "rss":
         return
     cache = get_redis_client()
+
     if not await cache.set(PREFIX + "schedule_scan:hybrid_full_page:v3", "1", nx=True, ex=3600):
         return
     with d1_strict():
         rows = await d1_exec(
             select(movies.c.id, movies.c.released_at).where(movies.c.enabled == 1, movies.c.released_at.is_not(None))
         )
+
     for movie in rows or []:
         if not released(movie.get("released_at")):
             continue
+
         try:
             await refresh_news(movie["id"])
         except Exception:  # noqa: BLE001 - một phim lỗi không chặn phim còn lại

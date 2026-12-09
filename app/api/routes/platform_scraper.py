@@ -40,6 +40,7 @@ def build_run_route(router: APIRouter, platform: str) -> None:
     @router.post("/run", response_model=RunScraperResponse)
     async def run_scraper(payload: RunScraperRequest | None = None) -> RunScraperResponse:
         payload = payload or RunScraperRequest()
+
         if payload.keyword_id is not None:
             keyword = await get_keyword(payload.keyword_id, platform=platform)
             if keyword is None:
@@ -59,6 +60,7 @@ def build_run_route(router: APIRouter, platform: str) -> None:
             return RunScraperResponse(requested=0, published=0)
 
         published = 0
+
         for keyword in keywords:
             ok = await publish_crawl_request(
                 platform=platform,
@@ -82,6 +84,7 @@ def build_run_route(router: APIRouter, platform: str) -> None:
             keyword_id=payload.keyword_id,
             movie_id=payload.movie_id,
         )
+
         return RunScraperResponse(requested=len(keywords), published=published)
 
     @router.get("/job-status", response_model=JobStatus)
@@ -89,8 +92,10 @@ def build_run_route(router: APIRouter, platform: str) -> None:
         # Không bị ẩn khi đang drain - một lần kích hoạt có chủ đích (nurture, comments) vẫn
         # chạy tiếp sau khi bấm Dừng và phải còn hiện ra để dừng được.
         job = await get_running_job(platform)
+
         if job is None:
             return JobStatus(running=False)
+
         return JobStatus(
             running=True,
             keyword=job.get("keyword"),
@@ -106,12 +111,14 @@ def build_run_route(router: APIRouter, platform: str) -> None:
     async def stop_scraper() -> StopScraperResponse:
         stopped = await request_stop(platform)
         logger.info("scraper_stop_requested", platform=platform, stopped=stopped)
+
         return StopScraperResponse(stopped=stopped)
 
     @router.post("/jobs/{run_id}/stop", response_model=StopScraperResponse)
     async def stop_job(run_id: str) -> StopScraperResponse:
         stopped = await cancel_job(platform, run_id)
         logger.info("scraper_job_stop_requested", platform=platform, run_id=run_id, stopped=stopped)
+
         return StopScraperResponse(stopped=stopped)
 
 
@@ -140,19 +147,23 @@ def build_comments_run_route(router: APIRouter, platform: str) -> None:
             raise UnprocessableError(
                 "Anonymous access/unlimited comment pages apply only to Facebook", error_code="comments_facebook_only"
             )
+
         if platform == "facebook" and access_mode == "authenticated" and max_pages == 0:
             raise UnprocessableError(
                 "Authenticated comments require a positive page limit", error_code="comments_page_limit_required"
             )
         post = await post_repo.get_post(post_id)
+
         if post is None:
             raise NotFoundError(f"No post {post_id}", error_code="post_not_found", params={"post_id": post_id})
+
         if post["platform"] != platform:
             raise UpstreamError(
                 f"Post {post_id} is not a {platform} post",
                 error_code="post_platform_mismatch",
                 params={"post_id": post_id, "platform": platform},
             )
+
         if not post.get("url"):
             raise UpstreamError(
                 f"Post {post_id} has no stored url - can't bootstrap a comments crawl without one",
@@ -181,4 +192,5 @@ def build_comments_run_route(router: APIRouter, platform: str) -> None:
             bypass_drain=bypass_drain,
             published=published,
         )
+
         return RunCommentsResponse(published=published)

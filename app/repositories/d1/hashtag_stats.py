@@ -62,4 +62,5 @@ async def latest_by_keyword() -> dict[str, dict]:
         ),
         quiet=True,
     )
+
     return {row["keyword_id"]: row for row in rows or []}

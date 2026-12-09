@@ -165,6 +165,7 @@ def _body(text: str | None) -> str:
     # NFKC đưa Unicode trang trí ("𝐞𝐛𝐞́", chữ full-width) về chữ thường + dấu kết hợp, rồi
     # NFC ghép lại dấu tiếng Việt để _VI_CHARS khớp được.
     folded = unicodedata.normalize("NFC", unicodedata.normalize("NFKC", text or ""))
+
     return _STRIP_RE.sub(" ", folded)
 
 
@@ -178,28 +179,35 @@ def foreign_language_reason(text: str | None, text_language: str | None = None) 
     body = _body(text)
     lowered = body.lower()
     has_vi_chars = any(ch in _VI_CHARS for ch in lowered)
+
     if has_vi_chars:
         return None
 
     lang = (text_language or "").strip().lower()
+
     if lang and lang not in ("vi", "un", "und"):
         return f"platform_language={lang}"
 
     letters = [ch for ch in body if ch.isalpha()]
+
     if len(letters) < _MIN_LETTERS:
         return None
     non_latin = sum(1 for ch in letters if not _is_latin(ch))
+
     if non_latin / len(letters) >= 0.5:
         return "non_latin_script"
 
     words = [unicodedata.normalize("NFD", w).encode("ascii", "ignore").decode() for w in _WORD_RE.findall(lowered)]
+
     if sum(1 for w in words if w in _VI_WORDS):
         return None
     foreign_hits = sum(1 for w in words if w in _FOREIGN_WORDS)
     # "cinetourrr" -> "cinetour": gộp các chữ bị kéo dài trước khi tra.
     film_context = any(re.sub(r"(.)\1{2,}", r"\1", w) in _FILM_CONTEXT_WORDS for w in words)
+
     if len(words) >= 3 and foreign_hits >= 2 and not film_context:
         return "foreign_function_words"
+
     return None
 
 
@@ -209,6 +217,7 @@ def normalize_title(value: str | None) -> str:
     stripped = "".join(
         ch for ch in unicodedata.normalize("NFD", (value or "").lower()) if unicodedata.category(ch) != "Mn"
     )
+
     return re.sub(r"[^a-z0-9]+", " ", stripped.replace("đ", "d")).strip()
 
 
@@ -223,13 +232,16 @@ def squash(value: str) -> str:
 def extract_hashtags(content: str | None) -> set[str]:
     """Các hashtag của bài ở dạng bỏ dấu, viết liền ("#TrạiBuônNgười" -> "traibuonnguoi")."""
     raw = unicodedata.normalize("NFC", content or "")
+
     return {squash(normalize_title(tag)) for tag in re.findall(r"#(\w+)", raw)} - {""}
 
 
 def no_diacritics_reason(text: str | None) -> str | None:
     """ "no_diacritics" khi phần chữ của bài đủ dài (_MIN_LETTERS) mà không có một chữ có dấu tiếng Việt nào."""
     body = _body(text).lower()
+
     if any(ch in _VI_CHARS for ch in body):
         return None
     letters = sum(1 for ch in body if ch.isalpha())
+
     return "no_diacritics" if letters >= _MIN_LETTERS else None

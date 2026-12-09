@@ -1822,6 +1822,7 @@ TABLE_DATABASE = {
 
 def database_of(table: Table) -> str:
     """Alias database của một Table sinh ra (scraper / app / config)."""
+
     for database, metadata in (
         ("scraper", scraper_metadata),
         ("app", app_metadata),

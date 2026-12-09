@@ -50,15 +50,19 @@ def _films_block(films: list[dict[str, Any] | None]) -> tuple[list[str], str]:
     index: dict[str, int] = {}
     blocks: list[str] = []
     tags: list[str] = []
+
     for film in films:
         title = (film or {}).get("title")
+
         if not title:
             tags.append("")
             continue
+
         if title not in index:
             index[title] = len(index) + 1
             blocks.append(f"F{index[title]}:\n{movie_context_block(film or {}, logline_chars=200, max_cast=8)}")
         tags.append(f"[F{index[title]}] ")
+
     return tags, "\n\n".join(blocks) or "(unknown)"
 
 
@@ -68,6 +72,7 @@ def _user_prompt(messages: list[str], films: list[dict[str, Any] | None] | None 
         f"{i}. {tag}{' '.join(m.split())[:MAX_MESSAGE_CHARS]}"
         for i, (m, tag) in enumerate(zip(messages, tags, strict=True), 1)
     ]
+
     return SENTIMENT_DATA_PROMPT.format(
         count=len(messages),
         comments="\n".join(lines),
@@ -80,8 +85,10 @@ def _user_prompt(messages: list[str], films: list[dict[str, Any] | None] | None 
 
 def _label(entry: dict) -> CommentLabel | None:
     sentiment = entry.get("sentiment")
+
     if sentiment not in VALID_SENTIMENTS:
         return None
+
     return {
         "sentiment": sentiment,
         "aspects": parse_aspects(entry.get("aspects")),
@@ -102,25 +109,32 @@ async def _classify_batch(
         )
         parsed = parse_json_response(response)
         results = parsed.get("results") if isinstance(parsed, dict) else None
+
         if not isinstance(results, list):
             raise TypeError(f"unexpected sentiment shape: {str(parsed)[:200]}")
     except Exception as exc:  # noqa: BLE001 - fail open, các comment tạm chưa được phân loại
         logger.warning("llm_sentiment_failed", error=exc, batch_size=len(messages))
+
         return [None] * len(messages)
 
     labels: list[CommentLabel | None] = [None] * len(messages)
+
     for position, entry in enumerate(results, 1):
         if not isinstance(entry, dict):
             continue
         index, label = entry.get("i"), _label(entry)
+
         if index is None and len(results) == len(messages):
             # Model bỏ số thứ tự nhưng vẫn trả đủ, đúng thứ tự: chấp nhận.
             index = position
+
         if isinstance(index, int) and 1 <= index <= len(messages) and label is not None:
             labels[index - 1] = label
     missing = labels.count(None)
+
     if missing:
         logger.warning("llm_sentiment_incomplete", missing=missing, batch_size=len(messages))
+
     return labels
 
 
@@ -140,6 +154,7 @@ async def classify_comments(
 
     # 1. Luật (chỉ emoji, quá ngắn, chỉ tag bạn bè) - chạy cả khi AI tắt; không có khía cạnh.
     rest = []
+
     for i, m in todo:
         if (sentiment := rule_sentiment(m)) is not None:
             stage = "hong" if is_tag_or_icon(m) else "khac"
@@ -159,8 +174,10 @@ async def classify_comments(
     #    Lượt chỉ bổ sung khía cạnh/giai đoạn (home_model=False) bỏ qua bước này. Bình luận khi tắt AI
     #    (settings.comment_ai_enabled=False): ViSoBERT quyết mọi câu, không ngưỡng, và dừng ở đây.
     home_only = kind == "comment" and not settings.comment_ai_enabled
+
     if rest and home_model:
         predictions = await visobert.predict([m for _, m in rest])
+
         if predictions is not None:
             min_confidence = 0.0 if home_only else settings.visobert_min_confidence
             for (i, _), (sentiment, confidence) in zip(rest, predictions, strict=True):
@@ -168,11 +185,14 @@ async def classify_comments(
                     labels[i] = {"sentiment": sentiment, "aspects": [], "stage": "khac", "source": "visobert"}
                     routed["visobert"] += 1
             rest = [(i, m) for i, m in rest if labels[i] is None]
+
     if home_only:
         if rest:
             routed["unlabelled_no_ai"] = len(rest)  # model không dùng được (thiếu torch/thư mục) - để lượt sau
+
         if routed:
             logger.info("sentiment_routed", **routed)
+
         return _with_cinema_visits(messages, labels, kind)
 
     # 4. Ca khó -> chat LLM (nhà cung cấp AI đang chọn), chỉ khi AI đang bật.
@@ -186,8 +206,10 @@ async def classify_comments(
         await remember_comment_labels(done)
         routed["llm"] = len(done)
         routed["llm_failed"] = len(rest) - len(done)
+
     if routed:
         logger.info("sentiment_routed", **routed)
+
     return _with_cinema_visits(messages, labels, kind)
 
 
@@ -196,10 +218,12 @@ def _with_cinema_visits(
 ) -> list[CommentLabel | None]:
     if kind != "comment":
         return labels
+
     for message, label in zip(messages, labels, strict=True):
         if not message or label is None or label.get("source") == "rule":
             continue
         # Ưu tiên nhãn theo ngữ cảnh của AI/cache; chỉ bổ sung khi còn thiếu chủ đề này.
         if not any(tag.startswith("di_rap:") for tag in label["aspects"]) and (tag := cinema_visit_aspect(message)):
             label["aspects"] = [*label["aspects"], tag]
+
     return labels

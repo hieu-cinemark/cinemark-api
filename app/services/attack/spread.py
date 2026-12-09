@@ -17,6 +17,7 @@ def _channel(row: dict[str, Any]) -> str:
     found = channel_of_post(
         {"url": row.get("post_url"), "platform": row.get("platform"), "author": row.get("post_author")}
     )
+
     return f"{row.get('platform')}:{found['handle']}" if found else f"post:{row['post_id']}"
 
 
@@ -24,12 +25,14 @@ def spread_of(cluster: dict[str, Any], by_id: dict[str, dict[str, Any]]) -> dict
     items = [by_id[i] for i in cluster.get("member_ids", []) if i in by_id]
     first_by_post: dict[str, datetime] = {}
     per_post: dict[str, int] = {}
+
     for r in sorted(items, key=lambda r: r["posted_at"]):
         first_by_post.setdefault(r["post_id"], datetime.fromisoformat(r["posted_at"]))
         per_post[r["post_id"]] = per_post.get(r["post_id"], 0) + 1
     order = sorted(first_by_post.values())
     minutes = round((order[9] - order[0]).total_seconds() / 60) if len(order) >= 10 else None
     top_share = max(per_post.values()) / len(items) if items else 0.0
+
     return {
         "sample": cluster.get("sample", ""),
         "posts": len(first_by_post),
@@ -49,9 +52,11 @@ def spread_signal(rows: list[dict[str, Any]], clusters: list[dict[str, Any]]) ->
         for c, s in zip(clusters, spreads, strict=False)
         if s["channels"] >= MIN_CHANNELS or s["platforms"] >= MIN_PLATFORMS
     ]
+
     if not wide:
         return Signal(key="spread", fired=False, strong=False, score=0.0, detail={"spread": spreads})
     cluster, top = max(wide, key=lambda pair: pair[1]["channels"])
+
     return Signal(
         key="spread",
         fired=True,

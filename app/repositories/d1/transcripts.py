@@ -25,6 +25,7 @@ logger = get_logger(__name__)
 
 def transcript_text(value: Any) -> str:
     """Nội dung transcript trong message / draft (dict {text, ...}), hoặc chuỗi rỗng."""
+
     return str(value.get("text") or "").strip() if isinstance(value, dict) else ""
 
 
@@ -37,11 +38,13 @@ def transcript_has_film_context(draft: dict[str, Any], movie: dict[str, Any] | N
     from app.services.relevance.relevance_rules import has_film_context
 
     text = transcript_text(draft.get("transcript"))
+
     return bool(text) and has_film_context(text[:CONTEXT_CHARS], movie)
 
 
 async def save_transcript(platform: str, external_id: str, transcript: dict[str, Any]) -> bool:
     text = transcript_text(transcript)
+
     if not text or not external_id:
         return False
     stmt = insert(post_transcripts).values(
@@ -58,14 +61,18 @@ async def save_transcript(platform: str, external_id: str, transcript: dict[str,
         index_elements=[post_transcripts.c.platform, post_transcripts.c.external_id],
         set_={name: new[name] for name in ("language", "generated", "text", "char_count", "fetched_at")},
     )
+
     if await d1_exec(stmt) is None:
         logger.warning("transcript_save_failed", platform=platform, external_id=external_id)
+
         return False
+
     return True
 
 
 async def load_texts(platform: str, external_ids: list[str], chars: int) -> dict[str, str]:
     """{external_id: `chars` ký tự đầu của transcript}. Lỗi / chưa có bảng thì rỗng (chỗ gọi vẫn đọc tiêu đề)."""
+
     if not external_ids:
         return {}
     t = post_transcripts
@@ -75,4 +82,5 @@ async def load_texts(platform: str, external_ids: list[str], chars: int) -> dict
         ),
         quiet=True,
     )
+
     return {row["external_id"]: row["text"] for row in rows or [] if row.get("text")}

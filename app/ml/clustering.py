@@ -21,12 +21,15 @@ def kmeans(x: np.ndarray, k: int, iters: int = 30, seed: int = 13) -> list[Clust
     rng = np.random.default_rng(seed)
     k = min(k, len(x))
     centers = x[rng.choice(len(x), k, replace=False)].copy()
+
     for _ in range(iters):
         assign = (x @ centers.T).argmax(1)
+
         for j in range(k):
             members = x[assign == j]
             if len(members):
                 c = members.mean(0)
                 centers[j] = c / np.linalg.norm(c)
     assign = (x @ centers.T).argmax(1)
+
     return [Cluster(j, np.where(assign == j)[0], centers[j]) for j in range(k) if (assign == j).any()]

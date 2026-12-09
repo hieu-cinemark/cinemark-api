@@ -68,6 +68,7 @@ class _OpenTrack:
 
     def mean_embedding(self) -> np.ndarray:
         """Embedding trung bình, chuẩn hoá lại L2. Có mặt nhìn thẳng thì chỉ dùng các mặt đó, không thì dùng tất cả."""
+
         if self.has_frontal:
             total = self.embedding_sum_frontal
         else:
@@ -83,6 +84,7 @@ class _OpenTrack:
 
 def _is_similar_frame(small_gray: np.ndarray, previous: np.ndarray | None) -> bool:
     """True nếu khung gần như giống khung đã giữ trước đó (cảnh tĩnh)."""
+
     if previous is None:
         return False
 
@@ -118,14 +120,18 @@ def _crop_face(frame: np.ndarray, face: Face) -> bytes:
         max(0, round(top * height)) : min(height, round((top + box_height) * height)),
         max(0, round(left * width)) : min(width, round((left + box_width) * width)),
     ]
+
     if not crop.size:
         raise ValueError("Face crop is empty")
     scale = 320 / max(crop.shape[:2])
+
     if scale < 1:
         crop = cv2.resize(crop, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
     ok, jpeg = cv2.imencode(".jpg", crop)
+
     if not ok:
         raise ValueError("Could not encode face crop")
+
     return jpeg.tobytes()
 
 
@@ -136,6 +142,7 @@ def _is_video_core(frame: np.ndarray, face: Face, th: FaceThresholds) -> bool:
     # Đo cỡ mặt trên ảnh đã thu về MAX_SIDE như pipeline ảnh, không phải khung 4K gốc
     # (không thì mặt trong video 4K được tính to gấp ~2,4 lần so với cùng mặt trong ảnh).
     scale = MAX_SIDE / max(height, width)
+
     if scale > 1:
         scale = 1.0
 
@@ -177,6 +184,7 @@ def _add_face(
             has_frontal=face_is_frontal,
         )
         open_tracks.append(best_track)
+
         return best_track
 
     best_track.t_last_ms = t_ms
@@ -200,6 +208,7 @@ def _add_face(
 
 def _output_size(width: int, height: int, rotation: int) -> tuple[int, int]:
     """Kích thước khung ra: xoay 90/270 thì đổi chỗ rộng/cao, cạnh dài thu về tối đa MAX_SIDE, làm tròn về số chẵn."""
+
     if abs(rotation) % 180 == 90:
         width, height = height, width
 
@@ -217,19 +226,25 @@ def _output_size(width: int, height: int, rotation: int) -> tuple[int, int]:
 
 def _parse_rate(value: object) -> float | None:
     """Chuyển chuỗi frame rate '30000/1001' hoặc '25' sang float dương."""
+
     if not isinstance(value, str) or not value:
         return None
+
     if "/" in value:
         num, _, den = value.partition("/")
+
         try:
             n, d = float(num), float(den)
         except ValueError:
             return None
+
         return n / d if d > 0 and n > 0 else None
+
     try:
         rate = float(value)
     except ValueError:
         return None
+
     return rate if rate > 0 else None
 
 
@@ -269,6 +284,7 @@ def _probe_video(path: str) -> tuple[int, int, int, int | None]:
             break
     else:
         raw_rotate = (stream.get("tags") or {}).get("rotate")
+
         if raw_rotate is not None:
             try:
                 rotation = round(float(raw_rotate))
@@ -277,6 +293,7 @@ def _probe_video(path: str) -> tuple[int, int, int, int | None]:
 
     duration_ms: int | None = None
     raw_duration = stream.get("duration") or (payload.get("format") or {}).get("duration")
+
     if raw_duration is not None:
         try:
             sec = float(raw_duration)
@@ -287,10 +304,12 @@ def _probe_video(path: str) -> tuple[int, int, int, int | None]:
 
     if duration_ms is None and stream.get("nb_frames") is not None:
         rate = _parse_rate(stream.get("r_frame_rate"))
+
         try:
             frames = int(stream["nb_frames"])
         except ValueError, TypeError:
             frames = 0
+
         if rate and frames > 0:
             duration_ms = ceil(frames * 1000 / rate)
 
@@ -304,6 +323,7 @@ def _frames_ffmpeg(
     probe: tuple[int, int, int] | None = None,
 ) -> Iterator[tuple[int, np.ndarray]]:
     """Giải mã bằng ffmpeg, xuất mỗi sample_every_ms một khung BGR đã thu nhỏ. Khung thứ i có t_ms = i * sample_every_ms."""
+
     if probe is None:
         width, height, rotation, _ = _probe_video(path)
     else:
@@ -429,6 +449,7 @@ def analyze_video(
     Sau đó mỗi track được xử lý như một mặt ảnh (embedding trung bình đi qua assign giống ảnh),
     rồi lưu media_faces với t_start_ms / t_end_ms.
     """
+
     if min(sample_every_ms, max_frames, min_hits) <= 0:
         raise ValueError("Sampling options must be positive")
     th = th or FaceThresholds()

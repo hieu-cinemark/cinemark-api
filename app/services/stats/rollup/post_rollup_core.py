@@ -34,14 +34,18 @@ def seen_cutoff(day: str, age: int) -> int:
 
 def num(value: Any) -> int | float:
     """Number(value) || 0 của JS: None, chuỗi rỗng/không phải số và NaN đều thành 0."""
+
     if value is None or isinstance(value, bool):
         return int(value or 0)
+
     try:
         number = float(value)
     except TypeError, ValueError:
         return 0
+
     if math.isnan(number) or number == 0:
         return 0
+
     return int(number) if number.is_integer() else number
 
 
@@ -51,12 +55,16 @@ _YOUTUBE_HANDLE = re.compile(r"youtube\.com/@([^/?#]+)")
 def rollup_handle(platform: str, author: str | None, url: str | None) -> str:
     """Handle tra hạng tác giả - như extractHandle của Worker. channels.extract_handle chưa có nhánh YouTube (handle '@ten' bỏ
     dấu @) nên thêm ở đây cho khớp."""
+
     if platform == "youtube":
         from_author = re.sub(r"^@+", "", (author or "").lower())
+
         if from_author:
             return from_author
         match = _YOUTUBE_HANDLE.search(url or "")
+
         return match.group(1).lower() if match else ""
+
     return extract_handle(platform, author, url)
 
 
@@ -84,6 +92,7 @@ class _Acc:
         organic = 1 if post["organic"] else 0
         key = (post["movie_id"], post["platform"], organic, age)
         row = self.rows.get(key)
+
         if row is None:
             row = RollupRow(post["movie_id"], post["platform"], organic, age)
             self.rows[key] = row
@@ -101,20 +110,25 @@ def build_rollup_rows(
     posts: {id, movie_id, platform, scraped_at, replies, shares, views, organic}; snapshots: {post_id, recorded_at, replies, shares,
     views}; now: mili giây."""
     by_post: dict[str, list[tuple[int, dict[str, Any]]]] = {}
+
     for snapshot in snapshots:
         at = parse_ms(snapshot.get("recorded_at"))
+
         if at is None:
             continue
         by_post.setdefault(snapshot["post_id"], []).append((at, snapshot))
+
     for items in by_post.values():
         items.sort(key=lambda item: item[0])
 
     acc = _Acc()
     ages = [age for age in SEEN_AGES if seen_cutoff(day, age) <= now]
+
     for post in posts:
         acc.add(post, CURRENT_AGE, post.get("replies"), post.get("shares"), post.get("views"))
         items = by_post.get(post["id"])
         scraped_at = parse_ms(post.get("scraped_at"))
+
         for age in ages:
             cutoff = seen_cutoff(day, age)
             if not items:
@@ -128,19 +142,25 @@ def build_rollup_rows(
                 latest = snapshot
             if latest is not None:
                 acc.add(post, age, latest.get("replies"), latest.get("shares"), latest.get("views"))
+
     return list(acc.rows.values())
 
 
 def refresh_every(age: int) -> int:
     """Nhịp tính lại một ngày đăng theo tuổi (ngày) của nó."""
+
     if age <= 1:
         return 30 * MINUTE_MS
+
     if age <= 3:
         return HOUR_MS
+
     if age <= 14:
         return 6 * HOUR_MS
+
     if age <= 60:
         return 24 * HOUR_MS
+
     return 7 * 24 * HOUR_MS
 
 
@@ -149,12 +169,16 @@ def next_rollup_day(computed: dict[str, int], now: int) -> tuple[str, bool] | No
     của nó. None khi mọi ngày đều còn mới."""
     today = day_start(day_label(now))
     due: tuple[str, int] | None = None
+
     for age in range(BACKFILL_DAYS):
         day = day_label(today - age * DAY_MS)
         at = computed.get(day)
+
         if at is None:
             return day, True
         late = now - at - refresh_every(age)
+
         if late >= 0 and (due is None or late > due[1]):
             due = (day, late)
+
     return (due[0], False) if due else None

@@ -17,6 +17,7 @@ _purge_running = False
 
 async def _run_purge(triggered_by: str) -> None:
     global _purge_running
+
     try:
         await run_purge(triggered_by=triggered_by)
     except Exception as exc:  # noqa: BLE001 - lượt dọn bài lỗi chỉ báo lỗi (Telegram), không làm sập scheduler
@@ -27,10 +28,12 @@ async def _run_purge(triggered_by: str) -> None:
 
 def _start(triggered_by: str) -> bool:
     global _purge_running
+
     if _purge_running:
         return False
     _purge_running = True
     spawn(_run_purge(triggered_by))
+
     return True
 
 
@@ -40,10 +43,12 @@ async def cleanup_tick() -> None:
     # Tham số lưu trên dashboard ưu tiên hơn mặc định từ env (resolve_cleanup_settings).
     cfg = await resolve_cleanup_settings()
     now = now_vn()
+
     if not cfg["enabled"] or not is_due(cfg["run_time"], now):
         return
     today = now.date().isoformat()
     redis = get_redis_client()
+
     if await redis.get(_PURGE_KEY) == today:
         return
     await redis.set(_PURGE_KEY, today, ex=3 * 24 * 60 * 60)
@@ -53,6 +58,7 @@ async def cleanup_tick() -> None:
 
 async def run_purge_now() -> bool:
     """Kích hoạt tay từ dashboard. False nếu đang có lượt chạy (dashboard báo cho người dùng thay vì chờ mãi)."""
+
     return _start("manual")
 
 

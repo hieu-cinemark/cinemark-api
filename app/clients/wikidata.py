@@ -46,22 +46,27 @@ async def sparql(query: str) -> list[dict[str, Any]]:
             raise UpstreamError(
                 "Could not reach Wikidata", error_code="external_unreachable", params={"source": "Wikidata"}
             ) from None
+
     if response.status_code == 429:
         raise UpstreamError("Wikidata is rate limiting requests, try again shortly", error_code="wikidata_rate_limited")
+
     if response.status_code >= 500:
         raise UpstreamError(
             "Wikidata query timed out or failed (narrow the country/year range)", error_code="wikidata_query_failed"
         )
+
     if response.status_code >= 400:
         raise UpstreamError(
             f"Wikidata rejected the query (HTTP {response.status_code})",
             error_code="wikidata_query_rejected",
             params={"status": response.status_code},
         )
+
     try:
         bindings = response.json()["results"]["bindings"]
     except ValueError, KeyError:
         raise UpstreamError("Wikidata returned an invalid response", error_code="wikidata_invalid_response") from None
+
     return [{key: value.get("value") for key, value in row.items()} for row in bindings]
 
 
@@ -77,6 +82,7 @@ async def search_ids(query: str, limit: int) -> list[str]:
         "srlimit": limit,
         "srsearch": f"{term} haswbstatement:P31=Q11424",
     }
+
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(SEARCH_TIMEOUT_SECONDS)) as client:
             response = await client.get(SEARCH_URL, params=params, headers={"User-Agent": USER_AGENT})
@@ -86,15 +92,18 @@ async def search_ids(query: str, limit: int) -> list[str]:
         raise UpstreamError("Wikidata search timed out", error_code="wikidata_search_timeout") from None
     except httpx.HTTPError, ValueError, KeyError:
         raise UpstreamError("Wikidata search failed", error_code="wikidata_search_failed") from None
+
     return [hit["title"] for hit in hits if _QID.match(str(hit.get("title", "")))]
 
 
 async def search_movies(query: str, *, limit: int, lang: str) -> list[dict[str, Any]]:
     """Tìm phim theo tên hoặc IMDb ID, kèm chi tiết, giữ thứ tự độ khớp."""
     ids = await search_ids(query, limit)
+
     if not ids:
         return []
     by_id = {item["wikidata_id"]: item for item in await movie_details(ids, lang=lang)}
+
     return [by_id[i] for i in ids if i in by_id]
 
 
@@ -111,8 +120,10 @@ async def movies_by_country(
 ) -> list[dict[str, Any]]:
     """Phim của một quốc gia (mã ISO 3166-1 alpha-2, vd VN, US, KR), mới phát hành trước, kèm chi tiết."""
     filters = []
+
     if year_from:
         filters.append(f"YEAR(?d) >= {int(year_from)}")
+
     if year_to:
         filters.append(f"YEAR(?d) <= {int(year_to)}")
     date_filter = f"FILTER({' && '.join(filters)})" if filters else ""
@@ -125,10 +136,12 @@ async def movies_by_country(
 }} GROUP BY ?m ORDER BY DESC(?released) LIMIT {int(limit)} OFFSET {int(offset)}"""
     )
     ids = [_qid(row["m"]) for row in page if row.get("m")]
+
     if not ids:
         return []
     details = await movie_details(ids, lang=lang)
     by_id = {item["wikidata_id"]: item for item in details}
+
     return [by_id[i] for i in ids if i in by_id]
 
 
@@ -159,6 +172,7 @@ async def movie_details(ids: list[str], *, lang: str) -> list[dict[str, Any]]:
   SERVICE wikibase:label {{ bd:serviceParam wikibase:language "{langs}". }}
 }}"""
     )
+
     return [
         {
             "wikidata_id": _qid(row.get("m")),

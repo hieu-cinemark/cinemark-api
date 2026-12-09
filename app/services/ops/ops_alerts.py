@@ -51,8 +51,10 @@ def _repeat_ttl() -> int:
 
 def parse_time(value: Any) -> datetime | None:
     """ISO (có/không múi giờ, 'Z', dấu cách thay 'T') hoặc epoch giây/mili giây -> datetime UTC. Không đọc được -> None."""
+
     if value is None or value == "":
         return None
+
     try:
         if isinstance(value, int | float) or (isinstance(value, str) and value.replace(".", "", 1).isdigit()):
             seconds = float(value)
@@ -62,6 +64,7 @@ def parse_time(value: Any) -> datetime | None:
         parsed = datetime.fromisoformat(str(value).strip())
     except ValueError, OverflowError, OSError:
         return None
+
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 
 
@@ -71,13 +74,16 @@ def parse_time(value: Any) -> datetime | None:
 def omar_quota_alerts(usage: dict[str, Any] | None, now: datetime) -> list[Alert]:
     """Sinh cảnh báo Telegram từ `usage` của Omar: dùng quá `ops_omar_quota_alert_pct`% hạn mức ngày khi còn lâu mới reset
     (chạy liên tục dùng hết hạn mức là bình thường) và gói sắp / đã hết hạn. Mỗi cảnh báo có khoá chống lặp theo ngày."""
+
     if not usage:
         return []
     alerts: list[Alert] = []
     today = vn_day(now)
     day = usage.get("day") or {}
+
     try:
         limit = int(day.get("limit") or 0)
+
         if day.get("used") is not None:
             used = int(day["used"])
         elif day.get("remaining") is not None:
@@ -86,6 +92,7 @@ def omar_quota_alerts(usage: dict[str, Any] | None, now: datetime) -> list[Alert
             used = 0
     except TypeError, ValueError:
         limit, used = 0, 0
+
     try:
         resets_in = float(day.get("resets_in") or 0)
     except TypeError, ValueError:
@@ -93,6 +100,7 @@ def omar_quota_alerts(usage: dict[str, Any] | None, now: datetime) -> list[Alert
     # Chế độ chạy liên tục cố ý dùng hết hạn mức mỗi ngày - chỉ báo khi CẠN SỚM (còn hơn ops_omar_quota_early_hours giờ
     # mới reset), tức hạn mức không đủ cho cả ngày.
     early = resets_in >= settings.ops_omar_quota_early_hours * 3600
+
     if limit > 0 and early and used * 100 >= settings.ops_omar_quota_alert_pct * limit:
         alerts.append(
             Alert(
@@ -103,9 +111,11 @@ def omar_quota_alerts(usage: dict[str, Any] | None, now: datetime) -> list[Alert
             )
         )
     expires = parse_time(usage.get("expires_at"))
+
     if expires is not None:
         days_left = (expires - now).total_seconds() / DAY_SECONDS
         when = expires.astimezone(VN_TZ).strftime("%H:%M %d/%m/%Y")
+
         if days_left <= 0:
             tier, text = "expired", f"🚨 Gói Omar ({usage.get('plan') or '?'}) ĐÃ HẾT HẠN lúc {when}. Gia hạn ngay."
         elif days_left <= 1:
@@ -115,24 +125,31 @@ def omar_quota_alerts(usage: dict[str, Any] | None, now: datetime) -> list[Alert
             text = f"⚠️ Gói Omar ({usage.get('plan') or '?'}) hết hạn sau {int(days_left)} ngày ({when})."
         else:
             tier, text = None, ""
+
         if tier:
             alerts.append(Alert(f"omar_expiry:{tier}:{today}", _DAY_TTL_SECONDS, text))
+
     return alerts
 
 
 def omar_error_alert(status: dict[str, Any] | None, now: datetime) -> Alert | None:
     """Lượt Omar đang chạy, hoặc kết thúc trong 1 giờ qua, có tỉ lệ request lỗi cao."""
+
     if not status:
         return None
+
     if not status.get("running"):
         finished = parse_time(status.get("finished_at"))
+
         if finished is None or (now - finished).total_seconds() > 3600:
             return None
     stats = status.get("stats") or {}
     ok, failed = int(stats.get("requests") or 0), int(stats.get("failed") or 0)
     attempts = ok + failed
+
     if attempts < settings.ops_omar_error_min_attempts or failed / attempts <= settings.ops_omar_error_rate_alert:
         return None
+
     return Alert(
         "omar_error_rate",
         _repeat_ttl(),
@@ -145,9 +162,11 @@ def omar_error_alert(status: dict[str, Any] | None, now: datetime) -> Alert | No
 def drought_alert(kind: str, label: str, last: Any, now: datetime, hours: float) -> Alert | None:
     """kind: khoá ngắn ('posts_tiktok'); label: mô tả tiếng Việt. last: MAX(scraped_at) - None khi bảng rỗng."""
     last_at = parse_time(last)
+
     if last_at is not None and (now - last_at).total_seconds() < hours * 3600:
         return None
     since = last_at.astimezone(VN_TZ).strftime("%H:%M %d/%m") if last_at else "chưa từng"
+
     return Alert(
         f"drought:{kind}",
         _repeat_ttl(),
@@ -159,6 +178,7 @@ def wallet_alert(provider: str, last_error_at: float | None, now_ts: float, deta
     if last_error_at is None or now_ts - last_error_at > settings.ops_ai_wallet_window_hours * 3600:
         return None
     ago = max(0, int((now_ts - last_error_at) // 60))
+
     return Alert(
         f"ai_wallet:{provider}",
         _repeat_ttl(),
@@ -172,9 +192,11 @@ _WALLET_CODES = ("vnd_balance_exhausted", "insufficient_quota", "insufficient_ba
 
 def is_ai_wallet_error(exc: BaseException) -> bool:
     """openai.APIStatusError 402, hoặc mã lỗi hết số dư (OpenAI trả insufficient_quota kèm 429)."""
+
     if getattr(exc, "status_code", None) == 402:
         return True
     blob = f"{getattr(exc, 'code', '') or ''} {exc}".lower()
+
     return any(code in blob for code in _WALLET_CODES)
 
 
@@ -193,6 +215,7 @@ async def _record_wallet_error(provider: str, detail: str) -> None:
 
 async def note_ai_wallet_error(provider: str, exc: BaseException) -> None:
     """Gọi trong except của app.ai.providers.client.call_ai."""
+
     if settings.ops_alerts_enabled and is_ai_wallet_error(exc):
         await _record_wallet_error(provider, f"{getattr(exc, 'status_code', '')} {exc}".strip())
 
@@ -202,10 +225,12 @@ async def note_ai_wallet_error(provider: str, exc: BaseException) -> None:
 
 async def _fire(alert: Alert) -> bool:
     """Gửi nếu chưa gửi cùng khoá trong TTL. True khi đã gửi."""
+
     if not await get_redis_client().set(f"{_ALERT_PREFIX}{alert.key}", "1", nx=True, ex=max(60, alert.ttl)):
         return False
     logger.warning("ops_alert_sent", alert=alert.key, text=alert.text)
     await send_telegram_message(alert.text)
+
     return True
 
 
@@ -215,11 +240,14 @@ async def _omar_alerts(now: datetime) -> list[Alert]:
 
     alerts: list[Alert] = []
     error = omar_error_alert(omar_tiktok.round_status(), now)
+
     if error:
         alerts.append(error)
     api_key = ((await get_omar_api_settings() or {}).get("api_key") or "").strip()
+
     if api_key:
         alerts += omar_quota_alerts(await omar_tiktok.fetch_usage(api_key), now)
+
     return alerts
 
 
@@ -239,37 +267,47 @@ async def _drought_alerts(now: datetime) -> list[Alert]:
         ),
         ("comments", "comment", select(func.max(comments.c.scraped_at).label("last")), "comment"),
     )
+
     for kind, label, query, which in checks:
         rows = await d1_exec(query)
+
         if rows is None:  # D1 chưa cấu hình / lỗi: không kết luận được
             continue
         hours = settings.ops_post_drought_hours if which == "post" else settings.ops_comment_drought_hours
         alert = drought_alert(kind, label, (rows[0] if rows else {}).get("last"), now, hours)
+
         if alert:
             alerts.append(alert)
+
     return alerts
 
 
 async def _wallet_providers(redis: Any) -> list[str]:
     """Các nhà cung cấp AI đã ghi mốc ví hết tiền (khoá ops:wallet:<nhà cung cấp>)."""
     keys = [k async for k in redis.scan_iter(match=f"{_WALLET_PREFIX}*")]
+
     return sorted(str(k).removeprefix(_WALLET_PREFIX) for k in keys)
 
 
 async def _ai_alerts(now: datetime) -> list[Alert]:
     redis = get_redis_client()
     alerts: list[Alert] = []
+
     for provider in await _wallet_providers(redis):
         raw = await redis.get(f"{_WALLET_PREFIX}{provider}")
+
         if not raw:
             continue
         ts, _, detail = str(raw).partition("|")
+
         try:
             alert = wallet_alert(provider, float(ts), now.timestamp(), detail)
         except ValueError:
             continue  # mục cảnh báo hỏng: bỏ qua
+
         if alert:
             alerts.append(alert)
+
     return alerts
 
 
@@ -277,10 +315,12 @@ async def run_checks() -> int:
     """Chạy mọi nhóm kiểm tra (nhóm này lỗi không chặn nhóm khác). Trả về số cảnh báo đã gửi."""
     now = datetime.now(tz=UTC)
     sent = 0
+
     for name, check in (("omar", _omar_alerts), ("drought", _drought_alerts), ("ai", _ai_alerts)):
         try:
             for alert in await check(now):
                 sent += int(await _fire(alert))
         except Exception as exc:  # noqa: BLE001 - lượt sau thử lại
             logger.error("ops_alert_check_failed", check=name, error=exc)
+
     return sent

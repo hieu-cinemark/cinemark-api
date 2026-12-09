@@ -142,9 +142,11 @@ async def _sample_posts(movie_id: str) -> list[str]:
         or []
     )
     contents = []
+
     for row in rows:
         if row.get("content"):
             contents.append(" ".join(str(row["content"]).split()))
+
     return contents
 
 
@@ -154,32 +156,40 @@ async def _generate_queries(movie: dict[str, Any], existing: list[str]) -> list[
     samples = await _sample_posts(movie["id"])
     existing_text = ", ".join(existing[:20]) or "(chưa có)"
     sample_lines = []
+
     for text in samples:
         sample_lines.append(f"- {text}")
     user = f"{movie_context_block(movie)}\nCâu đang có: {existing_text}\n\nBài mẫu:\n" + "\n".join(sample_lines)
     raw = await call_llm(task=GENERATE_TASK, system_prompt=GENERATE_PROMPT, user_prompt=user, max_tokens=4000)
     parsed = parse_json_response(raw)
     queries = None
+
     if isinstance(parsed, dict):
         queries = parsed.get("queries")
+
     if not isinstance(queries, list):
         queries = []
 
     result = []
+
     for query in queries:
         text = " ".join(str(query).split()).strip(" .,-")
+
         if text and not text.startswith("#") and 2 <= len(text.split()) <= 8 and len(text) <= 80:
             result.append(text)
+
     return result[:MAX_GENERATED]
 
 
 def _key(value: str) -> str:
     """Khoá so sánh câu truy vấn: tên đã chuẩn hoá, bỏ khoảng trắng. Trả về chuỗi."""
+
     return normalize_title(value).replace(" ", "")
 
 
 def _search_title(title: str) -> str:
     """Tên phim để gõ vào ô tìm kiếm: bỏ phần trong ngoặc ("QUỶ ĂN TẠNG 4: HỔ TINH (Tee Yod)")."""
+
     return re.sub(r"\s*\([^)]*\)", "", title).strip()
 
 
@@ -187,23 +197,29 @@ def candidate_queries(movie: dict[str, Any]) -> list[str]:
     """Câu truy vấn ứng viên của phim: theo QUERY_TEMPLATES rồi "<diễn viên> <tên>" cho MAX_CAST diễn viên đầu. Trả về
     list không trùng, rỗng nếu phim không có tên."""
     title = _search_title(str(movie.get("title") or ""))
+
     if not title:
         return []
     queries = []
+
     for template in QUERY_TEMPLATES:
         queries.append(template.format(title=title))
+
     for actor in cast_list(movie.get("cast"))[:MAX_CAST]:
         queries.append(f"{actor} {title}")
+
     return list(dict.fromkeys(queries))
 
 
 def _days_from_release(movie: dict[str, Any], now: datetime) -> float:
     """Khoảng cách (giây, luôn dương) từ ngày khởi chiếu tới `now`; phim chưa có ngày hợp lệ thì vô cực (xếp cuối). Trả về
     float."""
+
     try:
         day = datetime.fromisoformat(str(movie.get("released_at") or "")[:10]).replace(tzinfo=UTC)
     except ValueError:
         return float("inf")
+
     return abs((day - now).total_seconds())
 
 
@@ -211,10 +227,12 @@ def _active(movie: dict[str, Any], now: datetime) -> bool:
     """Phim còn quanh thời gian chiếu (ACTIVE_BEFORE/AFTER_DAYS quanh released_at) không; chưa có ngày chiếu thì vẫn xét.
     Trả về True/False."""
     released = str(movie.get("released_at") or "")[:10]
+
     try:
         day = datetime.fromisoformat(released).replace(tzinfo=UTC)
     except ValueError:
         return True  # chưa có ngày chiếu: vẫn xét
+
     return now - timedelta(days=ACTIVE_AFTER_DAYS) <= day <= now + timedelta(days=ACTIVE_BEFORE_DAYS)
 
 
@@ -222,11 +240,13 @@ async def _ask_ai(movie: dict[str, Any], queries: list[str], other_titles: Itera
     """Hỏi AI chấm từng câu truy vấn của phim. Trả về {khoá câu (_key): {verdict, confidence, reason}} cho các câu AI trả
     verdict hợp lệ (film / ambiguous / wrong)."""
     others = []
+
     for other_title in other_titles:
         if other_title != movie.get("title"):
             others.append(other_title)
     others = others[:40]
     query_lines = []
+
     for query in queries:
         query_lines.append(f"- {query}")
     user = (
@@ -237,23 +257,28 @@ async def _ask_ai(movie: dict[str, Any], queries: list[str], other_titles: Itera
     raw = await call_llm(task=TASK, system_prompt=SYSTEM_PROMPT, user_prompt=user, max_tokens=6000)
     parsed = parse_json_response(raw)
     results = None
+
     if isinstance(parsed, dict):
         results = parsed.get("results")
+
     if not isinstance(results, list):
         results = []
 
     out: dict[str, dict[str, Any]] = {}
+
     for entry in results:
         if not isinstance(entry, dict):
             continue
         key = _key(str(entry.get("query") or ""))
         verdict = str(entry.get("verdict") or "").strip().lower()
+
         if key and verdict in {"film", "ambiguous", "wrong"}:
             try:
                 confidence = max(0, min(100, int(float(entry.get("confidence") or 0))))
             except TypeError, ValueError:
                 confidence = 0
             out[key] = {"verdict": verdict, "confidence": confidence, "reason": str(entry.get("reason") or "")}
+
     return out
 
 
@@ -267,6 +292,7 @@ async def _prune(dry_run: bool) -> int:
     found = select(func.count()).where(posts.c.keyword_id == decision_cols.keyword_id).scalar_subquery()
     released = select(movies_table.c.released_at).where(movies_table.c.id == decision_cols.movie_id).scalar_subquery()
     selected_columns = []
+
     for name in ("movie_id", "tag", "display", "source", "seen", "keyword_id", "decided_at"):
         selected_columns.append(decision_cols[name])
     rows = await d1_exec(
@@ -282,6 +308,7 @@ async def _prune(dry_run: bool) -> int:
         )
     )
     yields: dict[str, dict[str, Any]] = {}
+
     for platform in PLATFORMS:
         try:
             yields.update(await keyword_yields(platform))
@@ -291,11 +318,13 @@ async def _prune(dry_run: bool) -> int:
     # Phim chưa chiếu (hoặc mới chiếu chưa đủ PRUNE_AFTER_DAYS ngày) ít bài là bình thường - không dọn; câu 0 bài đã được
     # keyword_yield cho cào thưa (mỗi ZERO_EVERY_DAYS ngày) nên không tốn nhiều.
     grace_until = (now - timedelta(days=PRUNE_AFTER_DAYS)).date().isoformat()
+
     for row in rows or []:
         if str(row.get("released_at") or "")[:10] > grace_until:
             continue
         stats = yields.get(str(row["keyword_id"])) or {}
         found = int(row.get("found") or 0)
+
         if str(row.get("decided_at") or "") >= full_cutoff:
             # Chưa đủ PRUNE_AFTER_DAYS ngày: chỉ tắt sớm câu hoàn toàn không ra gì.
             if found or stats.get("matched", 0):
@@ -311,9 +340,11 @@ async def _prune(dry_run: bool) -> int:
         logger.info(
             "query_ai_pruned", movie_id=row["movie_id"], query=row["display"], found=row["found"], dry_run=dry_run
         )
+
         if dry_run:
             continue
         await enable_keyword(row["keyword_id"], False)
+
         if junk:
             reason = f"tỉ lệ bài liên quan chỉ {round(stats['ratio'] * 100)}% trên {stats['sample']} bài"
         elif early:
@@ -321,6 +352,7 @@ async def _prune(dry_run: bool) -> int:
         else:
             reason = f"{PRUNE_AFTER_DAYS} ngày chỉ đem về {row['found']} bài mới"
         await record_decision(row["movie_id"], row, {"reason": reason}, "pruned", row["keyword_id"])
+
     return pruned
 
 
@@ -355,8 +387,10 @@ async def _revive_upcoming(dry_run: bool) -> int:
         )
     )
     revived = 0
+
     for row in rows or []:
         platform = str(row["tag"]).split(":", 1)[0]
+
         if platform in TEMPLATE_ONLY_PLATFORMS:
             template_keys = set()
             for template_query in candidate_queries({"title": row["title"]}):
@@ -365,10 +399,12 @@ async def _revive_upcoming(dry_run: bool) -> int:
                 continue
         revived += 1
         logger.info("query_ai_revived", movie_id=row["movie_id"], query=row["display"], dry_run=dry_run)
+
         if dry_run:
             continue
         await enable_keyword(row["keyword_id"], True)
         await record_decision(row["movie_id"], row, {"reason": "bật lại: phim chưa chiếu"}, "added", row["keyword_id"])
+
     return revived
 
 
@@ -376,13 +412,17 @@ def _movie_keyword_keys(movie_id: str, keywords: list[dict[str, Any]]) -> tuple[
     """Từ khoá của một phim: (khoá các câu Threads đang có, {khoá: câu gốc} của các câu Facebook đang bật). Trả về tuple."""
     threads_keys = set()
     facebook_texts = {}
+
     for keyword in keywords:
         if keyword["movie_id"] != movie_id:
             continue
+
         if keyword["platform"] == "threads":
             threads_keys.add(_key(keyword["keyword"]))
+
         if keyword["platform"] == "facebook" and keyword.get("enabled", 1):
             facebook_texts[_key(keyword["keyword"])] = keyword["keyword"]
+
     return threads_keys, facebook_texts
 
 
@@ -392,21 +432,26 @@ def _approved_decisions(
     """Từ các quyết định đã ghi: (câu Facebook AI chấm "film" theo (movie_id, khoá câu), các (movie_id, tag) đã có cho Threads)."""
     approved = {}
     threads_tags = set()
+
     for decision in decisions:
         if decision["tag"].startswith("facebook:") and decision.get("verdict") == "film":
             approved[(decision["movie_id"], decision["tag"].split(":", 1)[-1])] = decision
+
         if decision["tag"].startswith("threads:"):
             threads_tags.add((decision["movie_id"], decision["tag"]))
+
     return approved, threads_tags
 
 
 def _active_movies_by_release(movies: list[dict[str, Any]], now: datetime) -> list[dict[str, Any]]:
     """Các phim đang hoạt động (_active), xếp theo số ngày tới/sau ngày chiếu tăng dần (gần ngày chiếu trước)."""
     active_movies = []
+
     for movie in movies:
         if _active(movie, now):
             active_movies.append(movie)
     active_movies.sort(key=lambda movie: _days_from_release(movie, now))
+
     return active_movies
 
 
@@ -423,22 +468,28 @@ async def _backfill_movie(
     (để tính trần THREADS_BACKFILL_PER_RUN). Trả về số câu đã (hoặc sẽ, nếu dry_run) thêm cho phim này."""
     title = _search_title(str(movie.get("title") or ""))
     template_queries = []
+
     if title:
         for template in QUERY_TEMPLATES:
             template_queries.append(template.format(title=title))
 
     added_for_movie = 0
+
     for query in template_queries:
         key = _key(query)
         decision = approved.get((movie["id"], key))
+
         if decision is None and key in facebook:
             decision = {"display": facebook[key], "confidence": None}
+
         if decision is None or key in own or (movie["id"], f"threads:{key}") in threads_tags:
             continue
+
         if added_for_movie >= THREADS_BACKFILL_PER_MOVIE or added_before + added_for_movie >= THREADS_BACKFILL_PER_RUN:
             break
         added_for_movie += 1
         logger.info("query_threads_backfill", movie=movie["title"], query=decision["display"], dry_run=dry_run)
+
         if dry_run:
             continue
         keyword_id = await add_keyword(movie["id"], "threads", decision["display"])
@@ -449,6 +500,7 @@ async def _backfill_movie(
             "reason": "thêm bù cho Threads (đã duyệt cho Facebook)",
         }
         await record_decision(movie["id"], candidate, verdict, "added", keyword_id)
+
     return added_for_movie
 
 
@@ -463,31 +515,37 @@ async def _backfill_threads_templates(
     đã chấm "film", hoặc là từ khoá Facebook đang bật (thường "phim <tên>" người vận hành thêm, không qua quyết định nào -
     chính mẫu ra nhiều bài nhất trên Threads) - khi phim đang theo dõi Threads mà chưa có câu đó. Trả về số câu đã (hoặc sẽ,
     nếu dry_run) thêm."""
+
     if "threads" not in ADD_PLATFORMS or THREADS_BACKFILL_PER_RUN <= 0:
         return 0
 
     approved, threads_tags = _approved_decisions(decisions)
     added = 0
+
     for movie in _active_movies_by_release(movies, now):
         if added >= THREADS_BACKFILL_PER_RUN:
             break
 
         own, facebook = _movie_keyword_keys(movie["id"], keywords)
+
         if not own:
             continue  # phim không theo dõi Threads
 
         added += await _backfill_movie(movie, own, facebook, approved, threads_tags, added, dry_run)
+
     return added
 
 
 def _platforms_of(own_keywords: list[dict[str, Any]]) -> list[str]:
     """Nền tảng trong ADD_PLATFORMS mà phim đang có từ khoá (theo thứ tự ADD_PLATFORMS). Trả về list tên nền tảng."""
     platforms = []
+
     for platform in ADD_PLATFORMS:
         for keyword in own_keywords:
             if keyword["platform"] == platform:
                 platforms.append(platform)
                 break
+
     return platforms
 
 
@@ -501,15 +559,19 @@ async def _queries_for_movie(
     # Chỉ từ khoá tìm kiếm FB/Threads: hashtag TikTok "#phimbosuabay" chuẩn hoá trùng "phim Bò Sữa Bay" và trước 24/10/2026
     # chặn câu "phim <tên>" - mẫu ra nhiều bài nhất trên Threads - không bao giờ được xét.
     existing = set()
+
     for keyword in own:
         if keyword["platform"] in PLATFORMS:
             existing.add(_key(keyword["keyword"]))
 
     generated: list[str] = []
+
     if can_generate:
         own_keyword_texts = []
+
         for keyword in own:
             own_keyword_texts.append(keyword["keyword"])
+
         try:
             generated = await _generate_queries(movie, own_keyword_texts)
         except Exception as exc:  # noqa: BLE001 - AI sinh câu lỗi: vẫn xét các câu theo mẫu
@@ -517,15 +579,19 @@ async def _queries_for_movie(
 
     template_queries = candidate_queries(movie)
     templated = set()
+
     for query in template_queries:
         templated.add(_key(query))
     queries = []
+
     for query in dict.fromkeys([*template_queries, *generated]):
         if _key(query) in existing:
             continue
+
         if (movie["id"], _key(query)) in decided:
             continue
         queries.append(query)
+
     return queries, templated, len(generated)
 
 
@@ -533,9 +599,11 @@ def _decided_keys(decisions: list[dict[str, Any]], recheck_before: str) -> set[t
     """Các cặp (movie_id, khoá câu) đã có quyết định và chưa cần xét lại: mọi quyết định trừ câu bị loại từ trước mốc
     `recheck_before`. Trả về set."""
     decided = set()
+
     for decision in decisions:
         if decision["status"] != "rejected" or str(decision["decided_at"]) >= recheck_before:
             decided.add((decision["movie_id"], decision["tag"].split(":", 1)[-1]))
+
     return decided
 
 
@@ -544,8 +612,10 @@ async def _load_decisions() -> list[dict[str, Any]]:
     decision_cols = decisions_table.c
     column_names = ("movie_id", "tag", "display", "status", "verdict", "confidence", "decided_at")
     selected_columns = []
+
     for column_name in column_names:
         selected_columns.append(decision_cols[column_name])
+
     return await d1_exec(select(*selected_columns).where(decision_cols.source == "query"), quiet=True) or []
 
 
@@ -553,13 +623,16 @@ def _generate_for_ids(movies: list[dict[str, Any]], now: datetime, movie_id: str
     """Id các phim được AI sinh câu mới trong lượt này: tối đa MAX_GENERATE_PER_RUN phim đang hoạt động gần ngày chiếu nhất
     (chỉ xét phim `movie_id` nếu có)."""
     active = []
+
     for movie in movies:
         if _active(movie, now) and (not movie_id or movie["id"] == movie_id):
             active.append(movie)
     active.sort(key=lambda movie: _days_from_release(movie, now))
     generate_for = set()
+
     for movie in active[:MAX_GENERATE_PER_RUN]:
         generate_for.add(movie["id"])
+
     return generate_for
 
 
@@ -575,16 +648,19 @@ async def _discover_for_movie(
     """Một phim trong lượt: lấy câu mới cần hỏi, hỏi AI rồi áp phán quyết. Cập nhật `stats` tại chỗ; phim không có từ khoá
     ở nền tảng nào, không có câu mới, hoặc AI lỗi thì dừng sớm."""
     own = []
+
     for keyword in keywords:
         if keyword["movie_id"] == movie["id"]:
             own.append(keyword)
     platforms = _platforms_of(own)
+
     if not platforms:
         return
     stats["movies"] += 1
 
     queries, templated, generated_count = await _queries_for_movie(movie, own, movie["id"] in generate_for, decided)
     stats["generated"] = stats.get("generated", 0) + generated_count
+
     if not queries:
         return
     stats["candidates"] += len(queries)
@@ -618,6 +694,7 @@ async def run_query_discovery(*, dry_run: bool = False, movie_id: str | None = N
     else:
         backfilled = await _backfill_threads_templates(movies, keywords, decisions, now, dry_run)
     titles = []
+
     for movie in movies:
         if movie.get("title"):
             titles.append(movie["title"])
@@ -635,13 +712,16 @@ async def run_query_discovery(*, dry_run: bool = False, movie_id: str | None = N
     }
 
     generate_for = _generate_for_ids(movies, now, movie_id)
+
     for movie in movies:
         if movie_id and movie["id"] != movie_id:
             continue
+
         if not _active(movie, now) or stats["added"] >= MAX_ADDS_PER_RUN:
             continue
         await _discover_for_movie(movie, keywords, generate_for, decided, titles, stats, dry_run)
     logger.info("query_ai_discovery_finished", dry_run=dry_run, telegram=bool(stats["added"]) and not dry_run, **stats)
+
     return stats
 
 
@@ -659,11 +739,14 @@ async def _apply_verdicts(
 
     def confidence_of(query: str) -> int:
         """Độ tự tin AI của câu (0 nếu không có phán quyết), để xếp câu tự tin nhất trước."""
+
         return verdicts.get(_key(query), {}).get("confidence") or 0
 
     added_here = 0
+
     for query in sorted(queries, key=lambda query: -confidence_of(query)):
         verdict = verdicts.get(_key(query))
+
         if verdict is None:
             continue
         accept = (
@@ -673,13 +756,16 @@ async def _apply_verdicts(
             and stats["added"] < MAX_ADDS_PER_RUN
         )
         logger.info("query_ai_decision", movie=movie["title"], query=query, accept=accept, dry_run=dry_run, **verdict)
+
         if not accept and verdict["verdict"] == "film":
             continue  # đủ ý nhưng vượt hạn mức/độ tự tin: lượt sau xét lại
+
         if accept:
             added_here += 1
             stats["added"] += 1
         else:
             stats["rejected"] += 1
+
         if dry_run:
             continue
 
@@ -687,6 +773,7 @@ async def _apply_verdicts(
             status = "added"
         else:
             status = "rejected"
+
         for platform in platforms:
             if platform in TEMPLATE_ONLY_PLATFORMS and _key(query) not in templated:
                 continue

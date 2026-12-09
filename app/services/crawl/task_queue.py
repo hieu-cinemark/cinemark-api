@@ -25,19 +25,27 @@ def history_key() -> str:
 
 def task_label(request: dict[str, Any]) -> str:
     kind = request.get("type") or "search"
+
     if kind == "comments":
         return str(request.get("post_id") or "")
+
     if kind == "channel_videos":
         username = str(request.get("username") or "").lstrip("@")
+
         return f"@{username}" if username else ""
+
     if kind == "public_page":
         return str(request.get("page_url") or "")
+
     if kind == "profiles":
         return f"Follower kênh (tối đa {request.get('max') or 200})"
+
     if kind == "nurture":
         return str(request.get("account") or "")
+
     if kind in ("refresh_token", "cookie_import"):
         return str(request.get("account_key") or request.get("account") or "")
+
     return str(request.get("keyword") or "")
 
 
@@ -57,9 +65,11 @@ def task_from_request(request: dict[str, Any]) -> dict[str, Any]:
 
 async def enqueue_published(request: dict[str, Any]) -> None:
     platform = request.get("platform")
+
     if not platform:
         return
     item = task_from_request(request)
+
     if not item["id"]:
         return
     client = get_redis_client()
@@ -82,13 +92,17 @@ async def remove_pending(platform: str, run_id: str) -> bool:
     bỏ qua nó."""
     client = get_redis_client()
     raw_items = await client.lrange(_pending_key(platform), 0, -1)
+
     for raw in raw_items or []:
         item = loads_or_none(raw, source="task_queue_pending")
+
         if item is None:
             continue
+
         if item.get("id") == run_id:
             removed = await client.lrem(_pending_key(platform), 1, str(raw))
             return removed > 0
+
     return False
 
 
@@ -96,10 +110,13 @@ async def list_pending(platform: str) -> list[dict[str, Any]]:
     client = get_redis_client()
     raw_items = await client.lrange(_pending_key(platform), 0, -1)
     out: list[dict[str, Any]] = []
+
     for raw in raw_items or []:
         item = loads_or_none(raw, source="task_queue_pending")
+
         if item is not None:
             out.append(item)
+
     return out
 
 
@@ -107,10 +124,13 @@ async def list_history(limit: int = 100) -> list[dict[str, Any]]:
     client = get_redis_client()
     raw_items = await client.lrange(history_key(), 0, limit - 1)
     out: list[dict[str, Any]] = []
+
     for raw in raw_items or []:
         item = loads_or_none(raw, source="task_queue_history")
+
         if item is not None:
             out.append(item)
+
     return out
 
 
@@ -119,11 +139,13 @@ async def snapshot() -> dict[str, list[dict[str, Any]]]:
 
     running: list[dict[str, Any]] = []
     queued: list[dict[str, Any]] = []
+
     for platform in PLATFORMS:
         # Job đang chạy vẫn được hiển thị kể cả khi nền tảng đang drain sau khi bấm Dừng: các
         # lần kích hoạt có chủ đích (nurture, comments) vẫn chạy tiếp qua đó. Facebook có thể
         # có nhiều job cùng lúc (mỗi làn một job).
         draining = await is_platform_draining(platform)
+
         for job in await get_running_jobs(platform):
             running.append(
                 {
@@ -148,4 +170,5 @@ async def snapshot() -> dict[str, list[dict[str, Any]]]:
         queued.extend(item for item in await list_pending(platform) if not draining or item.get("bypass_drain"))
     # Tìm kiếm từ khoá lên trước, đúng thứ tự spider-hub ưu tiên; sắp xếp ổn định nên trong từng nhóm vẫn theo thứ tự xếp hàng.
     queued.sort(key=lambda item: 0 if item.get("type") == "search" else 1)
+
     return {"running": running, "queued": queued, "history": await list_history()}

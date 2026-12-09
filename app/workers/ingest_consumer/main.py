@@ -134,6 +134,7 @@ _tracked_movies_cache: tuple[float, dict[str, dict[str, Any]]] | None = None
 async def tracked_movies() -> dict[str, dict[str, Any]]:
     global _tracked_movies_cache
     now = time.monotonic()
+
     if _tracked_movies_cache is not None and now - _tracked_movies_cache[0] < _TRACKED_MOVIES_TTL_SECONDS:
         return _tracked_movies_cache[1]
     # Chưa từng nạp được mà D1 lỗi thì để lỗi lan ra (message được thử lại): chạy tiếp với danh sách phim rỗng sẽ loại nhầm mọi
@@ -148,11 +149,14 @@ async def tracked_movies() -> dict[str, dict[str, Any]]:
         )
     except D1Unavailable as exc:
         logger.warning("tracked_movies_load_failed", error=exc)
+
         if _tracked_movies_cache:
             return _tracked_movies_cache[1]
         raise
+
     if rows is None:
         logger.warning("tracked_movies_load_failed", error="d1_query returned None")
+
         return _tracked_movies_cache[1] if _tracked_movies_cache else {}
     movies = {r["id"]: {**r, "keywords": []} for r in rows if r.get("title")}
     # Mọi từ khoá đang bật của mỗi phim, cho cổng mentions_keyword_or_title.
@@ -160,6 +164,7 @@ async def tracked_movies() -> dict[str, dict[str, Any]]:
         if row["movie_id"] in movies and row.get("keyword"):
             movies[row["movie_id"]]["keywords"].append(row["keyword"])
     _tracked_movies_cache = (now, movies)
+
     return movies
 
 
@@ -190,9 +195,11 @@ async def _route_post_to_film(
         strict_slugs=settings.strict_relevance_movies,
         ambiguous_slugs=settings.ambiguous_title_movies,
     )
+
     if movie is None:
         return None
     cache_key = (movie["id"], platform)
+
     if cache_key not in _film_keyword_cache:
         k = keywords.c
         rows = await d1_exec(
@@ -203,6 +210,7 @@ async def _route_post_to_film(
             .limit(1),
             quiet=True,
         )
+
         if rows:
             _film_keyword_cache[cache_key] = rows[0]["id"]
         else:
@@ -210,6 +218,7 @@ async def _route_post_to_film(
             if created:
                 logger.info("route_keyword_created", movie_id=movie["id"], platform=platform, keyword_id=created)
             _film_keyword_cache[cache_key] = created
+
     return _film_keyword_cache[cache_key]
 
 
@@ -218,17 +227,20 @@ async def _reroute_to_other_film(
 ) -> bool:
     """Bài tìm ra bằng từ khoá phim A nhưng nói về phim B đang theo dõi: xử lý lại như bài của B (đi lại mọi cổng của
     B) thay vì bỏ hay ẩn dưới A. True khi đã chuyển. Mỗi bài chỉ chuyển một lần (_rerouted)."""
+
     if payload.get("_rerouted"):
         return False
     other_keyword_id = await _route_post_to_film(
         draft.get("content"), draft.get("posted_at"), platform=platform, exclude_movie_id=keyword.get("movie_id")
     )
+
     if not other_keyword_id or other_keyword_id == payload.get("keyword_id"):
         return False
     logger.info(
         "post_rerouted_other_film", platform=platform, post_id=post_id, why=why, from_movie=keyword.get("movie_id")
     )
     await handle_post({**payload, "keyword_id": other_keyword_id, "_rerouted": True})
+
     return True
 
 
@@ -243,8 +255,10 @@ async def _note_drop(platform: str, reason: str, **context: Any) -> None:
     client = get_redis_client()
     key = f"{REDIS_KEY_PREFIX}ingest_drop:{platform}:{reason}"
     count = await client.incr(key)
+
     if count == 1:
         await client.expire(key, DROP_COUNTER_TTL_SECONDS)
+
     if count == DROP_ALERT_THRESHOLD:
         details = " | ".join(f"{k}={v}" for k, v in context.items())
         await send_telegram_message(
@@ -286,8 +300,10 @@ async def _apply_metrics(platform: str, post_id: Any, payload: dict[str, Any]) -
     """Message `kind=metrics`: chỉ cập nhật số liệu của bài đã có - không qua các cổng liên quan, không tạo bài mới. Hai nguồn
     của spider-hub: lượt xem reel Facebook từ tab Reels của trang (page_feed), và like/comment/share đọc trang bài không đăng
     nhập (job post_metrics - cào lại bài booking đang theo dõi)."""
+
     if post_id and payload.get("view_count"):
         await post_repo.update_post_views(str(platform), str(post_id), int(payload["view_count"]))
+
     if post_id and payload.get("reactions_count") is not None:
         await post_repo.update_post_engagement(
             str(platform),
@@ -301,11 +317,14 @@ async def _apply_metrics(platform: str, post_id: Any, payload: dict[str, Any]) -
 async def _attach_tracked_keyword(platform: str, payload: dict[str, Any]) -> dict[str, Any]:
     """Bài booking đang theo dõi (app/services/crawl/tracked_posts.py): ép gán vào phim, lưu như bài trang nguồn của phim.
     Trả về payload đã gắn keyword_id + source=tracked, hoặc payload nguyên bản khi bài không thuộc danh sách theo dõi."""
+
     if payload.get("source") == "tracked":
         return payload
     tracked_keyword = await tracked_keyword_for(str(platform), payload)
+
     if tracked_keyword:
         return {**payload, "keyword_id": tracked_keyword, "source": "tracked"}
+
     return payload
 
 
@@ -315,6 +334,7 @@ async def _resolve_keyword_id(
     """Tìm keyword_id của bài. Bài trang nguồn chung (chưa gắn phim) được định tuyến theo tên phim trong nội dung.
     Trả về (keyword_id, payload); keyword_id là None khi bài đã bị loại (không nêu phim nào, hoặc thiếu keyword_id)."""
     keyword_id = payload.get("keyword_id")
+
     if not keyword_id and payload.get("source") == "page":
         # Trang nguồn CHUNG (CGV, trang review... - không gắn phim): tìm phim đang theo dõi mà bài nêu tên, rồi đi
         # qua đúng các cổng liên quan như bài tìm kiếm của phim đó. Không nêu phim nào thì bỏ.
@@ -322,26 +342,33 @@ async def _resolve_keyword_id(
         keyword_id = await _route_post_to_film(
             mapped.get("content"), mapped.get("posted_at"), platform=platform, strict=False
         )
+
         if not keyword_id:
             await _drop(platform=platform, post_id=post_id, reason="source_page_no_film")
             return None, payload
         payload = {**payload, "keyword_id": keyword_id, "source": "page_shared"}
+
     if not keyword_id:
         logger.warning("post_missing_keyword_id", platform=platform, post_id=post_id)
         await _note_drop(platform, "missing_keyword_id", post_id=post_id)
         await _drop(platform=platform, post_id=post_id, reason="missing_keyword_id")
+
         return None, payload
+
     return keyword_id, payload
 
 
 async def _load_keyword(platform: str, post_id: Any, keyword_id: Any) -> dict[str, Any] | None:
     """Từ khoá của bài (kể cả từ khoá đã tắt). Không có thì loại bài và trả về None."""
     keyword = await get_keyword(keyword_id, platform=platform, include_disabled=True)
+
     if keyword is None:
         logger.warning("post_unknown_keyword_id", platform=platform, keyword_id=keyword_id, post_id=post_id)
         await _note_drop(platform, "unknown_keyword_id", post_id=post_id, keyword_id=keyword_id)
         await _drop(platform=platform, post_id=post_id, reason="unknown_keyword_id", keyword_id=keyword_id)
+
         return None
+
     return keyword
 
 
@@ -350,11 +377,14 @@ async def _map_draft(
 ) -> dict[str, Any] | None:
     """Map payload thô thành PostDraft. Thiếu external_id (không có khoá để upsert) thì loại bài và trả về None."""
     draft = mapper(payload)
+
     if not draft.get("external_id"):
         # Không có khoá để upsert - thử lại bao nhiêu lần cũng vậy.
         logger.warning("post_missing_external_id", platform=platform, keyword_id=keyword_id)
         await _drop(platform=platform, post_id=post_id, reason="missing_external_id", keyword_id=keyword_id)
+
         return None
+
     return draft
 
 
@@ -367,20 +397,25 @@ async def _drop_by_language_rules(
     quy tắc sai vẫn khôi phục được bằng cách phát lại file NDJSON ingest_decisions tương
     ứng. True khi bài đã bị loại."""
     foreign = foreign_language_reason(draft.get("content"), payload.get("text_language"))
+
     if foreign:
         logger.info(
             "post_dropped_foreign_language", platform=platform, post_id=post_id, keyword_id=keyword_id, rule=foreign
         )
         await _drop(platform=platform, post_id=post_id, reason="non_vietnamese", keyword_id=keyword_id, rule=foreign)
+
         return True
+
     if settings.relevance_rules_only:
         no_marks = no_diacritics_reason(draft.get("content"))
+
         if no_marks:
             logger.info("post_dropped_no_diacritics", platform=platform, post_id=post_id, keyword_id=keyword_id)
             await _drop(
                 platform=platform, post_id=post_id, reason="non_vietnamese", keyword_id=keyword_id, rule=no_marks
             )
             return True
+
     return False
 
 
@@ -406,6 +441,7 @@ async def _persist_or_raise(
         relevance_label=relevance_label,
         relevance_confidence=relevance_confidence,
     )
+
     if not persisted:
         raise IngestWriteFailed(f"persist_post {platform}:{post_id}")
 
@@ -445,6 +481,7 @@ async def _keep_source_post(
 
 async def _movie_of_keyword(keyword: dict[str, Any]) -> dict[str, Any]:
     """Phim đang theo dõi của từ khoá (kèm danh sách từ khoá của phim); chưa có trong danh sách thì chỉ có tên phim."""
+
     return (await tracked_movies()).get(keyword.get("movie_id") or "") or {"title": keyword.get("movie_title")}
 
 
@@ -464,8 +501,10 @@ async def _drop_off_topic(
     (chuyển phim hoặc loại)."""
     movie_keywords = [keyword["keyword"], *movie.get("keywords", [])]
     mentions = mentions_film_manual if settings.relevance_rules_only else mentions_keyword_or_title
+
     if mentions(draft.get("content"), movie_keywords, keyword.get("movie_title")):
         return False
+
     if mentions_short_title(draft.get("content"), movie, draft.get("posted_at")):
         return False
     # Bài tìm ra bằng từ khoá phim A nhưng chỉ nói về phim B đang theo dõi: chuyển sang phim B thay vì bỏ (16/10/2026:
@@ -487,6 +526,7 @@ async def _drop_off_topic(
         other_film=other_film,
     )
     await _drop(platform=platform, post_id=post_id, reason=reason, keyword_id=keyword_id, other_film=other_film)
+
     return True
 
 
@@ -521,10 +561,13 @@ async def _ask_ai_verdict(
     # Phân loại bằng AI ngay ở ingest chỉ khi bật AI_INGEST_RELEVANCE (AI chậm, có lúc 60-180 giây một lô).
     if not settings.ai_ingest_relevance:
         return None
+
     if settings.relevance_rules_only:
         return None
+
     if rule_relevant is True:
         return None
+
     return await classify_post_relevance(
         content=draft.get("content"),
         movie=movie,
@@ -546,11 +589,14 @@ async def _hide_if_ai_not_related(
     has_keyword: bool,
 ) -> bool:
     """AI nói not_related: chuyển sang phim khác nếu bài nêu phim đó, không thì lưu nhưng ẩn. True khi bài đã được xử lý."""
+
     if verdict is None:
         return False
+
     if verdict["label"] != "not_related":
         return False
     relevance_confidence = verdict["confidence"]
+
     if await _reroute_to_other_film(
         payload, draft, platform=platform, post_id=post_id, keyword=keyword, why="classifier_not_related"
     ):
@@ -586,6 +632,7 @@ async def _hide_if_ai_not_related(
         confidence=relevance_confidence,
         has_keyword=has_keyword,
     )
+
     return True
 
 
@@ -601,10 +648,12 @@ def _final_relevance(
 ) -> tuple[bool | None, str | None, str | None]:
     """Quyết định (ai_relevant, nhãn, lý do ngữ cảnh) cuối cùng cho bài sẽ được lưu. AI "uncertain" / không kết luận / phim
     "chặt": xem relevance_rules.resolve_relevance."""
+
     if settings.relevance_rules_only:
         # Đã qua cổng tên phim/viết tắt/từ khoá ở trên - chế độ thủ công coi vậy là liên quan.
         # Phim "chặt" (kể cả chỉ trên YouTube): đủ tên phim chưa đủ, phải có tín hiệu gắn đúng phim - không có thì lưu ẩn.
         strict_without_context = strict and not has_film_context(draft.get("content"), movie)
+
         if strict_without_context:
             ai_relevant, relevance_label, context = False, "uncertain", "strict_no_context"
         else:
@@ -623,20 +672,26 @@ def _final_relevance(
         )
     # Tên phim là cụm từ thông dụng (settings.common_phrase_movie_slugs): bài chỉ chứa cụm từ theo nghĩa thường thì lưu ẩn.
     is_common_phrase_movie = movie.get("slug") in settings.common_phrase_movies
+
     if ai_relevant and is_common_phrase_movie and not common_phrase_reason(draft.get("content"), movie):
         ai_relevant, relevance_label, context = False, "uncertain", "common_phrase_no_context"
+
     return ai_relevant, relevance_label, context
 
 
 def _kept_reason(no_film_context: bool, context: str | None, relevance_label: str | None) -> str:
     """Lý do giữ bài ghi vào ingest_decisions: ai_related, context_<lý do> khi tín hiệu phim quyết định thay AI, hoặc
     no_verdict khi AI đứng ngoài (tắt, vượt hạn mức ngày, lỗi) và chỉ mình kiểm tra từ khoá quyết định."""
+
     if no_film_context:
         return "no_film_context"
+
     if context:
         return f"context_{context}"
+
     if relevance_label:
         return f"ai_{relevance_label}"
+
     return "no_verdict"
 
 
@@ -658,6 +713,7 @@ async def handle_post(payload: dict[str, Any]) -> None:
     payload = await _attach_tracked_keyword(platform, payload)
 
     mapper = get_post_mapper(platform)
+
     if mapper is None:
         logger.warning("post_unregistered_platform", platform=platform, post_id=post_id)
         await _note_drop(platform, "mapper", post_id=post_id)
@@ -665,14 +721,17 @@ async def handle_post(payload: dict[str, Any]) -> None:
         return
 
     keyword_id, payload = await _resolve_keyword_id(platform, post_id, payload, mapper)
+
     if not keyword_id:
         return
 
     keyword = await _load_keyword(platform, post_id, keyword_id)
+
     if keyword is None:
         return
 
     draft = await _map_draft(platform, post_id, keyword_id, payload, mapper)
+
     if draft is None:
         return
 
@@ -687,6 +746,7 @@ async def handle_post(payload: dict[str, Any]) -> None:
     # Phim "chặt" (cần tín hiệu gắn đúng phim): video có transcript nhắc phim đúng nghĩa phim chiếu rạp (tên phim cạnh từ điện
     # ảnh, tên đạo diễn/diễn viên...) thì coi như đủ tín hiệu, dù tiêu đề/mô tả không có (16/11/2026).
     strict = settings.is_strict_movie(movie.get("slug"), platform) and not transcript_has_film_context(draft, movie)
+
     if await _drop_off_topic(payload, draft, keyword, movie, platform=platform, post_id=post_id, keyword_id=keyword_id):
         return
 
@@ -694,9 +754,11 @@ async def handle_post(payload: dict[str, Any]) -> None:
     verdict = await _ask_ai_verdict(draft, keyword, movie, platform=platform, strict=strict, has_keyword=has_keyword)
     relevance_label = None
     relevance_confidence = None
+
     if verdict is not None:
         relevance_label = verdict["label"]
         relevance_confidence = verdict["confidence"]
+
     if await _hide_if_ai_not_related(
         payload,
         draft,
@@ -751,6 +813,7 @@ async def handle_comment(payload: dict[str, Any]) -> None:
     external_post_id = payload.get("post_id")
 
     mapper = get_comment_mapper(platform)
+
     if mapper is None:
         # Không lưu trữ comment của nền tảng chưa đăng ký: bài cha (mang ngữ cảnh nội dung của
         # comment) đã được lưu bền vững và lấy lại được theo post_id, nên mất một comment của
@@ -762,6 +825,7 @@ async def handle_comment(payload: dict[str, Any]) -> None:
         logger.warning("comment_without_post_id", platform=platform)
         return
     post = await post_repo.get_post_by_external_id(platform, external_post_id)
+
     if post is None:
         # Bài chứa comment này chưa có trong D1 - có thể đang trên đường về ở raw_posts, hoặc sẽ không bao giờ có (ví dụ bị
         # content_too_short bỏ qua, xem persist_post). Comment không thể tồn tại nếu không có dòng cha (post_id có khoá ngoại
@@ -769,12 +833,14 @@ async def handle_comment(payload: dict[str, Any]) -> None:
         raise CommentParentNotReady(platform, str(external_post_id))
 
     draft = mapper(payload)
+
     if not draft.get("external_id"):
         logger.warning("comment_missing_external_id", platform=platform, post_id=external_post_id)
         return
     # Ở đây sentiment vẫn là NULL - sentiment_sweep.py phân loại comment mới theo lô qua
     # AI trong vòng một hai phút.
     ok = await comment_repo.persist_comment(post_id=post["id"], platform=platform, draft=draft, sentiment=None)
+
     if not ok:
         raise IngestWriteFailed(f"persist_comment {platform}:{external_post_id}")
     logger.info("comment_persisted", platform=platform, post_id=external_post_id)
@@ -806,27 +872,34 @@ class _OffsetTracker:
         queue = self._dispatched[tp]
         done = self._finished[tp]
         advanced = None
+
         while queue and queue[0] in done:
             done.discard(queue[0])
             advanced = queue.popleft()
+
         if advanced is None:
             return {}
+
         return {tp: advanced + 1}
 
 
 def _retry_delays(exc: Exception) -> tuple[float, ...]:
     if isinstance(exc, CommentParentNotReady):
         return () if _missing_parents.get(exc.parent, 0.0) > time.monotonic() else _PARENT_RETRY_DELAYS
+
     if isinstance(exc, (D1Unavailable, IngestWriteFailed, RedisError, KafkaError)):
         return _INFRA_RETRY_DELAYS
+
     return _UNEXPECTED_RETRY_DELAYS
 
 
 def _failure_reason(exc: Exception) -> str:
     if isinstance(exc, CommentParentNotReady):
         return "comment_parent_missing"
+
     if isinstance(exc, (D1Unavailable, IngestWriteFailed)):
         return "d1_write_failed"
+
     return "handler_error"
 
 
@@ -849,10 +922,12 @@ async def _dead_letter(message: Any, exc: Exception, attempts: int) -> None:
         "payload": message.value,
     }
     key = f"{message.topic}:{message.partition}:{message.offset}"
+
     while not await publish_dead_letter(key, record):
         logger.error("ingest_dead_letter_blocked", key=key, retry_seconds=_DEAD_LETTER_RETRY_SECONDS)
         await asyncio.sleep(_DEAD_LETTER_RETRY_SECONDS)
     logger.error("ingest_message_dead_lettered", key=key, reason=reason, attempts=attempts, error=exc)
+
     if isinstance(exc, CommentParentNotReady):
         if len(_missing_parents) > 5000:
             _missing_parents.clear()
@@ -860,6 +935,7 @@ async def _dead_letter(message: Any, exc: Exception, attempts: int) -> None:
     # Đã an toàn trong dead letter: lỗi của phần báo cáo bên dưới không được làm message đi lại từ đầu.
     try:
         await _note_drop(platform, "dead_letter", post_id=post_id, reason=reason)
+
         if message.topic == RAW_POSTS_TOPIC:
             await _drop(platform=platform, post_id=post_id, reason=reason, keyword_id=payload.get("keyword_id"))
     except Exception as report_exc:  # noqa: BLE001
@@ -870,6 +946,7 @@ async def _handle_with_retries(message: Any, semaphore: asyncio.Semaphore) -> No
     """Chạy handler tới khi message có kết cục: xử lý xong (giữ hoặc cố ý loại) hoặc đã nằm trong dead letter. d1_strict: lỗi
     D1 tạm thời raise thay vì trả None, nên không bị nhầm thành "không có từ khoá/bài cha" rồi loại luôn."""
     attempt = 0
+
     while True:
         try:
             async with semaphore:
@@ -905,6 +982,7 @@ async def _process_message(
     # giao lại lần chạy sau. persist_post/persist_comment là upsert nên chạy lại vô hại.
     await _handle_with_retries(message, semaphore)
     to_commit = tracker.finished(tp, message.offset)
+
     if to_commit:
         try:
             await consumer.commit(to_commit)
@@ -920,16 +998,20 @@ async def _seed_offsets_from_legacy_group(consumer: AIOKafkaConsumer, topic: str
     Partition mà group cũ cũng không có offset (cluster mới, hoặc consumer cũ chưa bao
     giờ tới đó) thì để nguyên và rơi về auto_offset_reset như bình thường."""
     assignment = consumer.assignment()
+
     if not assignment:
         return
     unseeded = [tp for tp in assignment if await consumer.committed(tp) is None]
+
     if not unseeded:
         return
 
     legacy = AIOKafkaConsumer(bootstrap_servers=settings.kafka_bootstrap_servers, group_id=_LEGACY_CONSUMER_GROUP)
     await legacy.start()
+
     try:
         seeded: dict[TopicPartition, int] = {}
+
         for tp in unseeded:
             offset = await legacy.committed(tp)
             if offset is not None:
@@ -979,6 +1061,7 @@ async def _run_topic_consumer(topic: str, group_id: str, concurrency: int) -> No
     except KafkaError as exc:
         logger.error("kafka_connection_error", topic=topic, error=exc)
         return
+
     try:
         await _seed_offsets_from_legacy_group(consumer, topic, group_id)
     except KafkaError as exc:
@@ -990,6 +1073,7 @@ async def _run_topic_consumer(topic: str, group_id: str, concurrency: int) -> No
     message_semaphore = asyncio.Semaphore(concurrency)
     tracker = _OffsetTracker()
     pending: set[asyncio.Task[None]] = set()
+
     try:
         async for message in consumer:
             tracker.dispatched(TopicPartition(message.topic, message.partition), message.offset)
@@ -1007,6 +1091,7 @@ async def _run_topic_consumer(topic: str, group_id: str, concurrency: int) -> No
         # Không chờ các message đang trong khoảng nghỉ thử lại (có thể vài phút): chưa commit nên được giao lại lần chạy sau.
         for task in pending:
             task.cancel()
+
         if pending:
             await asyncio.wait(pending)
         await consumer.stop()
@@ -1023,6 +1108,7 @@ async def run() -> None:
     chạy"."""
     # Trước các vòng lặp: các quyết định publish lúc nó đang sập sẽ bị bỏ qua âm thầm.
     await start_kafka_producer()
+
     try:
         await _run_loops()
     finally:
@@ -1040,6 +1126,7 @@ async def _run_loops() -> None:
         ),
         asyncio.create_task(sweep_forever(), name="sentiment_sweep"),
     }
+
     try:
         done, pending = await asyncio.wait(loops, return_when=asyncio.FIRST_COMPLETED)
     except asyncio.CancelledError, KeyboardInterrupt:
@@ -1051,11 +1138,13 @@ async def _run_loops() -> None:
 
     for task in pending:
         task.cancel()
+
     if pending:
         await asyncio.gather(*pending, return_exceptions=True)
 
     finished = next(iter(done))
     exc = finished.exception()
+
     if exc is not None:
         logger.error("ingest_consumer_loop_crashed", loop=finished.get_name(), error=exc)
         raise exc

@@ -18,10 +18,12 @@ _CLEAR_ANALYSIS = dict.fromkeys(
 async def load(movie_id: str) -> dict | None:
     with d1_strict():
         rows = await d1_exec(select(press).where(press.c.movie_id == movie_id).limit(1))
+
     if not rows:
         return None
     row = rows[0]
     analysis = None
+
     if row["analysis_text"]:
         analysis = {
             "text": row["analysis_text"],
@@ -29,6 +31,7 @@ async def load(movie_id: str) -> dict | None:
             "model": row["analysis_model"],
             "provider": "Cinemark AI",
         }
+
     return {
         "movieId": row["movie_id"],
         "snapshotId": row["snapshot_id"],

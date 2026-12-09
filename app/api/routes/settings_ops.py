@@ -28,13 +28,16 @@ def _cleanup_settings_out(row: dict, *, last_run: dict | None) -> CleanupSetting
     stored = value if isinstance(value := row.get("settings"), dict) else {}
     defaults = CleanupSettings()
     merged: dict = defaults.model_dump()
+
     for key, value in stored.items():
         if key not in merged:
             continue
+
         try:
             merged[key] = getattr(CleanupSettings.model_validate({key: value}), key)
         except PydanticValidationError:
             logger.warning("cleanup_setting_invalid_stored_value", key=key)
+
     return CleanupSettingsOut(
         values=CleanupSettings(**merged),
         defaults=defaults,
@@ -52,6 +55,7 @@ async def get_cleanup_route() -> CleanupSettingsOut:
     ra không (dashboard dùng thông tin này để khoá nút Run-now và hiện "Running…")."""
     row = await cleanup_db.get_cleanup_settings()
     history = await cleanup_db.list_cleanup_run_history(limit=1)
+
     return _cleanup_settings_out(row, last_run=history[0] if history else None)
 
 
@@ -65,6 +69,7 @@ async def set_cleanup_route(payload: CleanupSettingsUpdate) -> CleanupSettingsOu
     row = await cleanup_db.upsert_cleanup_settings(values_to_write)
     logger.info("cleanup_settings_updated", **values_to_write)
     history = await cleanup_db.list_cleanup_run_history(limit=1)
+
     return _cleanup_settings_out(row, last_run=history[0] if history else None)
 
 
@@ -75,6 +80,7 @@ async def run_cleanup_route() -> dict:
     mà không huỷ nó. `started: false` nghĩa là lượt trước vẫn đang chạy - dashboard nên
     hiển thị điều đó, không thử lại."""
     started = await run_purge_now()
+
     return {"started": started}
 
 
@@ -84,12 +90,14 @@ async def cleanup_history_route(limit: int = 20) -> list[CleanupRunHistoryEntry]
     định 20). Số liệu của mỗi mục là số id thật từ DELETE RETURNING trong cleanup.py -
     cùng con số được log trong `irrelevant_purge_done telegram=True`."""
     rows = await cleanup_db.list_cleanup_run_history(limit=limit)
+
     return [CleanupRunHistoryEntry(**row) for row in rows]
 
 
 @router.get("/discovery", response_model=DiscoverySettings)
 async def get_discovery_settings() -> DiscoverySettings:
     """AI có đang tự thêm hashtag / câu tìm kiếm / trang nguồn mới không (scheduler/discovery.discovery_enabled)."""
+
     return DiscoverySettings(**await omar_db.get_discovery_settings())
 
 
@@ -105,6 +113,7 @@ async def get_omar_api_settings() -> OmarApiSettingsOut:
     from app.core.config import settings as app_settings
 
     row = await omar_db.get_omar_api_settings()
+
     return OmarApiSettingsOut(
         api_key_set=bool(row and row.get("api_key")),
         base_url=app_settings.omar_api_base_url,
@@ -139,12 +148,15 @@ async def set_omar_api_settings(payload: OmarApiSettingsUpdate) -> OmarApiSettin
 
     result = await get_omar_api_settings()
     key = ((await omar_db.get_omar_api_settings()) or {}).get("api_key") or ""
+
     if payload.api_key is not None and key:
         usage = await fetch_usage(key)
         # /usage trả status "active" khi key dùng được; không đọc được (key sai / Omar lỗi) thì usage là None.
         result.key_valid = bool(usage) and str(usage.get("status") or "active").lower() in ("active", "ok")
         result.usage = usage
+
         if result.key_valid:
             await omar_pause.clear_pause()
             trigger_omar_now()
+
     return result

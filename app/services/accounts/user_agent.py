@@ -21,8 +21,10 @@ def split_user_agent(cookie: str) -> tuple[str, str]:
     """(cookie không còn useragent=..., UA đã giải mã - "" khi không có / không giải mã được)."""
     kept: list[str] = []
     user_agent = ""
+
     for part in _parts(cookie):
         name, _, value = part.partition("=")
+
         if name.strip().lower() == USER_AGENT_COOKIE_KEY:
             try:
                 user_agent = base64.b64decode(unquote(value.strip())).decode("utf-8").strip()
@@ -30,6 +32,7 @@ def split_user_agent(cookie: str) -> tuple[str, str]:
                 user_agent = ""
             continue
         kept.append(part)
+
     return "; ".join(kept), user_agent
 
 
@@ -37,4 +40,5 @@ def merge_user_agent(cookie: str, user_agent: str) -> str:
     """Chuỗi cookie với useragent=<base64(UA)> thay cho mục cũ (nếu có)."""
     base, _ = split_user_agent(cookie)
     encoded = base64.b64encode(user_agent.strip().encode("utf-8")).decode("ascii")
+
     return "; ".join(part for part in (base, f"{USER_AGENT_COOKIE_KEY}={encoded}") if part)

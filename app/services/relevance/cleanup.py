@@ -127,8 +127,10 @@ async def _run(sql: str, params: list[Any]) -> list[dict[str, Any]]:
 
     for attempt in range(_RUN_RETRIES + 1):
         rows = await d1_query(sql, params, timeout=60.0)
+
         if rows is not None:
             return rows
+
         if attempt < _RUN_RETRIES:
             # D1 quá tải (7429) hoặc timeout: chờ rồi thử lại. Mọi câu ở module này (SELECT, DELETE theo id) đều an toàn khi chạy lại.
             logger.warning("irrelevant_purge_d1_retry", attempt=attempt + 1)
@@ -139,27 +141,32 @@ async def _run(sql: str, params: list[Any]) -> list[dict[str, Any]]:
 async def _run_stmt(stmt: Any) -> list[dict[str, Any]]:
     """Chạy câu dựng bằng SQLAlchemy (dùng _run để có cùng timeout và cùng cách báo lỗi)."""
     sql, params = compile_sql(stmt)
+
     return await _run(sql, params)
 
 
 def _eligible_posts(alias: Any, grace: str) -> Any:
     """Điều kiện "bài đã gắn nhãn not_related đủ lâu" cho bảng posts (alias p). Mốc ân hạn lấy bằng
     strftime('now', ?) - giữ dạng SQL thuần vì đây là điều kiện dùng lại ở nhiều câu."""
+
     return text(_ELIGIBLE_SQL.format(prefix=f"{alias.name}.")).bindparams(bindparam("grace", value=grace))
 
 
 def _eligible_uncertain(alias: Any, grace: str) -> Any:
     """Điều kiện nhóm 'uncertain + keyword_match=0' của UNCERTAIN_PURGE_PLATFORMS đã đủ ân hạn (alias p)."""
+
     return text(_ELIGIBLE_UNCERTAIN_SQL.format(prefix=f"{alias.name}.")).bindparams(bindparam("grace", value=grace))
 
 
 def _eligible_any(alias: Any, grace: str) -> Any:
     """Hợp hai nhóm (dùng cho câu đếm/EXISTS; câu chọn id tách riêng 2 câu để mỗi câu đi đúng index)."""
+
     return or_(_eligible_posts(alias, grace), _eligible_uncertain(alias, grace))
 
 
 def _eligible_ids(grace: str) -> Any:
     """Subquery id của cả hai nhóm bằng UNION - mỗi nhánh dùng index riêng của nó, không quét cả bảng posts."""
+
     return select(
         union(
             select(posts_table.c.id).where(_eligible_posts(posts_table, grace)),
@@ -173,11 +180,13 @@ def _eligible_ids(grace: str) -> Any:
 def _count_eligible(grace: str) -> Any:
     """Số bài not_related đủ điều kiện xoá. select_from bắt buộc: điều kiện là text() nên SQLAlchemy không tự suy ra FROM,
     thiếu nó câu thành "SELECT count(*) WHERE posts...." - D1 báo no such column."""
+
     return select(func.count().label("n")).select_from(posts_table).where(_eligible_posts(posts_table, grace))
 
 
 def _count_eligible_uncertain(grace: str) -> Any:
     """Số bài uncertain đủ điều kiện xoá, tách theo nền tảng."""
+
     return (
         select(posts_table.c.platform, func.count().label("n"))
         .select_from(posts_table)
@@ -189,8 +198,10 @@ def _count_eligible_uncertain(grace: str) -> Any:
 def _batch_condition(table_name: str, column: str | None, batch: list[str]) -> Any:
     """Điều kiện chọn dòng của bảng con thuộc lô bài `batch`. post_transcripts không có post_id nên nối qua
     (platform, external_id) bằng EXISTS - phải gọi TRƯỚC khi xoá posts."""
+
     if column is None:
         t = post_transcripts
+
         return exists(
             select(literal_column("1"))
             .select_from(posts_table)
@@ -201,6 +212,7 @@ def _batch_condition(table_name: str, column: str | None, batch: list[str]) -> A
             )
         )
     obj = _BACKUP_TABLE_OBJECTS[table_name]
+
     return obj.c[column].in_(json_values(batch))
 
 
@@ -209,6 +221,7 @@ async def _children_counts(grace: str) -> dict[str, int]:
     ids = _eligible_ids(grace)
     t = post_transcripts
     out: dict[str, int] = {}
+
     for name, stmt in (
         (
             "comments",
@@ -259,6 +272,7 @@ async def _children_counts(grace: str) -> dict[str, int]:
         ),
     ):
         out[name] = (await _run_stmt(stmt))[0]["n"]
+
     return out
 
 
@@ -271,18 +285,22 @@ async def _select_candidate_ids(grace: str, limit: int) -> dict[str, tuple[str, 
     )
     chosen: dict[str, tuple[str, str]] = {row["id"]: ("not_related", row.get("platform") or "") for row in not_related}
     room = limit - len(chosen)
+
     if room > 0:
         uncertain = await _run_stmt(
             select(p.c.id, p.c.platform).where(_eligible_uncertain(p, grace)).order_by(p.c.scraped_at).limit(room)
         )
+
         for row in uncertain:
             chosen.setdefault(row["id"], ("uncertain", row.get("platform") or ""))
+
     return chosen
 
 
 def _write_local_backup(directory: Path, backup: dict[str, list[dict[str, Any]]]) -> None:
     """Ghi nối (mỗi lô một member gzip, đọc liền như một file) jsonl.gz mỗi bảng vào thư mục sao lưu cục bộ."""
     directory.mkdir(parents=True, exist_ok=True)
+
     for table, rows in backup.items():
         if not rows:
             continue
@@ -298,6 +316,7 @@ async def resolve_cleanup_settings() -> dict[str, Any]:
     row = await get_cleanup_settings()
     stored = value if isinstance(value := row.get("settings"), dict) else {}
     grace = stored.get("grace_hours")
+
     return {
         "run_time": str(stored.get("run_time") or settings.irrelevant_post_purge_time),
         "enabled": bool(stored.get("enabled", settings.irrelevant_post_purge_enabled)),
@@ -323,6 +342,7 @@ async def _dry_run_report(grace: str, grace_value: int) -> dict[str, Any]:
         "children": children,
     }
     logger.info("irrelevant_purge_dry_run", **result)
+
     return result
 
 
@@ -350,10 +370,12 @@ async def _hold_back_named_posts(
         for row in candidates
         if film_context_reason(row.get("content"), row, allow_title_hashtag=False) in ("cast", "director")
     }
+
     if not named:
         return named
     named_not_related = [i for i in named if chosen[i][0] == "not_related"]
     named_uncertain = [i for i in named if chosen[i][0] == "uncertain"]
+
     if named_not_related:
         # Chuyển về 'uncertain' (vẫn ẩn, gán lại được) để không bị chọn lại mỗi đêm.
         await _run_stmt(
@@ -361,6 +383,7 @@ async def _hold_back_named_posts(
             .where(posts_table.c.id.in_(json_values(named_not_related)))
             .values(relevance_label="uncertain", keyword_match=0)
         )
+
     if named_uncertain:
         # Đã là uncertain: đóng dấu lại mốc gắn nhãn để bị coi là mới, hết ân hạn mới xét lại (khỏi chọn lại mỗi đêm).
         await _run_stmt(
@@ -369,6 +392,7 @@ async def _hold_back_named_posts(
             .values(relevance_labeled_at=datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S"))
         )
     totals["kept_named"] += len(named)
+
     return named
 
 
@@ -378,23 +402,28 @@ async def _back_up_batch(
     """Sao lưu lô lên R2 (và thư mục cục bộ nếu có) TRƯỚC khi xoá: bài + mọi bảng con, mỗi bảng một file jsonl.gz.
     Trả về các dòng đã sao lưu theo bảng."""
     backup: dict[str, list[dict[str, Any]]] = {}
+
     for table, column in _BACKUP_TABLES:
         table_object = _BACKUP_TABLE_OBJECTS[table]
         backup[table] = await _run_stmt(
             select(literal_column("*")).select_from(table_object).where(_batch_condition(table, column, batch))
         )
+
         if lake_configured():
             body = gzip.compress("\n".join(json.dumps(r, ensure_ascii=False) for r in backup[table]).encode())
             await put_object(f"{run_key}/{batch_number:03d}-{table}.jsonl.gz", body)
+
     if local_dir is not None:
         _write_local_backup(local_dir, backup)
         deleted_ids.extend(batch)
         (local_dir / "ids.json").write_text(json.dumps(deleted_ids))
+
     return backup
 
 
 async def _delete_batch(batch: list[str], totals: dict[str, Any]) -> None:
     """Xoá lô: bảng con trước, posts sau cùng (transcripts nối qua posts nên cũng phải xoá trước posts), cộng số dòng vào totals."""
+
     for table, column in reversed(_BACKUP_TABLES[1:]):
         table_object = _BACKUP_TABLE_OBJECTS[table]
         deleted = len(
@@ -404,6 +433,7 @@ async def _delete_batch(batch: list[str], totals: dict[str, Any]) -> None:
                 .returning(literal_column("1").label("x"))
             )
         )
+
         if table == "comments":
             totals["comments"] += deleted
         elif table == "post_engagement_snapshots":
@@ -418,8 +448,10 @@ async def _delete_batch(batch: list[str], totals: dict[str, Any]) -> None:
 
 def _count_deleted_groups(batch: list[str], chosen: dict[str, tuple[str, str]], totals: dict[str, Any]) -> None:
     """Cộng số bài đã xoá của lô vào totals["by_group"] (not_related một số, uncertain theo nền tảng)."""
+
     for post_id in batch:
         group, platform = chosen[post_id]
+
         if group == "not_related":
             totals["by_group"]["not_related"] += 1
         else:
@@ -465,10 +497,12 @@ async def purge_irrelevant_posts(
         "by_group": {"not_related": 0, "uncertain": {}},
     }
     deleted_ids: list[str] = []
+
     for start in range(0, len(all_ids), BATCH_SIZE):
         window = all_ids[start : start + BATCH_SIZE]
         named = await _hold_back_named_posts(window, chosen, totals)
         batch = [i for i in window if i not in named]
+
         if not batch:
             continue
 
@@ -480,10 +514,13 @@ async def purge_irrelevant_posts(
             await subtract_deleted(backup["posts"], backup["comments"])
         except Exception as exc:  # noqa: BLE001 - dữ liệu đã xoá; số thống kê lệch chỉ được báo
             logger.error("irrelevant_purge_stats_subtract_failed", error=exc)
+
         if pause > 0:
             await asyncio.sleep(pause)
+
     if totals["posts"]:
         totals["backup"] = run_key if lake_configured() else None
+
         if local_dir is not None:
             totals["backup_dir"] = str(local_dir)
 
@@ -492,6 +529,7 @@ async def purge_irrelevant_posts(
     totals["remaining_posts"] = backlog[0]["n"] + sum(row["n"] for row in backlog_uncertain)
     totals["grace_hours"] = grace_value
     logger.info("irrelevant_purge_done", telegram=True, **totals)
+
     return totals
 
 
@@ -504,10 +542,13 @@ async def run_purge(
     giữ khoá. Lỗi được ghi vào dòng lịch sử rồi raise lại."""
     redis = get_redis_client()
     token = uuid.uuid4().hex
+
     if not await redis.set(_LOCK_KEY, token, nx=True, ex=_LOCK_TTL_SECONDS):
         logger.warning("irrelevant_purge_already_running", triggered_by=triggered_by)
+
         return None
     run_id: int | None = None
+
     try:
         cfg = await resolve_cleanup_settings()
         run_id = await record_cleanup_run_start(dry_run=False, triggered_by=triggered_by)
@@ -515,6 +556,7 @@ async def run_purge(
             grace_hours=cfg["grace_hours"], max_batches=max_batches, backup_dir=backup_dir
         )
         await record_cleanup_run_finish(run_id, summary=summary)
+
         return summary
     except Exception as exc:
         if run_id is not None:

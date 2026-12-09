@@ -27,6 +27,7 @@ NEGATIVE_ASPECT_LIKE = '%:-"%'
 def post_image_urls(media_json: str | None, raw_cover: str | None, limit: int = MAX_IMAGES) -> list[str]:
     """Tối đa `limit` URL ảnh khác nhau của bài: ảnh gốc (bài ảnh) trước, rồi ảnh bìa / thumbnail. Video chỉ lấy ảnh bìa."""
     media = loads_or_none(media_json, source="attack_posts.media")
+
     if not isinstance(media, dict):
         media = {}
     media_type = str(media.get("media_type") or "").lower()
@@ -41,14 +42,17 @@ def post_image_urls(media_json: str | None, raw_cover: str | None, limit: int = 
         media.get("media_url") if not is_photo and not is_video else None,
     ]
     out: list[str] = []
+
     for url in candidates:
         if _is_preview_image_url(url) and url not in out:
             out.append(url)
+
     return out[:limit]
 
 
 def post_evidence(row: dict[str, Any]) -> dict[str, Any]:
     """Một dòng bài đăng -> dict cùng hình với bằng chứng bình luận (comment_id = id bài) kèm kind='post', replies, shares."""
+
     return {
         "comment_id": row["id"],
         "kind": "post",
@@ -66,6 +70,7 @@ def post_evidence(row: dict[str, Any]) -> dict[str, Any]:
 
 def posts_signal_dict(posts: list[dict[str, Any]]) -> dict[str, Any]:
     """Dạng ghi vào signals_json: không bao giờ fired/strong để mọi nơi đọc danh sách dấu hiệu cũ (verdict, FE bản cũ) bỏ qua."""
+
     return {
         "key": POSTS_KEY,
         "fired": False,
@@ -113,18 +118,22 @@ async def load_attack_posts(
         .limit(limit)
     )
     rows = await d1_exec(stmt, timeout=60.0)
+
     return [post_evidence(r) for r in rows or []]
 
 
 def _evidence_lists(signals: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
     """Mọi danh sách bằng chứng bình luận trong kết quả: evidence của dấu hiệu và mẫu của nhóm khẳng định (claims)."""
     out = []
+
     for signal in signals:
         if signal.get("key") == POSTS_KEY:
             continue
         out.append(signal.get("evidence") or [])
+
         for claim in (signal.get("detail") or {}).get("claims") or []:
             out.append(claim.get("samples") or [])
+
     return out
 
 
@@ -133,6 +142,7 @@ async def attach_comment_images(signals: list[dict[str, Any]]) -> None:
     theo id (vài chục dòng); lỗi D1 thì bỏ qua ảnh, không chặn lượt tính."""
     lists = _evidence_lists(signals)
     ids = sorted({item["comment_id"] for items in lists for item in items if item.get("comment_id")})
+
     if not ids:
         return
     c = comments_table
@@ -149,6 +159,7 @@ async def attach_comment_images(signals: list[dict[str, Any]]) -> None:
         quiet=True,
     )
     by_id = {r["id"]: r["url"] for r in rows or [] if isinstance(r.get("url"), str) and r["url"].startswith("http")}
+
     for items in lists:
         for item in items:
             url = by_id.get(item.get("comment_id"))

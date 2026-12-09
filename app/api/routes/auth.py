@@ -13,6 +13,8 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 @router.get("/check")
 async def auth_check(request: Request) -> dict[str, bool]:
     expected = settings.api_auth_key or ""
+
     if not expected:
         return {"auth_required": False, "valid": True}
+
     return {"auth_required": True, "valid": key_matches(expected, provided_key(request.scope))}

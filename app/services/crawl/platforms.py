@@ -28,9 +28,11 @@ PostDraft = dict[str, Any]
 
 def _quoted_media(payload: dict[str, Any]) -> dict[str, Any] | None:
     quoted = payload.get("quoted")
+
     if not isinstance(quoted, dict):
         return None
     out = {key: quoted.get(key) for key in ("author", "content", "url", "media_url") if quoted.get(key)}
+
     return out or None
 
 
@@ -40,6 +42,7 @@ def _map_facebook_post(payload: dict[str, Any]) -> PostDraft:
     = reposts) - Facebook không có khái niệm quote/reshare riêng như Threads, nên các số
     đó giữ 0."""
     timestamp = payload.get("timestamp")
+
     return {
         "external_id": payload.get("post_id"),
         "url": payload.get("url"),
@@ -71,6 +74,7 @@ def _map_threads_post(payload: dict[str, Any]) -> PostDraft:
     repost/quote thật của riêng nó (không gộp thành một con số "shares"), nên ánh xạ thẳng
     thay vì mặc định 0."""
     timestamp = payload.get("timestamp")
+
     return {
         "external_id": payload.get("post_id"),
         "url": payload.get("url"),
@@ -100,6 +104,7 @@ def _map_tiktok_post(payload: dict[str, Any]) -> PostDraft:
     tách khỏi số share, nên repost_count lấy số share còn quote_count/reshare_count giữ
     0, cùng lý do như shares -> repost_count của _map_facebook_post."""
     timestamp = payload.get("create_time")
+
     return {
         "external_id": payload.get("video_id"),
         "url": payload.get("url"),
@@ -132,6 +137,7 @@ def _map_youtube_post(payload: dict[str, Any]) -> PostDraft:
     comment_count = payload.get("comment_count")
     title = (payload.get("title") or "").strip()
     description = (payload.get("description") or "").strip()
+
     return {
         "external_id": payload.get("video_id"),
         "url": payload.get("url"),
@@ -183,6 +189,7 @@ def _map_facebook_comment(payload: dict[str, Any]) -> CommentDraft:
     """Tên trường FacebookCommentItem của spider-hub -> CommentDraft (xem
     social_crawler/spiders/facebook/items.py bên đó)."""
     timestamp = payload.get("timestamp")
+
     return {
         "external_id": payload.get("comment_id"),
         "message": payload.get("message"),
@@ -206,6 +213,7 @@ def _map_threads_comment(payload: dict[str, Any]) -> CommentDraft:
     đây từ username theo đúng cách author_url của ThreadsPostItem được dựng."""
     timestamp = payload.get("timestamp")
     username = payload.get("author_username")
+
     return {
         "external_id": payload.get("reply_id"),
         "message": payload.get("message"),
@@ -225,6 +233,7 @@ def _map_tiktok_comment(payload: dict[str, Any]) -> CommentDraft:
     social_crawler/spiders/tiktok/items.py bên đó)."""
     timestamp = payload.get("timestamp")
     username = payload.get("author_username")
+
     return {
         "external_id": payload.get("comment_id"),
         "message": payload.get("message"),
@@ -243,6 +252,7 @@ def _map_youtube_comment(payload: dict[str, Any]) -> CommentDraft:
     """Bình luận YouTube từ spider-hub. YouTube chỉ cho thời gian tương đối ("2 ngày trước") - timestamp là ước lượng."""
     timestamp = payload.get("timestamp")
     author = payload.get("author_name")
+
     return {
         "external_id": payload.get("comment_id"),
         "message": payload.get("message"),

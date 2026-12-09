@@ -44,6 +44,7 @@ def pick_pages(rows: list[dict[str, Any]], showing_ids: set[str], limit: int) ->
     """Page của phim đang chiếu trước, rồi page chung, cùng nhóm thì page hay có bài mới trước. Page của phim khác bị bỏ."""
     eligible = [row for row in rows if not row.get("movie_id") or row["movie_id"] in showing_ids]
     eligible.sort(key=lambda row: (0 if row.get("movie_id") else 1, int(row.get("quiet_runs") or 0)))
+
     return eligible[:limit]
 
 
@@ -62,15 +63,18 @@ async def showing_movie_ids(now: datetime) -> set[str]:
         ),
         quiet=True,
     )
+
     return {row["id"] for row in rows or []}
 
 
 async def queue_public_page(row: dict[str, Any], now: datetime) -> bool:
     """Một job public_page cho page: chỉ trang bảng tin mới nhất, gửi lại cả bài đã thấy (spider-hub jobs/public_page.py)."""
     keyword_id = None
+
     if row.get("movie_id"):
         title = await _movie_title(row["movie_id"])
         keyword = await get_or_create_keyword(row["movie_id"], "facebook", title) if title else None
+
         if keyword is None:
             return False
         keyword_id = keyword["id"]
@@ -87,15 +91,19 @@ async def queue_public_page(row: dict[str, Any], now: datetime) -> bool:
     }
     await enqueue_published(request)  # hiện trên trang Hàng đợi
     await get_redis_client().lpush(PUBLIC_QUEUE_KEY, json.dumps(request, ensure_ascii=False))
+
     return True
 
 
 async def queue_round(now: datetime) -> int:
     pending = await get_redis_client().llen(PUBLIC_QUEUE_KEY)
+
     if pending >= MAX_PENDING_PUBLIC_PAGES:
         logger.info("watch_pages_skipped_backlog", pending_public_pages=pending)
+
         return 0
     showing = await showing_movie_ids(now)
+
     if not showing:
         return 0
     rows = await d1_exec(
@@ -103,8 +111,10 @@ async def queue_round(now: datetime) -> int:
     )
     picked = pick_pages(rows or [], showing, settings.facebook_watch_pages_per_round)
     queued = 0
+
     for row in picked:
         if await queue_public_page(row, now):
             queued += 1
     logger.info("watch_pages_queued", queued=queued, picked=len(picked), showing=len(showing))
+
     return queued

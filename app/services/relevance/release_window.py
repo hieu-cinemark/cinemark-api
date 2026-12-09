@@ -42,11 +42,14 @@ def franchise_names(title: str | None) -> list[str]:
     hai chữ và năm ký tự viết liền trở lên."""
     raw = str(title or "")
     names: list[str] = []
+
     for part in [raw, re.split(r"[:(（]", raw, maxsplit=1)[0], *re.findall(r"[(（]([^)）]+)[)）]", raw)]:
         words = [word for word in normalize_title(part).split() if not word.isdigit()]
         name = " ".join(words)
+
         if len(words) >= 2 and len(squash(name)) >= 5 and name not in names:
             names.append(name)
+
     return names
 
 
@@ -55,8 +58,10 @@ def in_release_window(content: str | None, movie: dict | None, posted_at: object
     và có từ ngữ rạp chiếu."""
     movie = movie or {}
     released, posted = parse_day(movie.get("released_at")), parse_day(posted_at)
+
     if not released or not posted:
         return False
+
     if (
         not released - timedelta(days=RELEASE_WINDOW_BEFORE_DAYS)
         <= posted
@@ -64,11 +69,14 @@ def in_release_window(content: str | None, movie: dict | None, posted_at: object
     ):
         return False
     text = normalize_title(content)
+
     if not text:
         return False
     squashed = squash(text)
+
     if not any(contains_phrase(text, name) or squash(name) in squashed for name in franchise_names(movie.get("title"))):
         return False
+
     return any(contains_phrase(text, phrase) for phrase in _RELEASE_CONTEXT_PHRASES)
 
 
@@ -91,9 +99,11 @@ def short_title_names(title: str | None) -> list[str]:
     cổng tên đầy đủ)."""
     raw = str(title or "")
     pieces = [*re.split(r"\s*[:：]\s*|\s+[-–]\s+", raw), *re.findall(r"[(（]([^)）]+)[)）]", raw)]
+
     if len(pieces) < 2:
         return []
     names: list[str] = []
+
     for piece in pieces:
         words = [
             word for word in normalize_title(re.sub(r"[(（][^)）]*[)）]", "", piece)).split() if not word.isdigit()
@@ -102,6 +112,8 @@ def short_title_names(title: str | None) -> list[str]:
         long_enough = (len(words) >= 2 and len(squash(name)) >= 8) or (
             len(words) == 1 and len(name) >= SHORT_TITLE_MIN_SINGLE_WORD
         )
+
         if long_enough and name not in names and name != normalize_title(raw):
             names.append(name)
+
     return names

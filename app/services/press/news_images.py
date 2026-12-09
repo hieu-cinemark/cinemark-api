@@ -39,6 +39,7 @@ def allowed_article(url: str) -> bool:
     try:
         parsed = urlsplit(url)
         host = (parsed.hostname or "").lower()
+
         return (
             parsed.scheme == "https"
             and parsed.port in (None, 443)
@@ -54,10 +55,12 @@ def image_url(value: str, base: str) -> str | None:
     try:
         url = urljoin(base, value.strip())
         parsed = urlsplit(url)
+
         if parsed.scheme == "https" and parsed.hostname and not parsed.username and not parsed.password:
             return url
     except ValueError:
         pass  # URL sai định dạng: coi như không có ảnh
+
     return None
 
 
@@ -71,6 +74,7 @@ class HeadImages(HTMLParser):
             return
         attrs = dict(attrs)
         kind = (attrs.get("property") or attrs.get("name") or "").lower()
+
         if kind in {"og:image", "og:image:secure_url", "twitter:image"} and attrs.get("content"):
             self.images.setdefault(kind, attrs["content"])
 
@@ -98,6 +102,7 @@ async def publisher_image(client: httpx.AsyncClient, url: str) -> str | None:
                 if image:
                     return image
             return None
+
     return None
 
 

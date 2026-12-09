@@ -52,9 +52,11 @@ async def omar_get(
     url = f"{settings.omar_api_base_url.rstrip('/')}/{path.lstrip('/')}"
     clean = {key: str(value) for key, value in params.items() if value is not None and value != ""}
     resp: httpx.Response | None = None
+
     for attempt in range(retries + 1):
         await wait()
         resp = await client.get(url, params=clean, headers={"X-API-Key": api_key})
+
         if resp.status_code == 429:
             retry = min(float(resp.headers.get("Retry-After") or 30), 120)
             body = resp.text[:200]
@@ -63,15 +65,19 @@ async def omar_get(
             logger.warning("omar_rate_limited", path=path, retry_after=retry)
             await asyncio.sleep(retry)
             continue
+
         if resp.status_code in (401, 403):
             raise OmarStop(f"http_{resp.status_code}: {resp.text[:200]}")
+
         if resp.status_code == 424 and attempt < retries:
             logger.info("omar_fetch_failed_retry", path=path, attempt=attempt + 1)
             await asyncio.sleep(5 * (attempt + 1))
             continue
+
         if resp.status_code == 404:
             return None
         resp.raise_for_status()
+
         return (resp.json() or {}).get("data") or {}
     raise RuntimeError(f"omar_retries_exhausted path={path} status={resp.status_code if resp else None}")
 
@@ -80,6 +86,7 @@ async def fetch_usage(api_key: str, client: httpx.AsyncClient | None = None) -> 
     """GET /usage: {"plan", "status", "expires_at", "day": {...}, "minute": {...}} hoặc None khi không đọc được. Đọc giới hạn
     của GÓI mỗi lượt nên nâng gói Omar thì cào nhanh/nhiều hơn mà không phải sửa gì. Dùng cho cả lượt cào và tab Omar."""
     url = f"{settings.omar_api_base_url.rstrip('/')}/usage"
+
     try:
         if client is None:
             async with httpx.AsyncClient(timeout=20) as own:
@@ -87,6 +94,7 @@ async def fetch_usage(api_key: str, client: httpx.AsyncClient | None = None) -> 
         else:
             resp = await client.get(url, headers={"X-API-Key": api_key})
         data = (resp.json() or {}).get("data") or {}
+
         return {
             "plan": data.get("plan"),
             "status": data.get("status"),
@@ -95,29 +103,36 @@ async def fetch_usage(api_key: str, client: httpx.AsyncClient | None = None) -> 
         }
     except Exception as exc:  # noqa: BLE001 - không đọc được thì dùng ngân sách mặc định
         logger.warning("omar_usage_failed", error=exc)
+
         return None
 
 
 def next_cursor(data: dict[str, Any] | None) -> str | None:
     """Cursor trang kế tiếp từ `data` của một endpoint phân trang, hoặc None khi hết."""
+
     if not isinstance(data, dict):
         return None
     has_more = str(data.get("has_more")).lower() == "true"
+
     return str(data["next_cursor"]) if has_more and data.get("next_cursor") else None
 
 
 def videos_of(data: dict[str, Any] | None) -> list[dict[str, Any]]:
     """Video gốc trong `data.videos` của hashtag_videos."""
+
     return [item for item in (data or {}).get("videos") or [] if isinstance(item, dict)]
 
 
 def _first_url(node: Any) -> str | None:
     """Link http đầu tiên trong node["url_list"] (ảnh/video của TikTok). Trả về None khi không có."""
+
     if not isinstance(node, dict):
         return None
+
     for url in node.get("url_list") or []:
         if isinstance(url, str) and url.startswith("http"):
             return url
+
     return None
 
 
@@ -125,6 +140,7 @@ def map_video(item: dict[str, Any]) -> dict[str, Any] | None:
     """Một video dạng gốc của TikTok (aweme) -> cùng tên trường với TikTokVideoItem của spider-hub
     (spiders/tiktok/features/hashtag_search/extract.py), cộng tín hiệu tác giả. None khi thiếu id."""
     video_id = str(item.get("aweme_id") or "").strip()
+
     if not video_id:
         return None
     author = item.get("author") or {}
@@ -134,11 +150,13 @@ def map_video(item: dict[str, Any]) -> dict[str, Any] | None:
     username = author.get("unique_id")
     duration_ms = video.get("duration") or 0
     hashtag_names = []
+
     for extra in item.get("text_extra") or []:
         if isinstance(extra, dict) and extra.get("hashtag_name"):
             hashtag_names.append(extra["hashtag_name"])
     # Bài ảnh/slideshow có image_post_info - link /photo/.
     kind = "photo" if item.get("image_post_info") else "video"
+
     return {
         "video_id": video_id,
         "url": f"https://www.tiktok.com/@{username}/{kind}/{video_id}" if username else item.get("share_url"),
@@ -178,11 +196,13 @@ def map_video(item: dict[str, Any]) -> dict[str, Any] | None:
 def map_comment(raw: dict[str, Any], *, parent_comment_id: str | None = None) -> dict[str, Any] | None:
     """Một bình luận dạng gốc của TikTok -> tên trường TikTokCommentItem của spider-hub. None khi thiếu id."""
     cid = raw.get("cid")
+
     if not cid:
         return None
     user = raw.get("user") or {}
     reply_id = str(raw.get("reply_id") or "")
     parent = parent_comment_id or (reply_id if reply_id and reply_id != "0" else None)
+
     return {
         "comment_id": str(cid),
         "message": raw.get("text"),
@@ -211,6 +231,7 @@ def hashtag_info(data: dict[str, Any] | None) -> dict[str, Any]:
                         return int(source[name])
                 except TypeError, ValueError:
                     continue  # trường không phải số: thử khoá kế tiếp
+
         return 0
 
     return {
@@ -231,8 +252,10 @@ def hashtag_search_results(data: dict[str, Any] | None) -> list[dict[str, Any]]:
             return 0
 
     out: list[dict[str, Any]] = []
+
     for item in (data or {}).get("results") or []:
         name = str(item.get("name") or "").strip().lstrip("#")
+
         if not name:
             continue
         out.append(
@@ -244,4 +267,5 @@ def hashtag_search_results(data: dict[str, Any] | None) -> list[dict[str, Any]]:
                 "description": str(item.get("description") or ""),
             }
         )
+
     return out

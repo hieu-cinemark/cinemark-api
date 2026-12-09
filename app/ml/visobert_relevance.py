@@ -27,6 +27,7 @@ _lock = threading.Lock()
 
 def _model_dir() -> Path:
     path = Path(settings.visobert_relevance_model_dir)
+
     return path if path.is_absolute() else _ROOT / path
 
 
@@ -50,11 +51,13 @@ class _Classifier:
             ).to(self.device)
             probs = torch.softmax(self.model(**enc).logits.float(), dim=-1).cpu()
             conf, label = probs.max(dim=-1)
+
         return [(self.id2label[lab], round(c, 4)) for c, lab in zip(conf.tolist(), label.tolist(), strict=True)]
 
 
 def _get() -> _Classifier | None:
     global _model, _failed
+
     if _model is not None or _failed or not settings.visobert_relevance_enabled:
         return _model
     with _lock:
@@ -68,6 +71,7 @@ def _get() -> _Classifier | None:
             except Exception as exc:  # noqa: BLE001 - thiếu torch/model: mọi bài đi thẳng sang AI
                 _failed = True
                 logger.warning("visobert_relevance_unavailable", model_dir=str(model_dir), error=exc)
+
     return _model
 
 
@@ -77,9 +81,11 @@ def film_text(movie: dict[str, Any], keyword: str | None) -> str:
 
 async def decide(content: str, movie: dict[str, Any], keyword: str | None) -> dict[str, Any] | None:
     """Verdict {"label", "confidence", "reason"} khi model đủ chắc theo ngưỡng của nhãn; None khi chưa chắc / không có model."""
+
     if _failed or not settings.visobert_relevance_enabled:
         return None  # trả về ngay, không nhường event loop (giữ thứ tự gom lô của bên gọi)
     model = _model if _model is not None else await asyncio.to_thread(_get)
+
     if model is None:
         return None
     text = " ".join(content[:_CONTENT_CHARS].split())
@@ -87,6 +93,8 @@ async def decide(content: str, movie: dict[str, Any], keyword: str | None) -> di
     threshold = (
         settings.visobert_relevance_related_min if label == "related" else settings.visobert_relevance_not_related_min
     )
+
     if confidence < threshold:
         return None
+
     return {"label": label, "confidence": confidence, "reason": f"visobert ({confidence:.2f})"}

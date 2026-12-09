@@ -17,6 +17,7 @@ _client: Redis | None = None
 
 def get_redis_client() -> Redis:
     global _client
+
     if _client is None:
         _client = Redis(
             host=settings.redis_host,
@@ -25,4 +26,5 @@ def get_redis_client() -> Redis:
             password=settings.redis_password,
             decode_responses=True,
         )
+
     return _client

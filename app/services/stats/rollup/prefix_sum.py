@@ -32,11 +32,13 @@ class DailySeries:
         """rows: mỗi dòng có `day` (YYYY-MM-DD) và các cột trong `metrics`; nhiều dòng cùng ngày được cộng lại."""
         metrics = tuple(metrics)
         by_day: dict[str, dict[str, int]] = {}
+
         for row in rows:
             day = str(row["day"])
             bucket = by_day.setdefault(day, dict.fromkeys(metrics, 0))
             for metric in metrics:
                 bucket[metric] += int(row.get(metric) or 0)
+
         if not by_day:
             return cls(first_day="", days=0, prefix={metric: (0,) for metric in metrics})
         first, last = min(by_day), max(by_day)
@@ -45,24 +47,29 @@ class DailySeries:
         empty: dict[str, int] = {}
         buckets = [by_day.get(day_label(start + i * DAY_MS), empty) for i in range(days)]
         prefix: dict[str, tuple[int, ...]] = {}
+
         for metric in metrics:
             running = [0]
             for bucket in buckets:
                 running.append(running[-1] + bucket.get(metric, 0))
             prefix[metric] = tuple(running)
+
         return cls(first_day=first, days=days, prefix=prefix)
 
     def _index(self, day: str) -> int:
         """Chỉ số của `day` trong chuỗi (có thể âm hoặc vượt cuối - được kẹp ở range_sum)."""
+
         return (day_start(day) - day_start(self.first_day)) // DAY_MS
 
     def range_sum(self, metric: str, from_day: str, to_day: str) -> int:
         """Tổng `metric` từ `from_day` tới `to_day` (tính cả hai đầu). Phần nằm ngoài chuỗi coi là 0."""
+
         if not self.days or from_day > to_day:
             return 0
         values = self.prefix[metric]
         lo = min(max(self._index(from_day), 0), self.days)
         hi = min(max(self._index(to_day) + 1, 0), self.days)
+
         return values[hi] - values[lo] if hi > lo else 0
 
     def totals(self, from_day: str, to_day: str) -> dict[str, int]:

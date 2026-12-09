@@ -32,6 +32,7 @@ def _model():
 
 def embed_texts(texts: list[str], batch: int = 128) -> np.ndarray:
     """(n, 384) float32, mỗi dòng có độ dài 1."""
+
     if not texts:
         return np.zeros((0, DIM), dtype=np.float32)
     import torch

@@ -20,6 +20,7 @@ def strip_thinking(raw: str) -> str:
     """Bỏ các khối `<think>...</think>` hoặc thẻ `<think>` chưa đóng ở cuối chuỗi đang stream."""
     without_closed = _CLOSED_THINK_RE.sub("", raw or "")
     without_open = _OPEN_THINK_RE.sub("", without_closed)
+
     return without_open.lstrip()
 
 
@@ -27,20 +28,25 @@ def _visible_stream_text(raw: str) -> str:
     """Giữ lại tiền tố thẻ suy luận có thể bị chia giữa hai lần nhận dữ liệu."""
     visible = strip_thinking(raw)
     tag_start = visible.rfind("<")
+
     if tag_start >= 0 and "<think>".startswith(visible[tag_start:].lower()):
         return visible[:tag_start]
+
     return visible
 
 
 def build_history_messages(turns: Sequence[Mapping[str, str]]) -> list[dict[str, str]]:
     """Chuyển danh sách lượt hỏi đáp trước thành mảng messages chuẩn OpenAI (user / assistant)."""
     messages: list[dict[str, str]] = []
+
     for turn in list(turns)[-MAX_HISTORY_TURNS:]:
         question = str(turn.get("question") or "").strip()
         answer = str(turn.get("answer") or "").strip()
+
         if question and answer:
             messages.append({"role": "user", "content": question})
             messages.append({"role": "assistant", "content": answer})
+
     return messages
 
 
@@ -94,6 +100,7 @@ async def ask_assistant_chat(
     async for event_name, text in events:
         if event_name == "done":
             final_answer = text
+
     return {
         "answer": final_answer,
         "model": model_name,

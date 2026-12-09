@@ -22,11 +22,14 @@ def _forget_ai_settings() -> None:
 
 async def get_ai_settings() -> dict[str, Any]:
     global _ai_settings_cache
+
     if _ai_settings_cache is not None and time.monotonic() - _ai_settings_cache[0] < _AI_SETTINGS_TTL:
         return _ai_settings_cache[1]
     row = await d1_store.get_ai_settings()
+
     if row:
         _ai_settings_cache = (time.monotonic(), row)
+
     return row or {
         "id": 1,
         "enabled": False,
@@ -45,6 +48,7 @@ async def upsert_ai_settings(*, enabled: bool, prompts: dict[str, str]) -> dict[
     """Công tắc AI và prompt theo task. Nhà cung cấp/model ở ai_providers + active_provider."""
     row = await d1_store.upsert_ai_settings(enabled_flag=enabled, prompts=prompts)
     _forget_ai_settings()
+
     return row
 
 
@@ -67,10 +71,13 @@ async def upsert_ai_provider(
     """api_key=None thì giữ nguyên secret đã lưu - cho dashboard đổi base_url/model mà không phải gửi lại secret mỗi lần.
     reasoning_effort=None thì giữ giá trị đã lưu."""
     fields = {"base_url": base_url, "model": model}
+
     if reasoning_effort is not None:
         fields["reasoning_effort"] = reasoning_effort
+
     if api_key is not None:
         fields["api_key"] = api_key
+
     return await d1_store.upsert_ai_provider(key, fields)
 
 

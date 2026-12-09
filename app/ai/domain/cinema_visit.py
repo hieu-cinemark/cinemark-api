@@ -21,13 +21,17 @@ _NEGATED_EAGER = re.compile(r"\b(?:khong|chang|cha|chua)\s+(?:con\s+)?(?:hao huc
 
 def cinema_visit_aspect(message: str) -> str | None:
     folded = re.sub(r"\s+", " ", fold_vietnamese(message)).strip()
+
     if not _VISIT.search(folded):
         return None
     # Không coi xem online/ở nhà là đi rạp chỉ vì có chữ "đi xem phim".
     if "rap" not in folded and re.search(r"\b(?:o nha|tai nha|online|netflix|youtube)\b", folded):
         return None
+
     if _REFUSAL.search(folded):
         return "di_rap:-"
+
     if _EAGER.search(folded) and not _NEGATED_EAGER.search(folded):
         return "di_rap:+"
+
     return "di_rap:0"

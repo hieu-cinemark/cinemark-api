@@ -23,6 +23,7 @@ _DOWNLOADS = 8
 
 def _decode(data: bytes) -> np.ndarray | None:
     """Bytes JPEG/PNG -> ảnh BGR."""
+
     return cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
 
 

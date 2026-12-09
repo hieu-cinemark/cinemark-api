@@ -66,6 +66,7 @@ WATCHED_JOINS_SQL = (
 
 def _utc_bounds(day: str) -> tuple[str, str]:
     """Ngày giờ VN -> [00:00 VN, 00:00 VN hôm sau) dạng chuỗi UTC so được với posted_at ('YYYY-MM-DDTHH:MM:SS+00:00')."""
+
     return f"{add_days(day, -1)}T17:00:00", f"{day}T17:00:00"
 
 
@@ -141,8 +142,10 @@ async def rebuild_day(day: str) -> bool:
         ),
         ("DELETE FROM movie_comment_group_daily WHERE day = ?1 AND run != ?2", [day, run]),
     )
+
     for sql, params in steps:
         if await d1_query(sql, params, timeout=120.0) is None:
             logger.warning("comment_rollup_day_failed", day=day, step=sql.split()[0])
             return False
+
     return True

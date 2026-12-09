@@ -26,11 +26,13 @@ async def _series(movie_id: str) -> tuple[DailySeries, DailySeries]:
     comments = await cached_rows(
         f"movie_comment_days:{movie_id}", lambda: _rows(repo.load_movie_comment_days(movie_id))
     )
+
     return DailySeries.from_rows(posts, repo.POST_METRICS), DailySeries.from_rows(comments, repo.COMMENT_METRICS)
 
 
 async def _rows(pending: Any) -> list[dict[str, Any]]:
     """None (D1 lỗi) thành [] - cached_rows sẽ trả số gần nhất đã có thay vì rỗng."""
+
     return (await pending) or []
 
 
@@ -46,6 +48,7 @@ def previous_range(from_day: str, to_day: str) -> tuple[str, str]:
     """Khoảng liền trước, cùng số ngày."""
     start, end = date.fromisoformat(from_day), date.fromisoformat(to_day)
     length = (end - start).days + 1
+
     return (start - timedelta(days=length)).isoformat(), (start - timedelta(days=1)).isoformat()
 
 
@@ -58,10 +61,12 @@ async def movie_totals(movie_id: str, from_day: str, to_day: str, *, with_previo
     def block(start: str, end: str) -> dict[str, Any]:
         last = min(end, today)
         wanted = set()
+
         if start <= last:
             day_count = (date.fromisoformat(last) - date.fromisoformat(start)).days + 1
             for offset in range(day_count):
                 wanted.add(add_days(start, offset))
+
         return {
             "from": start,
             "to": end,
@@ -71,6 +76,8 @@ async def movie_totals(movie_id: str, from_day: str, to_day: str, *, with_previo
         }
 
     result: dict[str, Any] = {"movie_id": movie_id, **block(from_day, to_day)}
+
     if with_previous:
         result["previous"] = block(*previous_range(from_day, to_day))
+
     return result

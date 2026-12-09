@@ -70,6 +70,7 @@ async def start_kafka_producer() -> None:
         value_serializer=lambda v: json.dumps(v, ensure_ascii=False).encode("utf-8"),
         key_serializer=lambda k: k.encode("utf-8"),
     )
+
     try:
         await asyncio.wait_for(producer.start(), timeout=_START_TIMEOUT_SECONDS)
     except KafkaError as exc:
@@ -85,6 +86,7 @@ async def start_kafka_producer() -> None:
 
 async def stop_kafka_producer() -> None:
     global _producer
+
     if _producer is not None:
         await _producer.stop()
         _producer = None
@@ -114,12 +116,16 @@ async def publish_crawl_request(
 
     clear_stop=True chỉ dành cho lần bấm Chạy của người vận hành. run_id ổn định (lượt theo lịch thử lại) để spider-hub bỏ
     qua bản trùng của job đã chạy xong; không truyền thì sinh mới."""
+
     if platform == "threads" and keyword.strip().startswith("#"):
         # Threads không cào hashtag (~1% liên quan - xem app/api/routes/keywords.py) - kể cả từ khoá cũ còn bật.
         logger.info("crawl_request_skipped_threads_hashtag", keyword=keyword, keyword_id=keyword_id)
+
         return False
+
     if _producer is None:
         logger.warning("kafka_producer_not_started", keyword_id=keyword_id)
+
         return False
     # Một lần bấm Dừng trước đó bật platform_drain khoảng 15 phút để bỏ qua hàng tồn. Một
     # lần kích hoạt có chủ đích mới phải gỡ cờ đó, nếu không lượt crawl được publish xong
@@ -138,24 +144,29 @@ async def publish_crawl_request(
         "run_id": run_id or str(uuid.uuid4()),
         "published_at": time.time(),
     }
+
     if max_pages is not None:
         value["max_pages"] = max_pages
     # Khoảng ngày chỉ có ở tìm kiếm Facebook. Threads/TikTok bỏ qua.
     if platform == "facebook":
         if start_date is not None:
             value["start_date"] = start_date.isoformat()
+
         if end_date is not None:
             value["end_date"] = end_date.isoformat()
+
         if recent_post:
             value["recent_post"] = True
         # Lane theo lịch (app/services/crawl/crawl_lanes.py): spider-hub tính request vào phần hạn mức tương ứng và, với "deep",
         # tự chọn khoảng ngày theo con trỏ đào của từ khoá (mốc sàn tính từ released_at).
         if lane:
             value["lane"] = lane
+
         if released_at:
             value["released_at"] = released_at
     elif platform == "threads" and recent_post:
         value["recent_post"] = True  # spider-hub: tab "Gần đây" của Threads
+
     if platform != "facebook" and (start_date is not None or end_date is not None):
         logger.info(
             "crawl_request_dates_dropped",
@@ -165,6 +176,7 @@ async def publish_crawl_request(
             start_date=start_date.isoformat() if start_date else None,
             end_date=end_date.isoformat() if end_date else None,
         )
+
     if bfs_depth:
         value["bfs_depth"] = int(bfs_depth)
     # Spider tìm kiếm Facebook/Threads/YouTube bỏ bài không nhắc tới từ khoá HOẶC tên phim (spider-hub spiders/common/keyword_filter.py) -
@@ -175,12 +187,15 @@ async def publish_crawl_request(
     # diễn viên/nhân vật ("#nadechkugimiya", diễn viên chính Quỷ Ăn Tạng 4, bị chấm "generic").
     if platform == "tiktok" and (movie_context := await _movie_context_for_keyword(keyword_id)):
         value["movie_context"] = movie_context
+
     try:
         await _producer.send_and_wait(CRAWL_REQUESTS_TOPIC, key=f"{platform}:{keyword_id}", value=value)
     except KafkaError as exc:
         logger.warning("kafka_publish_failed", error=exc, keyword_id=keyword_id)
+
         return False
     await enqueue_published(value)
+
     return True
 
 
@@ -192,14 +207,18 @@ async def _match_terms_for_keyword(keyword_id: str) -> list[str]:
         movie = await movie_of_keyword(keyword_id)
     except Exception as exc:  # noqa: BLE001 - thiếu tên phim thì spider chỉ lọc theo từ khoá
         logger.warning("match_terms_lookup_failed", keyword_id=keyword_id, error=exc)
+
         return []
     title = str((movie or {}).get("title") or "").strip()
+
     if not title:
         return []
     terms = [title]
     head = re.split(r"[:：(\[]", title, maxsplit=1)[0].strip()
+
     if head and head != title and len(head.split()) >= 2:
         terms.append(head)
+
     return terms
 
 
@@ -213,7 +232,9 @@ async def _movie_context_for_keyword(keyword_id: str) -> str | None:
         movie = await movie_of_keyword(keyword_id)
     except Exception as exc:  # noqa: BLE001 - không chặn việc publish vì thiếu thông tin phim
         logger.warning("movie_context_lookup_failed", keyword_id=keyword_id, error=exc)
+
         return None
+
     return movie_context_block(movie, logline_chars=250) if movie else None
 
 
@@ -258,21 +279,26 @@ async def publish_comments_crawl_request(
     không có cách nào huỷ qua app - Dừng có bật cờ drain nhưng mọi message đang xếp hàng
     đều bỏ qua cờ đó theo thiết kế."""
     payload = {"post_id": post_external_id, "post_url": post_url, "max_pages": max_pages}
+
     if max_comments is not None:
         # Trần số bình luận mỗi job (YouTube); spider-hub tự lấy mặc định khi thiếu.
         payload["max_comments"] = max_comments
+
     if platform == "facebook":
         mode = "anonymous" if access_mode is None else access_mode
+
         if mode not in ("anonymous", "authenticated"):
             raise ValueError("Invalid Facebook comments access mode")
         payload["access_mode"] = mode
         payload["include_replies"] = include_replies if include_replies is not None else mode == "anonymous"
     elif access_mode is not None:
         raise ValueError("Comments access mode applies only to Facebook")
+
     if platform == "facebook" and mode == "authenticated" and max_pages <= 0:
         raise ValueError("Authenticated Facebook comments need a positive page limit")
     run_id = run_id or str(uuid.uuid4())
     payload["run_id"] = run_id
+
     return await publish_action_request(
         platform,
         "comments",
@@ -297,11 +323,14 @@ async def publish_action_request(
     publish nhiều request loại này cùng lúc và MUỐN nút Dừng của nền tảng huỷ được chúng
     - xem _handle_request trong crawl_request_consumer.py phía spider-hub để biết chỗ
     thực sự đọc cờ này."""
+
     if _producer is None:
         logger.warning("kafka_producer_not_started", platform=platform)
+
         return False
     key = str(uuid.uuid4())
     value: dict[str, Any] = {"type": action, "platform": platform, **payload}
+
     if action not in ("refresh_token", "cookie_import"):
         value["bypass_drain"] = True if bypass_drain is None else bypass_drain
         # Cho consumer bỏ một message bypass_drain đã nằm trong hàng đợi lúc bấm Dừng
@@ -313,12 +342,15 @@ async def publish_action_request(
         if platform == "facebook" and action == "comments" and payload.get("access_mode") == "anonymous"
         else CRAWL_REQUESTS_TOPIC
     )
+
     try:
         await _producer.send_and_wait(topic, key=f"{action}:{platform}:{key}", value=value)
     except KafkaError as exc:
         logger.warning("kafka_publish_failed", error=exc, platform=platform)
+
         return False
     await enqueue_published(value)
+
     return True
 
 
@@ -329,6 +361,7 @@ async def publish_tiktok_identity_reset(account_id: int) -> bool:
     dòng đó được lấy lại bằng một lượt headless mới. Vẫn gắn type="refresh_token" để
     phần điều phối/theo dõi job sẵn có của crawl_request_consumer.py (trạng thái
     "refreshing..."/nút Dừng trên dashboard) chạy luôn, không cần thêm loại action riêng."""
+
     return await publish_action_request(
         "tiktok", "refresh_token", {"account_id": account_id, "run_id": str(uuid.uuid4())}
     )
@@ -350,8 +383,10 @@ async def publish_nurture_request(
         "visits": visits,
         "run_id": str(uuid.uuid4()),
     }
+
     if account:
         payload["account"] = account
+
     return await publish_action_request(platform, "nurture", payload)
 
 
@@ -359,6 +394,7 @@ async def publish_threads_profiles_request(max_profiles: int) -> bool:
     """Xếp hàng type=profiles (Threads) để crawl_request_consumer của spider-hub chạy worker hồ sơ kênh
     (spiders/threads/features/profiles/) trên hàng đợi handle đã SADD vào Redis - xem app/services/crawl/channel_profiles.py.
     bypass_drain=False: nút Dừng của Threads bỏ được lượt này; handle vẫn nằm trong hàng đợi cho lượt sau."""
+
     return await publish_action_request(
         "threads", "profiles", {"max": max_profiles, "run_id": str(uuid.uuid4())}, bypass_drain=False
     )
@@ -383,6 +419,7 @@ async def publish_cookie_import_request(
     ok = await publish_action_request(
         platform, "cookie_import", {"account_key": account_key, "cookies": cookies, "run_id": run_id}
     )
+
     return run_id if ok else None
 
 
@@ -392,6 +429,7 @@ async def publish_restore_session_request(platform: str, account_key: str, run_i
     xoay sang một dòng khác trong pool."""
     run_id = run_id or str(uuid.uuid4())
     ok = await publish_action_request(platform, "refresh_token", {"account_key": account_key, "run_id": run_id})
+
     return run_id if ok else None
 
 
@@ -414,29 +452,35 @@ async def get_consumer_lag() -> list[dict[str, Any]]:
     đang báo cáo."""
     admin = AIOKafkaAdminClient(bootstrap_servers=settings.kafka_bootstrap_servers)
     consumer = AIOKafkaConsumer(bootstrap_servers=settings.kafka_bootstrap_servers, group_id=None)
+
     try:
         await admin.start()
     except Exception as exc:  # noqa: BLE001 - broker không kết nối được thì trả dòng 'broker_unreachable' thay vì làm lỗi trang
         logger.warning("kafka_lag_admin_connect_failed", error=exc)
+
         return [
             {"label": label, "topic": topic, "group_id": group_id, "lag": None, "error": "broker_unreachable"}
             for label, topic, group_id in CONSUMER_GROUPS
         ]
+
     try:
         await consumer.start()
     except Exception as exc:  # noqa: BLE001 - broker không kết nối được thì trả dòng 'broker_unreachable' thay vì làm lỗi trang
         logger.warning("kafka_lag_consumer_connect_failed", error=exc)
         await admin.close()
+
         return [
             {"label": label, "topic": topic, "group_id": group_id, "lag": None, "error": "broker_unreachable"}
             for label, topic, group_id in CONSUMER_GROUPS
         ]
 
     results: list[dict[str, Any]] = []
+
     try:
         topics = sorted({topic for _, topic, _ in CONSUMER_GROUPS})
         described = await admin.describe_topics(topics)
         partitions_by_topic: dict[str, list[int]] = {}
+
         for entry in described:
             name = entry["topic"] if isinstance(entry, dict) else entry.topic
             parts = entry["partitions"] if isinstance(entry, dict) else entry.partitions
@@ -466,6 +510,7 @@ async def get_consumer_lag() -> list[dict[str, Any]]:
     finally:
         await consumer.stop()
         await admin.close()
+
     return results
 
 
@@ -475,14 +520,19 @@ RAW_POSTS_TOPIC = "raw_posts"
 async def publish_raw_post(*, key: str, value: dict[str, Any]) -> bool:
     """Gửi một bài lên raw_posts như spider-hub làm (key "<platform>:<id>", value {"platform", "keyword_id", ...}) -
     cho nguồn bài không đi qua spider-hub (app/services/omar/omar_tiktok.py), để ingest consumer xử lý y như bài của spider."""
+
     if _producer is None:
         logger.warning("kafka_producer_not_started", key=key)
+
         return False
+
     try:
         await _producer.send_and_wait(RAW_POSTS_TOPIC, key=key, value=value)
     except KafkaError as exc:
         logger.warning("kafka_publish_failed", error=exc, key=key)
+
         return False
+
     return True
 
 
@@ -492,14 +542,19 @@ RAW_COMMENTS_TOPIC = "raw_comments"
 async def publish_raw_comment(*, key: str, value: dict[str, Any]) -> bool:
     """Gửi một bình luận lên raw_comments như spider-hub làm (key "<platform>:<comment_id>", value {"platform",
     "post_id", ...}) - cho bình luận không đi qua spider-hub (app/services/omar/omar_comments.py)."""
+
     if _producer is None:
         logger.warning("kafka_producer_not_started", key=key)
+
         return False
+
     try:
         await _producer.send_and_wait(RAW_COMMENTS_TOPIC, key=key, value=value)
     except KafkaError as exc:
         logger.warning("kafka_publish_failed", error=exc, key=key)
+
         return False
+
     return True
 
 
@@ -514,10 +569,13 @@ INGEST_DEAD_LETTER_TOPIC = "ingest_dead_letters"
 async def publish_dead_letter(key: str, value: dict[str, Any]) -> bool:
     """True chỉ khi broker đã xác nhận - chỗ gọi mới được commit message gốc. Producer chưa chạy thì thử khởi động lại:
     start_kafka_producer lúc khởi động có thể đã hỏng và không tự thử lại."""
+
     if _producer is None:
         await start_kafka_producer()
+
     if _producer is None:
         return False
+
     try:
         try:
             await _producer.send_and_wait(INGEST_DEAD_LETTER_TOPIC, key=key, value=value)
@@ -529,7 +587,9 @@ async def publish_dead_letter(key: str, value: dict[str, Any]) -> bool:
             )
     except KafkaError as exc:
         logger.warning("dead_letter_publish_failed", key=key, error=exc)
+
         return False
+
     return True
 
 
@@ -538,8 +598,10 @@ async def publish_ingest_decision(decision: dict[str, Any]) -> None:
     writer (app/workers/lake_writer/main.py) lưu trữ dưới bronze/entity=decisions/. Đây
     là nguồn sự thật duy nhất cho mọi quyết định loại bài - bảng dropped_posts cũ trên
     D1 đã bị xoá."""
+
     if _producer is None:
         return
+
     try:
         await _producer.send(INGEST_DECISIONS_TOPIC, value=decision, key=str(decision.get("post_id") or ""))
     except KafkaError as exc:

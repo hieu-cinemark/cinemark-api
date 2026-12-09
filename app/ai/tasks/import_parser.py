@@ -143,69 +143,87 @@ def _format_columns(format_hint: str, aliases: dict[str, str]) -> list[str | Non
     nếu đây là văn bản mô tả tự do, vẫn cần AI."""
     hint = format_hint.strip()
     separator = "|" if "|" in hint else ("\t" if "\t" in hint else (";" if ";" in hint else None))
+
     if separator is None:
         return None
     parts = [p.strip() for p in hint.split(separator)]
+
     if len(parts) < 2:
         return None
     mapped: list[str | None] = []
     seen: set[str] = set()
     known = 0
+
     for part in parts:
         field = aliases.get(_normalize_column(part))
+
         if field and field not in seen:
             mapped.append(field)
             seen.add(field)
             known += 1
         else:
             mapped.append(None)
+
     if known < 2:
         return None
+
     return mapped
 
 
 def _line_separator(format_hint: str) -> str:
     if "|" in format_hint:
         return "|"
+
     if "\t" in format_hint:
         return "\t"
+
     return ";"
 
 
 def parse_delimited(target: ImportTarget, format_hint: str, content: str) -> list[dict[str, Any]] | None:
+    """Phân tích trực tiếp dữ liệu theo cột phân tách khi nhận diện được định dạng, không cần gọi AI."""
     aliases = _ACCOUNT_ALIASES if target == "accounts" else _PROXY_ALIASES
     columns = _format_columns(format_hint, aliases)
+
     if columns is None:
         return None
     fields = _FIELDS[target]
     sep = _line_separator(format_hint)
     rows: list[dict[str, Any]] = []
     width = len(columns)
+
     for line_no, raw_line in enumerate(content.splitlines(), start=1):
         line = raw_line.strip()
+
         if not line:
             continue
         cells = line.split(sep)
+
         if len(cells) < 2:
             continue
         # Dòng có nhiều trường hơn FORMAT: báo người nhập thêm tên cột thay vì dồn phần thừa vào cột cuối.
         extra = [cell for cell in cells[width:] if cell.strip()]
+
         if extra:
             raise ValueError(
                 f"Line {line_no} has {len(cells)} fields but FORMAT only has {width} columns ({format_hint.strip()}); "
                 f"add names for the remaining columns to FORMAT (any name works for unused columns, e.g. BO_QUA)"
             )
         row: dict[str, Any] = {f: "" for f in fields}
+
         if target == "proxies":
             row["login_use_proxy"] = False
+
         for i, field in enumerate(columns):
             if field is None or i >= len(cells):
                 continue
             row[field] = cells[i].strip()
         key = "account_id" if target == "accounts" else "proxy_url"
+
         if not row.get(key):
             continue
         rows.append(row)
+
     return rows or None
 
 
@@ -216,8 +234,10 @@ async def parse_import(target: ImportTarget, format_hint: str, content: str) -> 
     người vận hành chỉnh FORMAT hoặc chia CONTENT thành lô nhỏ hơn, thay vì âm thầm
     trả về rỗng."""
     local = parse_delimited(target, format_hint, content)
+
     if local is not None:
         logger.info("import_parsed", target=target, row_count=len(local), source="delimited")
+
         return local
 
     system_prompt = _SYSTEM_PROMPTS[target]
@@ -230,18 +250,22 @@ async def parse_import(target: ImportTarget, format_hint: str, content: str) -> 
         force=True,
     )
     parsed = parse_json_response(response)
+
     if not isinstance(parsed, list):
         raise TypeError(f"Expected a JSON array of rows, got {type(parsed).__name__}")
 
     fields = _FIELDS[target]
     rows: list[dict[str, Any]] = []
+
     for item in parsed:
         if not isinstance(item, dict):
             continue
         row: dict[str, Any] = {f: str(item.get(f) or "") for f in fields}
+
         if target == "proxies":
             row["login_use_proxy"] = bool(item.get("login_use_proxy", False))
         rows.append(row)
 
     logger.info("import_parsed", target=target, row_count=len(rows), source="ai")
+
     return rows

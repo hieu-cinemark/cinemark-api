@@ -14,4 +14,5 @@ class VectorRetriever:
 
     async def retrieve(self, query: str, *, limit: int = 8, filters: dict | None = None) -> list[ScoredDocument]:
         vector = (await asyncio.to_thread(self._embedder.embed, [query]))[0]
+
         return await self._store.search(vector, limit=limit, filters=filters)

@@ -16,6 +16,7 @@ async def get_json(
     source: str, url: str, *, params: dict[str, Any] | None = None, headers: dict[str, str] | None = None
 ) -> Any:
     """Đọc JSON nguồn ngoài, giữ 404 là dữ liệu vắng và chuẩn hóa lỗi kết nối hoặc HTTP."""
+
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(TIMEOUT_SECONDS)) as client:
             response = await client.get(url, params=params, headers=headers)
@@ -25,24 +26,29 @@ async def get_json(
         raise UpstreamError(
             f"Could not reach {source}", error_code="external_unreachable", params={"source": source}
         ) from None
+
     if response.status_code == 404:
         return None
+
     if response.status_code in (401, 403):
         raise UpstreamError(
             f"{source} rejected the API key", error_code="external_key_rejected", params={"source": source}
         )
+
     if response.status_code == 429:
         raise UpstreamError(
             f"{source} is rate limiting requests, try again shortly",
             error_code="external_rate_limited",
             params={"source": source},
         )
+
     if response.status_code >= 400:
         raise UpstreamError(
             f"{source} returned HTTP {response.status_code}",
             error_code="external_http_status",
             params={"source": source, "status": response.status_code},
         )
+
     try:
         return response.json()
     except ValueError:

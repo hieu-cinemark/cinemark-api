@@ -21,19 +21,23 @@ router = APIRouter(prefix="/assistant", tags=["assistant"])
 
 def _format_sse(event: str, payload: dict[str, Any]) -> str:
     """Đóng gói một khung sự kiện Server-Sent Events."""
+
     return f"event: {event}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n"
 
 
 def _is_not_configured_error(exc: BaseException) -> bool:
     """Kiểm tra lỗi RuntimeError có phải do chưa cấu hình provider hoặc thiếu model không."""
+
     if not isinstance(exc, RuntimeError):
         return False
     text = str(exc)
+
     return text == "ai_provider_not_configured" or text.startswith("ai_provider_model_not_configured:")
 
 
 def _raise_upstream_ai_error(exc: Exception) -> NoReturn:
     """Chuyển lỗi từ tầng AI runtime/provider thành UpstreamError có mã lỗi song ngữ."""
+
     if _is_not_configured_error(exc):
         raise UpstreamError("No active AI provider is configured", error_code="ai_not_configured") from exc
     raise UpstreamError(
@@ -46,6 +50,7 @@ def _raise_upstream_ai_error(exc: Exception) -> NoReturn:
 async def assistant_chat_route(body: AssistantChatRequest) -> dict[str, str] | StreamingResponse:
     """Trả lời câu hỏi chung của Trợ lý Cinemark ở dạng JSON hoặc SSE stream (`stream=true`)."""
     question = body.question.strip()
+
     if not question:
         raise ValidationError("A question is required", error_code="assistant_question_required")
 
@@ -64,6 +69,7 @@ async def assistant_chat_route(body: AssistantChatRequest) -> dict[str, str] | S
 
     async def sse_stream() -> AsyncIterator[str]:
         """Chuyển sự kiện từ nhà cung cấp thành luồng SSE theo hợp đồng của Worker."""
+
         try:
             async for kind, text in events:
                 if kind in ("delta", "replace"):

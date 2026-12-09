@@ -43,14 +43,17 @@ TIER_CHUNK = 90
 async def load_computed(mode: str) -> dict[str, int] | None:
     """Ngày đăng -> lúc tính gần nhất (mili giây). None khi D1 lỗi."""
     rows = await d1_query(f"SELECT day, computed_at FROM {TABLES[mode][1]}", timeout=30.0)
+
     if rows is None:
         return None
+
     return {row["day"]: int(row["computed_at"]) for row in rows}
 
 
 async def _load_tiers(handles: list[str]) -> dict[str, str] | None:
     """Hạng tác giả (cinemark-db) theo handle - như loadTiers của Worker: không lọc theo nền tảng."""
     tiers: dict[str, str] = {}
+
     for i in range(0, len(handles), TIER_CHUNK):
         chunk = handles[i : i + TIER_CHUNK]
         marks = ", ".join("?" for _ in chunk)
@@ -60,10 +63,13 @@ async def _load_tiers(handles: list[str]) -> dict[str, str] | None:
             database="app",
             timeout=30.0,
         )
+
         if rows is None:
             return None
+
         for row in rows:
             tiers[row["handle"]] = row["tier"]
+
     return tiers
 
 
@@ -82,6 +88,7 @@ async def load_day(day: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]]
         [start, end],
         timeout=120.0,
     )
+
     if posts is None:
         return None
     snapshots = await d1_query(
@@ -91,12 +98,15 @@ async def load_day(day: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]]
         [start, end],
         timeout=120.0,
     )
+
     if snapshots is None:
         return None
     handles = sorted({h for h in (rollup_handle(p["platform"], p.get("author"), p.get("url")) for p in posts) if h})
     tiers = await _load_tiers(handles)
+
     if tiers is None:
         return None
+
     return posts, snapshots, tiers
 
 
@@ -105,9 +115,11 @@ async def write_day(mode: str, day: str, rows: list[RollupRow], computed_at: int
     daily, days = TABLES[mode]
     run = uuid.uuid4().hex[:12]
     columns = ", ".join(_COLUMNS)
+
     for i in range(0, len(rows), ROWS_PER_INSERT):
         chunk = rows[i : i + ROWS_PER_INSERT]
         params: list[Any] = []
+
         for row in chunk:
             params += [
                 day,
@@ -127,20 +139,26 @@ async def write_day(mode: str, day: str, rows: list[RollupRow], computed_at: int
             "ON CONFLICT (day, seen_age, movie_id, platform, organic) DO UPDATE SET posts = excluded.posts, "
             "discussions = excluded.discussions, shares = excluded.shares, views = excluded.views, run = excluded.run"
         )
+
         if await d1_query(sql, params, timeout=60.0) is None:
             logger.warning("post_rollup_day_failed", mode=mode, day=day, step="insert")
             return False
+
     if (
         await d1_query(f"DELETE FROM {daily} WHERE day = ?1 AND (run IS NULL OR run != ?2)", [day, run], timeout=60.0)
         is None
     ):
         logger.warning("post_rollup_day_failed", mode=mode, day=day, step="delete")
+
         return False
     mark_sql = f"INSERT INTO {days} (day, computed_at) VALUES (?1, ?2) ON CONFLICT (day) DO UPDATE SET computed_at = excluded.computed_at"
     marked = await d1_query(mark_sql, [day, computed_at], timeout=30.0)
+
     if marked is None:
         logger.warning("post_rollup_day_failed", mode=mode, day=day, step="mark")
+
         return False
+
     return True
 
 
@@ -153,6 +171,7 @@ COMMENT_METRICS = ("comments", "meaningful", "positive", "negative", "neutral", 
 async def load_movie_post_days(movie_id: str) -> list[dict[str, Any]] | None:
     """Số hiện tại (seen_age = -1) theo ngày đăng của một phim, cộng mọi nền tảng. replies = discussions - posts (bảng tính mỗi
     bài 1 + số trả lời)."""
+
     return await d1_query(
         """SELECT day, SUM(posts) AS posts, SUM(discussions) - SUM(posts) AS replies, SUM(shares) AS shares,
                   SUM(views) AS views, SUM(CASE WHEN organic = 1 THEN posts ELSE 0 END) AS organic_posts
@@ -165,6 +184,7 @@ async def load_movie_post_days(movie_id: str) -> list[dict[str, Any]] | None:
 async def load_movie_comment_days(movie_id: str) -> list[dict[str, Any]] | None:
     """Bình luận theo ngày của một phim (movie_comment_daily): tổng, có nghĩa (không phải nhãn quy tắc), theo cảm xúc (chỉ bình
     luận có nghĩa), theo giai đoạn khán giả (đã xem / đang hóng)."""
+
     return await d1_query(
         """SELECT day, SUM(n) AS comments, SUM(CASE WHEN meaningful = 1 THEN n ELSE 0 END) AS meaningful,
                   SUM(CASE WHEN meaningful = 1 AND sentiment = 'positive' THEN n ELSE 0 END) AS positive,
@@ -181,4 +201,5 @@ async def load_movie_comment_days(movie_id: str) -> list[dict[str, Any]] | None:
 async def load_computed_post_days(mode: str = "live") -> list[str] | None:
     """Các ngày đăng đã có trong bảng tổng hợp bài - để biết một khoảng ngày đã đủ dữ liệu chưa."""
     rows = await d1_query(f"SELECT day FROM {TABLES[mode][1]}", timeout=30.0)
+
     return None if rows is None else [row["day"] for row in rows]

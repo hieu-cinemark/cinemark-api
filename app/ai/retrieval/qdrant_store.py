@@ -16,11 +16,13 @@ BATCH_SIZE = 256
 
 def point_id(comment_id: str) -> str:
     """Tạo point_id từ comment_id để upsert lại cùng một điểm."""
+
     return str(uuid.uuid5(_NAMESPACE, comment_id))
 
 
 async def ensure_collection(client: AsyncQdrantClient) -> None:
     """Tạo collection nếu chưa có."""
+
     if not await client.collection_exists(COLLECTION):
         await client.create_collection(
             COLLECTION,
@@ -102,6 +104,7 @@ class QdrantVectorStore:
             COLLECTION, query=list(vector), limit=limit, query_filter=query_filter, with_payload=True
         )
         out: list[ScoredDocument] = []
+
         for hit in result.points:
             payload = dict(hit.payload or {})
             text = str(payload.pop("text", ""))
@@ -110,4 +113,5 @@ class QdrantVectorStore:
                     Document(id=str(payload.get("comment_id", hit.id)), text=text, metadata=payload), float(hit.score)
                 )
             )
+
         return out

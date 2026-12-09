@@ -19,18 +19,23 @@ _HASHTAG_STRIP = re.compile(r"[\s._-]+")
 def post_mentions_movie(content: str | None, title: str | None) -> bool:
     """True khi nội dung bài chứa đầy đủ tên phim, hoặc hashtag của tên đó đã bỏ khoảng
     trắng (#AnhHùng cho "Anh Hùng")."""
+
     if not content or not title:
         return False
     text = content.casefold()
     name = title.strip().casefold()
+
     if len(name) < 2:
         return False
+
     if name in text:
         return True
     compact = _HASHTAG_STRIP.sub("", name)
+
     if len(compact) < 2:
         return False
     compact_text = _HASHTAG_STRIP.sub("", text)
+
     return f"#{compact}" in compact_text
 
 
@@ -39,6 +44,7 @@ def _fold_for_keyword_match(text: str) -> str:
     foldForKeywordMatch() trong src/lib/keyword-match.ts của cinemark-scraper để bài
     ingest ở đây tính keyword_match giống với các bài khác trong cùng bảng, bất kể nền
     tảng nào crawl."""
+
     return re.sub(r"\s+", "", fold_vietnamese(text))
 
 
@@ -46,9 +52,11 @@ def _keyword_match_parts(keyword: str) -> list[str]:
     """Từ khoá thường -> một cụm phải xuất hiện đầy đủ; từ khoá nối bằng `+` -> mọi phần
     đều phải xuất hiện (thứ tự nào cũng được) - giống keywordMatchParts() trong
     keyword-match.ts."""
+
     if "+" in keyword:
         return [part.strip() for part in keyword.split("+") if part.strip()]
     trimmed = keyword.strip()
+
     return [trimmed] if trimmed else []
 
 
@@ -58,16 +66,21 @@ def contains_keyword(content: str | None, keyword: str | None) -> bool:
     app/workers/ingest_consumer/main.py - có thể kiểm tra lối khớp rẻ/miễn phí này trước
     và chỉ tốn một lời gọi AI (xem app/ai/tasks/post_relevance.py) cho những bài nó
     thực sự bỏ sót, thay vì phân loại mọi bài bất kể kiểm tra miễn phí đã khớp hay chưa."""
+
     if not content or not keyword:
         return False
     haystack = _fold_for_keyword_match(content)
     parts = _keyword_match_parts(keyword)
+
     if not parts:
         return False
+
     for part in parts:
         needle = _fold_for_keyword_match(part)
+
         if not needle or needle not in haystack:
             return False
+
     return True
 
 
@@ -78,6 +91,7 @@ _VIETNAMESE_COMBINING_MARKS = ("̛", "̣", "̉")  # dấu móc (ư/ơ), dấu n�
 def _tag_form(text: str) -> str:
     """Dạng đã fold (xem _fold_for_keyword_match) và bỏ mọi ký tự không phải chữ/số - đúng
     dạng của một token hashtag."""
+
     return re.sub(r"[\W_]+", "", _fold_for_keyword_match(text))
 
 
@@ -91,9 +105,11 @@ def _looks_vietnamese(text: str) -> bool:
     cả) - một câu tiếng Việt thật có độ dài bình thường gần như luôn có ít nhất một dấu
     này; nội dung tiếng nước ngoài thật sự không liên quan mà tình cờ dùng chung hashtag
     ngắn đó thì không."""
+
     if "đ" in text.lower():
         return True
     decomposed = unicodedata.normalize("NFD", text)
+
     return any(mark in decomposed for mark in _VIETNAMESE_COMBINING_MARKS)
 
 
@@ -140,6 +156,7 @@ def movie_hashtag_present(
     "#PhimMeMin", hoặc biệt danh - cũng sẽ không qua được. Đó chính là mục đích với các
     chỗ gọi dùng hàm này (danh sách "top 100", lượt quét comment hằng ngày và tạo
     report) - ít kết quả hơn nhưng đúng chủ đề hơn, thay vì cố lấy cho đủ."""
+
     if not content:
         return False
     text = content.casefold()
@@ -147,6 +164,7 @@ def movie_hashtag_present(
 
     if len(name) >= 2:
         compact = _HASHTAG_STRIP.sub("", name)
+
         if len(compact) >= 2 and f"#{compact}" in _HASHTAG_STRIP.sub("", text):
             return True
 
@@ -156,8 +174,10 @@ def movie_hashtag_present(
     # phim có dấu câu ("SCOTTY: GIẢI CỨU..." -> "scotty:...") sẽ không bao giờ khớp.
     folded_targets = {_tag_form(t) for t in (movie_title, keyword) if t}
     folded_targets.discard("")
+
     if folded_targets:
         tags = {_tag_form(tag) for tag in _HASHTAG_TOKEN_RE.findall(content)}
+
         if (tags & folded_targets) and _looks_vietnamese(content):
             return True
 

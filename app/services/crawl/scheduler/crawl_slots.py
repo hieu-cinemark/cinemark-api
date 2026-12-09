@@ -66,6 +66,7 @@ class SlotProgress:
 
     async def add(self, item: str) -> None:
         self._done.add(item)
+
         try:
             client = get_redis_client()
             await client.sadd(f"{CRAWL_PROGRESS_PREFIX}{self.key}", item)
@@ -78,6 +79,7 @@ class SlotProgress:
     def run_id(self, keyword_id: str) -> str:
         """Cùng slot + từ khoá thì cùng run_id: crash giữa lúc publish và lúc ghi tiến độ làm job gửi hai lần, spider-hub
         bỏ bản sau khi bản đầu đã chạy xong."""
+
         return str(uuid.uuid5(uuid.NAMESPACE_URL, f"cinemark:crawl_slot:{self.key}:{keyword_id}"))
 
 
@@ -85,8 +87,10 @@ async def _deliver_once(progress: SlotProgress, item: str, publish: Callable[[],
     if item in progress:
         return True
     ok = await publish()
+
     if ok:
         await progress.add(item)
+
     return ok
 
 
@@ -95,9 +99,11 @@ async def _nurture(progress: SlotProgress, platform: str, when: str) -> bool:
     # sau cùng thì chạy sau khi chúng xong hết.
     if platform not in NURTURE_PLATFORMS:
         logger.info("scheduled_nurture_skipped_platform", platform=platform, when=when)
+
         return True
     ok = await _deliver_once(progress, f"nurture_{when}", lambda: publish_nurture_request(platform))
     logger.info("scheduled_nurture_queued", platform=platform, when=when, ok=ok)
+
     return ok
 
 
@@ -112,12 +118,14 @@ async def trigger_platform(
 ) -> bool:
     """True khi mọi thứ của lượt đã được Kafka nhận; False thì run_crawl_slot cho thử lại phần còn thiếu."""
     complete = True
+
     if nurture_before:
         complete = await _nurture(progress, platform, "before")
 
     # Facebook theo hai phần hạn mức (crawl_lanes): mỗi giờ chạy là một lượt bài mới nông; bài cũ do nhịp đào mỗi giờ lo.
     fresh_lane = platform == "facebook" and settings.facebook_crawl_lanes
     today = now_vn().date()
+
     if platform == "youtube":
         await ensure_youtube_keywords()
     keywords = (
@@ -125,22 +133,27 @@ async def trigger_platform(
         if fresh_lane
         else await get_enabled_keywords(platform=platform)
     )
+
     if platform == "youtube":
         # Phim đã có hashtag thì chỉ cào hashtag (tìm kiếm chữ hay ra rác) - trừ khi bật youtube_text_search.
         keywords = await prefer_hashtag_keywords(keywords)
+
     if not keywords:
         logger.info("scheduled_crawl_no_keywords", platform=platform)
     else:
         published = 0
         # Facebook/Threads: tắt từ khoá toàn ra rác, giảm trang từ khoá kém (keyword_yield).
         keywords, low_pages = await plan_keyword_crawl(platform, keywords)
+
         if fresh_lane:
             # plan_crawl xếp theo hiệu quả từ khoá - giữ phim tháng này / tháng sau lên đầu (sắp xếp ổn định).
             keywords = crawl_lanes.sort_by_priority(keywords, today)
+
         if platform == "facebook":
             # 28/10/2026 (người vận hành chọn): mọi job Facebook tới max_pages của spider và chỉ dừng sớm khi nhiều trang
             # liên tiếp không có bài mới - không giảm trang cho từ khoá kém nữa.
             low_pages = {}
+
         for keyword in keywords:
             if platform == "threads" and keyword["keyword"].strip().startswith("#"):
                 # publish_crawl_request luôn từ chối (Threads không cào hashtag) - không phải một lần giao hỏng cần thử lại.
@@ -176,6 +189,7 @@ async def trigger_platform(
 
     if nurture_after:
         complete = await _nurture(progress, platform, "after") and complete
+
     return complete
 
 
@@ -204,11 +218,13 @@ async def ensure_youtube_keywords() -> int:
         quiet=True,
     )
     created = 0
+
     for row in rows or []:
         if row.get("title") and await get_or_create_keyword(row["id"], "youtube", str(row["title"]).strip()):
             created += 1
 
     known = await youtube_hashtag_stats.known_hashtags()
+
     if known:
         existing_rows = await d1_exec(
             select(keywords_table.c.movie_id, keywords_table.c.keyword).where(
@@ -217,6 +233,7 @@ async def ensure_youtube_keywords() -> int:
             quiet=True,
         )
         existing = {(row["movie_id"], str(row["keyword"]).casefold()) for row in existing_rows or []}
+
         for row in known:
             keyword = f"#{row['hashtag']}"
             if (row["movie_id"], keyword.casefold()) in existing:
@@ -225,8 +242,10 @@ async def ensure_youtube_keywords() -> int:
             if await get_or_create_keyword(row["movie_id"], "youtube", keyword):
                 existing.add((row["movie_id"], keyword.casefold()))
                 created += 1
+
     if created:
         logger.info("youtube_keywords_created", created=created)
+
     return created
 
 
@@ -236,28 +255,36 @@ def slot_key(platform: str, today: str, slot: str) -> str:
 
 async def claim_crawl_slot(platform: str, today: str, slot: str) -> bool:
     key = slot_key(platform, today, slot)
+
     if key in crawl_fired or key in crawl_running:
         return False
+
     try:
         client = get_redis_client()
+
         if await client.exists(f"{CRAWL_FIRED_PREFIX}{key}"):
             return False
+
         if not await client.set(f"{CRAWL_LEASE_PREFIX}{key}", "1", nx=True, ex=_LEASE_SECONDS):
             return False
     except Exception as exc:  # noqa: BLE001 - không có Redis thì các tập trong bộ nhớ vẫn chặn lặp trong tiến trình này
         logger.warning("scheduler_crawl_slot_redis_failed", error=exc)
     crawl_running.add(key)
+
     return True
 
 
 async def _finish_crawl_slot(key: str, *, complete: bool) -> None:
     crawl_running.discard(key)
+
     if complete:
         if len(crawl_fired) > 500:
             crawl_fired.clear()
         crawl_fired.add(key)
+
     try:
         client = get_redis_client()
+
         if complete:
             await client.set(f"{CRAWL_FIRED_PREFIX}{key}", "1", ex=_FIRED_TTL_SECONDS)
             await client.delete(f"{CRAWL_LEASE_PREFIX}{key}", f"{CRAWL_PROGRESS_PREFIX}{key}")
@@ -274,12 +301,14 @@ async def run_crawl_slot(platform: str, today: str, slot: str, **kwargs) -> None
     progress = SlotProgress(key)
     await progress.load()
     complete = False
+
     try:
         with d1_strict():
             complete = await trigger_platform(platform, progress=progress, **kwargs)
     except Exception as exc:  # noqa: BLE001 - slot còn hạn thì lần sau thử lại phần còn thiếu
         logger.warning("scheduled_crawl_attempt_failed", platform=platform, slot=slot, error=exc)
     await _finish_crawl_slot(key, complete=complete)
+
     if complete:
         try:
             await mark_crawl_schedule_triggered(platform, today)
@@ -292,14 +321,17 @@ async def run_crawl_slot(platform: str, today: str, slot: str, **kwargs) -> None
 async def crawl_tick() -> None:
     now = now_vn()
     today = now.date().isoformat()
+
     for sched in await list_crawl_schedules():
         if not sched["enabled"]:
             continue
         slots = parse_run_times(sched["run_time"])
         due = [slot for slot in slots if is_due(slot, now)]
+
         if not due:
             continue
         platform, slot = sched["platform"], due[0]
+
         if not await claim_crawl_slot(platform, today, slot):
             continue
         logger.info("scheduled_crawl_firing", platform=platform, run_time=slot, fired_at=now.strftime("%H:%M"))

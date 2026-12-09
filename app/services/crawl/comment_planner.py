@@ -104,16 +104,19 @@ class CrawlPick:
 
 def max_publish(platform: str) -> int:
     """Số request tối đa mỗi giờ của nền tảng."""
+
     return MAX_PUBLISH_BY_PLATFORM.get(platform, MAX_PUBLISH_PER_ROUND)
 
 
 def first_pages(platform: str) -> int:
     """Số trang (trước khi nhân PAGE_MULTIPLIER) của lần quét đầu bài nóng."""
+
     return HOT_FIRST_PAGES_BY_PLATFORM.get(platform, HOT_FIRST_PAGES)
 
 
 def refresh_pages(platform: str) -> int:
     """Số trang (trước khi nhân PAGE_MULTIPLIER) của lần quét lại bài nóng."""
+
     return HOT_REFRESH_PAGES_BY_PLATFORM.get(platform, HOT_REFRESH_PAGES)
 
 
@@ -124,10 +127,12 @@ def _plain(text: str | None) -> str:
 def _parse_time(value: str | None) -> datetime | None:
     if not value:
         return None
+
     try:
         parsed = datetime.fromisoformat(value)
     except ValueError:
         return None
+
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 
 
@@ -142,6 +147,7 @@ def enough_comments(rows: list[dict[str, Any]], min_count: int) -> list[dict[str
     """Bài đáng cào bình luận: ít nhất `min_count` bình luận theo số nền tảng báo (reply_count), tối thiểu 1. Bài ít bình luận
     tốn một job (và request của tài khoản) mà gần như không ra dữ liệu - bỏ ở mọi lượt tự động (18/11/2026)."""
     floor = max(1, int(min_count))
+
     return [row for row in rows if _num(row.get("reply_count")) >= floor]
 
 
@@ -151,12 +157,14 @@ def velocity(row: dict[str, Any], now: datetime) -> float:
     posted = _parse_time(row.get("posted_at")) or now
     hours = max((now - posted).total_seconds() / 3600, 1.0)
     interactions = _num(row.get("like_count")) + 3 * _num(row.get("reply_count")) + _num(row.get("shares"))
+
     return interactions / hours
 
 
 def queued_recently(row: dict[str, Any], now: datetime) -> bool:
     """Bài đã có job comment đang xếp hàng/đang chạy (lease còn hạn) - lượt này không xếp trùng."""
     queued_at = _parse_time(row.get("comments_queued_at"))
+
     return queued_at is not None and now - queued_at < QUEUE_LEASE
 
 
@@ -164,6 +172,7 @@ def refresh_due(row: dict[str, Any], now: datetime) -> bool:
     """Bài nóng đã từng quét: đến lượt quét lại chưa? Theo tuổi bài (REFRESH_EVERY) và khi số comment nền tảng báo đã
     tăng đáng kể so với lần quét trước - riêng bài còn trẻ (YOUNG_POST_AGE) thì cứ YOUNG_REFRESH_EVERY quét lại."""
     crawled_at = _parse_time(row.get("comments_crawled_at"))
+
     if crawled_at is None:
         return True
     posted = _parse_time(row.get("posted_at")) or crawled_at
@@ -171,12 +180,15 @@ def refresh_due(row: dict[str, Any], now: datetime) -> bool:
     platform = str(row.get("platform") or "")
     schedule = REFRESH_EVERY_BY_PLATFORM.get(platform, REFRESH_EVERY)
     gap = next((every for max_age, every in schedule if age <= max_age), None)
+
     if gap is None or now - crawled_at < gap:
         return False
+
     if age <= YOUNG_POST_AGE and now - crawled_at >= YOUNG_REFRESH_EVERY_BY_PLATFORM.get(platform, YOUNG_REFRESH_EVERY):
         return True
     before = _num(row.get("comments_crawled_replies"))
     grown = _num(row.get("reply_count")) - before
+
     return grown >= max(MIN_NEW_REPLIES, before * MIN_NEW_REPLIES_RATIO)
 
 
@@ -185,21 +197,27 @@ def source_type(row: dict[str, Any], reputable: set[tuple[str, str]]) -> str:
     (author_reputation); còn lại: cá nhân."""
     title = _plain(row.get("movie_title"))
     author = row.get("author") or ""
+
     if len(title) >= 6 and title in _plain(author):
         return SOURCE_OFFICIAL
+
     if (row.get("platform"), author) in reputable:
         return SOURCE_MEDIA
+
     return SOURCE_PERSONAL
 
 
 def pick_hot(rows: list[dict[str, Any]], *, per_movie: int, now: datetime) -> list[CrawlPick]:
     """Lớp 1: top `per_movie` bài theo tốc độ của mỗi phim, chỉ giữ bài chưa quét hoặc đến hạn quét lại."""
     by_movie: dict[str, list[dict[str, Any]]] = {}
+
     for row in rows:
         by_movie.setdefault(row["movie_id"], []).append(row)
     picks: list[CrawlPick] = []
+
     for movie_rows in by_movie.values():
         top = sorted(movie_rows, key=lambda r: velocity(r, now), reverse=True)[:per_movie]
+
         for row in top:
             if _num(row.get("reply_count")) <= 0 or not refresh_due(row, now):
                 continue
@@ -216,6 +234,7 @@ def pick_hot(rows: list[dict[str, Any]], *, per_movie: int, now: datetime) -> li
                     reply_count=_num(row.get("reply_count")),
                 )
             )
+
     return picks
 
 
@@ -226,15 +245,18 @@ def pick_sample(
     lấy ngẫu nhiên SAMPLE_PER_CELL bài mỗi ô."""
     rng = rng or random.Random()
     cells: dict[tuple[str, int, str], list[dict[str, Any]]] = {}
+
     for row in rows:
         if row.get("comments_crawled_at") or _num(row.get("reply_count")) <= 0:
             continue
         posted = _parse_time(row.get("posted_at"))
+
         if posted is None:
             continue
         slot = int((now - posted).total_seconds() // (SAMPLE_SLOT_HOURS * 3600))
         cells.setdefault((row["movie_id"], slot, source_type(row, reputable)), []).append(row)
     picks: list[CrawlPick] = []
+
     for key in sorted(cells):
         for row in rng.sample(cells[key], min(SAMPLE_PER_CELL, len(cells[key]))):
             picks.append(
@@ -249,6 +271,7 @@ def pick_sample(
                     reply_count=_num(row.get("reply_count")),
                 )
             )
+
     return picks
 
 
@@ -258,13 +281,16 @@ def pick_valuable(
     """Lớp 3: mỗi phim, các bài AI chấm >= VALUE_PICK_SCORE - chưa quét thì quét sâu, đã quét thì quét lại khi đến hạn
     (refresh_due). Điểm cao trước, rồi nhiều comment trước."""
     by_movie: dict[str, list[dict[str, Any]]] = {}
+
     for row in rows:
         if scores.get(row["id"], -1) >= VALUE_PICK_SCORE and _num(row.get("reply_count")) > 0:
             by_movie.setdefault(row["movie_id"], []).append(row)
     picks: list[CrawlPick] = []
+
     for movie_rows in by_movie.values():
         ranked = sorted(movie_rows, key=lambda r: (scores[r["id"]], _num(r.get("reply_count"))), reverse=True)
         chosen = 0
+
         for row in ranked:
             if chosen >= per_movie:
                 break
@@ -284,6 +310,7 @@ def pick_valuable(
                     reply_count=_num(row.get("reply_count")),
                 )
             )
+
     return picks
 
 
@@ -316,8 +343,10 @@ async def _candidates(platform: str, window: timedelta, now: datetime) -> list[d
             relevant_post(p),
         )
     )
+
     if rows is None:
         raise RuntimeError("comment_planner_select_failed")
+
     return rows
 
 
@@ -335,6 +364,7 @@ async def _mark_queued(pick: CrawlPick, now: datetime, run_id: str) -> bool:
         ),
         quiet=True,
     )
+
     return result is not None
 
 
@@ -353,6 +383,7 @@ async def _apply_completion(item: dict[str, Any]) -> bool:
     một lần bấm tay trên dashboard, không được xoá lease của job khác còn đang xếp hàng. False khi D1 lỗi."""
     run_id = item.get("run_id")
     target = (posts.c.platform == item["platform"], posts.c.external_id == item["post_id"])
+
     if item.get("status") == "done":
         mine = posts.c.comments_queued_run_id == run_id
 
@@ -374,6 +405,7 @@ async def _apply_completion(item: dict[str, Any]) -> bool:
         )
     else:
         stmt = update(posts).where(*target, posts.c.comments_queued_run_id == run_id).values(**_NO_LEASE)
+
     return await d1_exec(stmt, quiet=True) is not None
 
 
@@ -382,10 +414,13 @@ async def apply_comment_completions() -> int:
     thì tín hiệu còn nguyên cho nhịp sau. Ghi lại là vô hại."""
     redis = get_redis_client()
     applied = 0
+
     for _ in range(COMPLETIONS_PER_TICK):
         raw = await redis.lindex(COMMENT_COMPLETIONS_KEY, -1)
+
         if raw is None:
             break
+
         try:
             ok = await _apply_completion(json.loads(raw))
         except (ValueError, KeyError, TypeError) as exc:
@@ -397,8 +432,10 @@ async def apply_comment_completions() -> int:
                 break
             applied += 1
         await redis.lrem(COMMENT_COMPLETIONS_KEY, -1, raw)
+
     if applied:
         logger.info("comment_completions_applied", applied=applied)
+
     return applied
 
 
@@ -409,6 +446,7 @@ async def run_comment_round(platform: str, *, hot_per_movie: int, with_sample: b
     all_rows = enough_comments(loaded, int(await crawl_setting("comments_min_count")))
     week_rows = [row for row in all_rows if not queued_recently(row, now)]
     scores: dict[str, int] = {}
+
     try:
         scores = await load_scores([row["id"] for row in week_rows if _num(row.get("reply_count")) > 0])
         scores.update(await judge_new_posts(week_rows, scores))
@@ -420,6 +458,7 @@ async def run_comment_round(platform: str, *, hot_per_movie: int, with_sample: b
     picks = pick_valuable(usable, scores, per_movie=VALUE_PER_MOVIE, now=now)
     chosen = {pick.post_id for pick in picks}
     picks += [pick for pick in pick_hot(hot_rows, per_movie=hot_per_movie, now=now) if pick.post_id not in chosen]
+
     if with_sample:
         chosen = {pick.post_id for pick in picks}
         sample_rows = [row for row in hot_rows if (_parse_time(row.get("posted_at")) or now) >= now - SAMPLE_WINDOW]
@@ -430,8 +469,10 @@ async def run_comment_round(platform: str, *, hot_per_movie: int, with_sample: b
         ]
     picks = picks[: max_publish(platform)]
     published: list[CrawlPick] = []
+
     for pick in picks:
         run_id = str(uuid.uuid4())
+
         if not await _mark_queued(pick, now, run_id):
             logger.warning("comment_queue_lease_failed", platform=platform, post_id=pick.post_id)
             continue
@@ -443,6 +484,7 @@ async def run_comment_round(platform: str, *, hot_per_movie: int, with_sample: b
             bypass_drain=False,
             run_id=run_id,
         )
+
         if ok:
             published.append(pick)
         else:
@@ -459,6 +501,7 @@ async def run_comment_round(platform: str, *, hot_per_movie: int, with_sample: b
         "skipped_few_comments": len(loaded) - len(all_rows),
     }
     logger.info("comment_round_finished", platform=platform, with_sample=with_sample, **stats)
+
     return stats
 
 
@@ -476,16 +519,20 @@ YOUTUBE_REFRESH = (
 
 def youtube_due(row: dict[str, Any], now: datetime) -> bool:
     crawled = _parse_time(row.get("comments_crawled_at"))
+
     if crawled is None:
         return True
     age = now - (_parse_time(row.get("posted_at")) or now)
+
     for max_age, every in YOUTUBE_REFRESH:
         if age <= max_age:
             return now - crawled >= every
+
     return False
 
 
 async def run_youtube_comment_round() -> dict[str, int]:
+    """Chọn các video YouTube đủ điều kiện và đẩy job cào bình luận cho lượt hiện tại."""
     now = datetime.now(tz=UTC)
     rows = enough_comments(
         await _candidates("youtube", YOUTUBE_WINDOW, now), int(await crawl_setting("comments_min_count"))
@@ -494,6 +541,7 @@ async def run_youtube_comment_round() -> dict[str, int]:
     # Chưa cào trước, rồi video nhiều tương tác.
     due.sort(key=lambda row: (row.get("comments_crawled_at") is not None, -_num(row.get("like_count"))))
     published = 0
+
     for row in due[: int(await crawl_setting("youtube_comments_per_round"))]:
         pick = CrawlPick(
             post_id=row["id"],
@@ -506,8 +554,10 @@ async def run_youtube_comment_round() -> dict[str, int]:
             reply_count=_num(row.get("reply_count")),
         )
         run_id = str(uuid.uuid4())
+
         if not await _mark_queued(pick, now, run_id):
             continue
+
         if await publish_comments_crawl_request(
             platform="youtube",
             post_external_id=pick.external_id,
@@ -521,4 +571,5 @@ async def run_youtube_comment_round() -> dict[str, int]:
             await _release_queued(pick, run_id)
     stats = {"relevant": len(rows), "due": len(due), "published": published}
     logger.info("youtube_comment_round_finished", **stats)
+
     return stats

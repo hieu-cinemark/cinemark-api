@@ -10,6 +10,7 @@ from app.vision.faces import FaceThresholds
 
 def cluster_faces(embs: np.ndarray, th: FaceThresholds) -> list[list[int]]:
     """Trả các nhóm (danh sách chỉ số dòng). Mặt nhiễu (-1) không vào nhóm nào."""
+
     if len(embs) < th.min_cluster:
         return []
 

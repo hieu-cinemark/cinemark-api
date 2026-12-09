@@ -37,6 +37,7 @@ async def get_running_job(platform: str) -> dict[str, Any] | None:
     crawl_request_consumer.py, nơi đặt/xoá key này quanh mỗi tiến trình crawl con được
     kích hoạt từ dashboard (có run_id)."""
     jobs = await get_running_jobs(platform)
+
     return jobs[0] if jobs else None
 
 
@@ -48,9 +49,11 @@ _SCAN_COUNT = 5000
 async def _running_keys(client: Any, platform: str) -> list[str]:
     """Key "đang chạy" của nền tảng. Chỉ Facebook có key phụ (làn, comment ẩn danh, cào page) nên nền tảng khác không phải quét."""
     base = f"{REDIS_KEY_PREFIX}crawl_job:{platform}"
+
     if platform not in ("facebook", "youtube"):  # YouTube: mỗi làn một key crawl_job:youtube:lane<N>
         return [base]
     extra = [key async for key in client.scan_iter(match=f"{base}:*", count=_SCAN_COUNT)]
+
     return [base, *sorted(extra)]
 
 
@@ -59,10 +62,13 @@ async def get_running_jobs(platform: str) -> list[dict[str, Any]]:
     client = get_redis_client()
     keys = await _running_keys(client, platform)
     jobs = []
+
     for raw in await client.mget(keys):
         job = loads_or_none(raw, source="crawl_job")
+
         if job is not None:
             jobs.append(job)
+
     return jobs
 
 
@@ -72,6 +78,7 @@ async def is_platform_draining(platform: str) -> bool:
     (bypass_drain) bấm sau lần Dừng vẫn chạy, và job nào đang chạy dở cũng vậy -
     dashboard vẫn hiển thị cả hai."""
     client = get_redis_client()
+
     return bool(await client.exists(f"{REDIS_KEY_PREFIX}platform_drain:{platform}"))
 
 
@@ -108,6 +115,7 @@ async def request_stop(platform: str) -> bool:
                 "1",
                 ex=STOP_FLAG_TTL_SECONDS,
             )
+
     return True
 
 
@@ -125,6 +133,7 @@ async def cancel_job(platform: str, run_id: str) -> bool:
     hoạt động dù run_id còn đang chờ hay đã chạy. remove_pending chỉ để dashboard phản
     hồi ngay trên một dòng còn đang chờ (nếu không nó sẽ nằm đó cho tới khi consumer tới
     nơi và bỏ qua) - mọi mục đang chờ khác của nền tảng giữ nguyên và chạy bình thường."""
+
     if not run_id:
         return False
 
@@ -136,6 +145,7 @@ async def cancel_job(platform: str, run_id: str) -> bool:
 
     client = get_redis_client()
     await client.set(f"{REDIS_KEY_PREFIX}crawl_job_cancel:{run_id}", "1", ex=STOP_FLAG_TTL_SECONDS)
+
     return True
 
 
@@ -144,11 +154,14 @@ async def _remove_running_entry(platform: str, run_id: str) -> bool:
     giữa job, key không có TTL) thì trước 28/10/2026 bấm Dừng chỉ đặt cờ mà không ai xoá key - dòng hiện lại mãi."""
     client = get_redis_client()
     found = False
+
     for key in await _running_keys(client, platform):
         job = loads_or_none(await client.get(key), source="crawl_job")
+
         if job and job.get("run_id") == run_id:
             await client.delete(key)
             found = True
+
     return found
 
 

@@ -55,11 +55,13 @@ async def load_scores(post_ids: list[str]) -> dict[str, int]:
         ),
         quiet=True,
     )
+
     return {row["post_id"]: int(row["score"]) for row in rows or []}
 
 
 async def _judge_movie(title: str, rows: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     lines = []
+
     for i, row in enumerate(rows, 1):
         caption = " ".join(str(row.get("content") or "").split())[:400]
         lines.append(
@@ -70,18 +72,21 @@ async def _judge_movie(title: str, rows: list[dict[str, Any]]) -> dict[str, dict
     parsed = parse_json_response(raw)
     results = parsed.get("results") if isinstance(parsed, dict) else None
     out: dict[str, dict[str, Any]] = {}
+
     for entry in results if isinstance(results, list) else []:
         try:
             index = int(entry.get("i")) - 1
             score = max(0, min(100, int(float(entry.get("score")))))
         except AttributeError, TypeError, ValueError:
             continue  # mục AI trả sai định dạng: bỏ qua mục đó
+
         if 0 <= index < len(rows):
             out[rows[index]["id"]] = {
                 "score": score,
                 "kind": str(entry.get("kind") or "")[:30],
                 "reason": str(entry.get("reason") or "")[:200],
             }
+
     return out
 
 
@@ -97,9 +102,11 @@ async def judge_new_posts(rows: list[dict[str, Any]], scores: dict[str, int]) ->
     pending.sort(key=lambda row: -int(row.get("reply_count") or 0))
     pending = pending[:MAX_JUDGE_PER_ROUND]
     by_movie: dict[str, list[dict[str, Any]]] = {}
+
     for row in pending:
         by_movie.setdefault(row["movie_id"], []).append(row)
     fresh: dict[str, int] = {}
+
     for movie_rows in by_movie.values():
         for start in range(0, len(movie_rows), BATCH_PER_MOVIE):
             batch = movie_rows[start : start + BATCH_PER_MOVIE]
@@ -117,6 +124,8 @@ async def judge_new_posts(rows: list[dict[str, Any]], scores: dict[str, int]) ->
                     quiet=True,
                 )
                 fresh[post_id] = verdict["score"]
+
     if fresh:
         logger.info("comment_value_judged", count=len(fresh), high=sum(1 for s in fresh.values() if s >= 70))
+
     return fresh

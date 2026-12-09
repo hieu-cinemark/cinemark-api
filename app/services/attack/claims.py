@@ -30,9 +30,11 @@ MIN_COMMENTS, MIN_ACCOUNTS = 5, 3
 
 def claim_groups(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     out = []
+
     for key, (label, pattern) in CLAIM_PATTERNS.items():
         hits = [r for r in rows if pattern.search(normalize(r.get("message")))]
         accounts = {r.get("author_id") or r.get("author_name") or r["id"] for r in hits}
+
         if len(hits) < MIN_COMMENTS or len(accounts) < MIN_ACCOUNTS:
             continue
         top = sorted(hits, key=lambda r: -(r.get("likes") or 0))[:5]
@@ -56,13 +58,16 @@ def claim_groups(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 ],
             }
         )
+
     return sorted(out, key=lambda g: -g["comments"])
 
 
 def claims_signal(rows: list[dict[str, Any]]) -> Signal:
     groups = claim_groups(rows)
+
     if not groups:
         return Signal(key="claims", fired=False, strong=False, score=0.0)
+
     return Signal(
         key="claims",
         fired=True,

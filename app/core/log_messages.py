@@ -535,4 +535,5 @@ MESSAGES: dict[str, str] = {
 
 def describe(event: str) -> str:
     """Câu tiếng Việt của một sự kiện; chưa có trong danh mục thì giữ mã (test bắt thiếu trước khi tới đây)."""
+
     return MESSAGES.get(event, event)

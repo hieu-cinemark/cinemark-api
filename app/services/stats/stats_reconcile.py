@@ -43,6 +43,7 @@ _ZERO = literal_column("0")
 
 def _day_of(first_seen: Any, scraped: Any) -> Any:
     """substr(COALESCE(first_seen_at, scraped_at), 1, 10) - ngày (UTC) của một dòng."""
+
     return func.substr(func.coalesce(first_seen, scraped), _DAY, _DAY_LEN)
 
 
@@ -63,6 +64,7 @@ def _platform_posts_insert() -> Any:
     stmt = sqlite_insert(platform_daily).from_select(
         ["day", "platform", "posts", "comments", "last_scraped_at"], source
     )
+
     return stmt.on_conflict_do_update(
         index_elements=["day", "platform"],
         set_={"posts": stmt.excluded.posts, "last_scraped_at": stmt.excluded.last_scraped_at},
@@ -87,6 +89,7 @@ def _platform_comments_insert() -> Any:
         ["day", "platform", "posts", "comments", "last_scraped_at"], source
     )
     newer = stmt.excluded.last_scraped_at > func.coalesce(platform_daily.c.last_scraped_at, "")
+
     return stmt.on_conflict_do_update(
         index_elements=["day", "platform"],
         set_={
@@ -118,6 +121,7 @@ def _keyword_posts_insert() -> Any:
     stmt = sqlite_insert(keyword_daily).from_select(
         ["day", "keyword_id", "platform", "posts", "comments", "last_scraped_at"], source
     )
+
     return stmt.on_conflict_do_update(
         index_elements=["day", "keyword_id"],
         set_={"posts": stmt.excluded.posts, "last_scraped_at": stmt.excluded.last_scraped_at},
@@ -150,6 +154,7 @@ def _keyword_comments_insert() -> Any:
         ["day", "keyword_id", "platform", "posts", "comments", "last_scraped_at"], source
     )
     newer = stmt.excluded.last_scraped_at > func.coalesce(keyword_daily.c.last_scraped_at, "")
+
     return stmt.on_conflict_do_update(
         index_elements=["day", "keyword_id"],
         set_={
@@ -174,31 +179,38 @@ async def rebuild_from_source() -> dict[str, int]:
 
     # Bài theo nền tảng
     result = await run_stats_query(_platform_posts_insert(), timeout=slow)
+
     if result is None:
         raise RuntimeError("rebuild failed: platform posts aggregate")
     # Comment theo nền tảng (cộng vào các dòng day/platform đã có)
     result = await run_stats_query(_platform_comments_insert(), timeout=slow)
+
     if result is None:
         raise RuntimeError("rebuild failed: platform comments aggregate")
     # Bài theo từ khoá
     result = await run_stats_query(_keyword_posts_insert(), timeout=slow)
+
     if result is None:
         raise RuntimeError("rebuild failed: keyword posts aggregate")
     # Comment theo từ khoá, qua bài cha
     result = await run_stats_query(_keyword_comments_insert(), timeout=slow)
+
     if result is None:
         raise RuntimeError("rebuild failed: keyword comments aggregate")
 
     platform_rows = await run_stats_query(select(func.count().label("n")).select_from(platform_daily))
     keyword_rows = await run_stats_query(select(func.count().label("n")).select_from(keyword_daily))
+
     if platform_rows:
         platform_count = _as_int(platform_rows[0].get("n"))
     else:
         platform_count = _as_int(None)
+
     if keyword_rows:
         keyword_count = _as_int(keyword_rows[0].get("n"))
     else:
         keyword_count = _as_int(None)
+
     return {
         "platform_days": platform_count,
         "keyword_days": keyword_count,
@@ -211,13 +223,16 @@ async def subtract_deleted(posts: list[dict[str, Any]], comments: list[dict[str,
 
     def day(row: dict[str, Any]) -> str:
         """Ngày (YYYY-MM-DD) tính cho một dòng: first_seen_at, không có thì scraped_at. Trả về chuỗi."""
+
         return str(row.get("first_seen_at") or row.get("scraped_at") or "")[:10]
 
     keyword_of = {}
+
     for post in posts:
         keyword_of[post["id"]] = post.get("keyword_id")
     platform_rows: dict[tuple[str, str, str], int] = {}
     keyword_rows: dict[tuple[str, str, str], int] = {}
+
     for kind, rows in (("posts", posts), ("comments", comments)):
         for row in rows:
             platform_key = (kind, day(row), row.get("platform") or "")
@@ -229,6 +244,7 @@ async def subtract_deleted(posts: list[dict[str, Any]], comments: list[dict[str,
             if keyword_id:
                 keyword_key = (kind, day(row), keyword_id)
                 keyword_rows[keyword_key] = keyword_rows.get(keyword_key, 0) + 1
+
     for (kind, day_value, platform), count in platform_rows.items():
         table = platform_daily
         sql, params = compile_sql(
@@ -237,6 +253,7 @@ async def subtract_deleted(posts: list[dict[str, Any]], comments: list[dict[str,
             .values(**{kind: func.max(_ZERO, table.c[kind] - count)})
         )
         await run_stats_query(sql, params)
+
     for (kind, day_value, keyword_id), count in keyword_rows.items():
         table = keyword_daily
         sql, params = compile_sql(
@@ -258,6 +275,7 @@ def _reconcile_statements(since: str) -> tuple[tuple[Any, str], ...]:
         stmt = sqlite_insert(platform_daily).from_select(
             ["day", "platform", "posts", "comments", "last_scraped_at"], source
         )
+
         return stmt.on_conflict_do_update(
             index_elements=["day", "platform"],
             set_={
@@ -272,6 +290,7 @@ def _reconcile_statements(since: str) -> tuple[tuple[Any, str], ...]:
         stmt = sqlite_insert(keyword_daily).from_select(
             ["day", "keyword_id", "platform", "posts", "comments", "last_scraped_at"], source
         )
+
         return stmt.on_conflict_do_update(
             index_elements=["day", "keyword_id"],
             set_={
@@ -343,6 +362,7 @@ def _reconcile_statements(since: str) -> tuple[tuple[Any, str], ...]:
         )
         .group_by(alias_comment_day, post_alias.c.keyword_id, comment_alias.c.platform)
     )
+
     return (
         (platform(platform_posts, "posts"), "platform posts"),
         (platform(platform_comments, "comments"), "platform comments"),
@@ -365,12 +385,15 @@ async def reconcile_recent_days(days: int = 2) -> bool:
     # Trước ngày này first_seen_at chưa ghi đủ cho mọi dòng mới - đừng ghi đè các ngày đó bằng số đếm thiếu.
     since = max(since, FIRST_SEEN_COMPLETE_SINCE)
     slow = 60.0
+
     for stmt, label in _reconcile_statements(since):
         # Biến câu thành chuỗi + tham số ngay ở đây: cả bốn câu dùng CHUNG một bộ tham số
         # (đối chiếu được khi D1 quá tải giữa chừng), và run_stats_query nhận cả hai kiểu.
         sql, params = compile_sql(stmt)
+
         if await run_stats_query(sql, params, timeout=slow) is None:
             await note_rollup_failure("stats_reconcile", step=label, since=since)
             return False
     logger.info("stats_reconciled", since=since)
+
     return True

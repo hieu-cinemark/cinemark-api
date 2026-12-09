@@ -28,6 +28,7 @@ _lock = threading.Lock()
 
 def _model_dir() -> Path:
     path = Path(settings.visobert_model_dir)
+
     return path if path.is_absolute() else _ROOT / path
 
 
@@ -58,11 +59,13 @@ class _Classifier:
                 conf, label = probs.max(dim=-1)
                 for i, c, lab in zip(idx, conf.tolist(), label.tolist(), strict=True):
                     results[i] = (self.id2label[lab], round(c, 4))
+
         return [results[i] for i in range(len(texts))]
 
 
 def _get() -> _Classifier | None:
     global _model, _failed
+
     if _model is not None or _failed or not settings.visobert_enabled:
         return _model
     with _lock:
@@ -76,12 +79,15 @@ def _get() -> _Classifier | None:
             except Exception as exc:  # noqa: BLE001 - thiếu torch/model: bỏ qua bước này, đi thẳng sang Bee
                 _failed = True
                 logger.warning("visobert_unavailable", model_dir=str(model_dir), error=exc)
+
     return _model
 
 
 async def predict(texts: list[str]) -> list[tuple[str, float]] | None:
     """(nhãn, độ tự tin) cho từng câu, cùng thứ tự; None khi model không dùng được."""
     model = await asyncio.to_thread(_get)
+
     if model is None or not texts:
         return None
+
     return await asyncio.to_thread(model.predict, texts)

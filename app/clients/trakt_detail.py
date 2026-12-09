@@ -41,6 +41,7 @@ def people_of(raw: dict[str, Any] | None) -> dict[str, Any]:
             for item in crew.get(group) or []
             if jobs & set(item.get("jobs") or [item.get("job")])
         ]
+
         return list(dict.fromkeys(name for name in found if name))
 
     return {
@@ -53,6 +54,7 @@ def people_of(raw: dict[str, Any] | None) -> dict[str, Any]:
 def comments_of(raw: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
     """Bình luận không đánh dấu spoiler: nội dung, điểm người viết chấm, tên hiển thị."""
     out = []
+
     for item in raw or []:
         if item.get("spoiler"):
             continue
@@ -68,6 +70,7 @@ def comments_of(raw: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
                 "author": user.get("username") or "Trakt user",
             }
         )
+
     return out[:COMMENT_LIMIT]
 
 
@@ -83,6 +86,7 @@ def releases_of(raw: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
         for item in raw or []
         if item.get("country") and item.get("release_date")
     ]
+
     return sorted(rows, key=lambda row: (row["date"], row["country"]))
 
 
@@ -92,6 +96,7 @@ def vietnamese_of(raw: list[dict[str, Any]] | None) -> dict[str, str | None] | N
         key: next((str(item[key]).strip() for item in raw or [] if str(item.get(key) or "").strip()), None)
         for key in ("title", "overview")
     }
+
     return found if any(found.values()) else None
 
 
@@ -99,11 +104,14 @@ def aliases_of(raw: list[dict[str, Any]] | None, title: str | None) -> list[dict
     """Tên khác của phim (bỏ tên trùng tên chính / trùng nhau, không phân biệt hoa thường)."""
     seen = {str(title or "").strip().casefold()}
     out = []
+
     for item in raw or []:
         name = str(item.get("title") or "").strip()
+
         if name and name.casefold() not in seen:
             seen.add(name.casefold())
             out.append({"title": name, "country": str(item.get("country") or "").upper()})
+
     return out[:ALIAS_LIMIT]
 
 
@@ -113,6 +121,7 @@ def sentiments_of(raw: dict[str, Any] | None) -> dict[str, list[str]]:
     def texts(group: str) -> list[str]:
         items = (raw or {}).get(group) or []
         found = [str(item.get("sentiment") or "").strip() for item in items if isinstance(item, dict)]
+
         return [text for text in found if text][:SENTIMENT_LIMIT]
 
     return {"good": texts("good"), "bad": texts("bad")}
@@ -121,6 +130,7 @@ def sentiments_of(raw: dict[str, Any] | None) -> dict[str, list[str]]:
 async def detail(movie_id: str) -> dict[str, Any]:
     """Gộp mọi phần của trang chi tiết; thiếu phim thì NotFoundError, phần phụ Trakt lỗi thì rỗng."""
     summary = await trakt.movie(movie_id)
+
     if not summary:
         raise NotFoundError("Trakt has no movie with this id", error_code="trakt_movie_not_found")
 
@@ -155,6 +165,7 @@ async def detail(movie_id: str) -> dict[str, Any]:
         optional("/aliases"),
         optional("/sentiments"),
     )
+
     return {
         "movie": summary,
         "people": people_of(people),

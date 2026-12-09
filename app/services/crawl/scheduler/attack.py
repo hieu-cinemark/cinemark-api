@@ -27,6 +27,7 @@ async def comment_hourly_tick() -> None:
     if not await claim("comment_hourly", COMMENT_HOURLY_EVERY_SECONDS):
         return
     now = datetime.now(tz=UTC).replace(minute=0, second=0, microsecond=0)
+
     if not await rebuild_hours(now - timedelta(hours=COMMENT_HOURLY_LOOKBACK_HOURS), now + timedelta(hours=1)):
         logger.warning("comment_hourly_rebuild_failed")
 
@@ -34,6 +35,7 @@ async def comment_hourly_tick() -> None:
 async def attack_detect_tick() -> None:
     if datetime.now(tz=UTC).minute < ATTACK_DETECT_FROM_MINUTE:
         return
+
     if not await claim("attack_detect", ATTACK_DETECT_EVERY_SECONDS - 120):
         return
     from app.services.ai_jobs.attack_detect import run_tick

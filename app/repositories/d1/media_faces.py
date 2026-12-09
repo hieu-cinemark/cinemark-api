@@ -29,6 +29,7 @@ DB = "app"
 
 def pack(vec: np.ndarray) -> str:
     """Vector -> base64 float16 (1024 byte cho 512 chiều, ~1,4 KB khi base64)."""
+
     return base64.b64encode(vec.astype(np.float16).tobytes()).decode()
 
 
@@ -58,6 +59,7 @@ async def active_projects() -> list[str]:
 
 def model_for_kind(kind: str) -> str:
     """Trả model dùng cho kind (image/video)."""
+
     if kind == "video":
         return MODEL_VIDEO_VERSION
 
@@ -92,6 +94,7 @@ async def pending_files(project_id: str, limit: int, kind: str = "image") -> lis
 def scan_face_id(project_id: str, file_id: str, modified_at: str | None, kind: str, index: int) -> str:
     """Tạo cùng mã mặt khi thử lại một lần quét trên cùng bản file."""
     identity = json.dumps([project_id, file_id, modified_at, model_for_kind(kind), index])
+
     return str(uuid.uuid5(uuid.NAMESPACE_URL, identity))
 
 
@@ -103,6 +106,7 @@ async def save_scan(
 
     for index, face in enumerate(faces):
         bbox = []
+
         for value in face.bbox:
             bbox.append(round(value, 5))
 
@@ -140,8 +144,10 @@ async def save_scan(
         media_faces.c.id.not_in(json_values(row["id"] for row in rows)),
     )
     statements = [compile_sql(previous)]
+
     if rows:
         batch_size = D1_MAX_PARAMS // len(rows[0])
+
         for start in range(0, len(rows), batch_size):
             stmt = insert(media_faces).values(rows[start : start + batch_size])
             statements.append(
@@ -162,6 +168,7 @@ async def save_scan(
         set_={key: mark.excluded[key] for key in scan if key != "file_id"},
     )
     statements.append(compile_sql(mark))
+
     return await d1_app_batch(statements)
 
 
@@ -276,6 +283,7 @@ async def rejects(project_id: str) -> dict[str, set[str]]:
 def _set_person_stmt(face_ids: list[str], person_id: str | None, source: str, score: float | None):
     """Câu UPDATE gán mặt cho người (không đụng mặt sửa tay)."""
     m = media_faces.c
+
     return (
         update(media_faces)
         .where(
@@ -293,6 +301,7 @@ def _set_person_stmt(face_ids: list[str], person_id: str | None, source: str, sc
 def _clear_suggest_stmt(face_ids: list[str]):
     """Câu UPDATE bỏ gợi ý cũ của các mặt đang ở trạng thái 'suggest'."""
     m = media_faces.c
+
     return (
         update(media_faces)
         .where(
@@ -309,6 +318,7 @@ def _clear_suggest_stmt(face_ids: list[str]):
 
 async def set_person(face_ids: list[str], person_id: str | None, source: str, score: float | None) -> None:
     """Gán mặt cho người. Không đụng mặt đã sửa tay."""
+
     if not face_ids:
         return
 
@@ -317,6 +327,7 @@ async def set_person(face_ids: list[str], person_id: str | None, source: str, sc
 
 async def clear_suggest(face_ids: list[str]) -> None:
     """Bỏ gợi ý cũ của các mặt (person_id NULL, assign_source NULL). Chỉ đụng mặt đang 'suggest'."""
+
     if not face_ids:
         return
 
@@ -329,6 +340,7 @@ async def apply_assignments(
 ) -> None:
     """Ghi hàng loạt kết quả gán/gợi ý và xoá gợi ý cũ qua d1_app_batch thay vì N roundtrip lẻ."""
     grouped: dict[tuple[str, str, float], list[str]] = {}
+
     for face_id, person_id, source, score in assignments:
         grouped.setdefault((person_id, source, score), []).append(face_id)
 
@@ -336,6 +348,7 @@ async def apply_assignments(
         compile_sql(_set_person_stmt(face_ids, person_id, source, score))
         for (person_id, source, score), face_ids in grouped.items()
     ]
+
     if clear_ids:
         statements.append(compile_sql(_clear_suggest_stmt(clear_ids)))
 

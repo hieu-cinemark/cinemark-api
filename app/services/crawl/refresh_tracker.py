@@ -50,13 +50,16 @@ def _parse_log_line(line: str) -> tuple[str, str | None, str | None] | None:
     LOG_FORMAT của nó (xem social_crawler/logger.py bên spider-hub): mỗi dòng một object
     JSON, hoặc một dòng console với các trường key=value và tên event là token đầu tiên
     sau "[level]". None nếu dòng trống."""
+
     if not line.strip():
         return None
+
     if line.lstrip().startswith("{"):
         try:
             obj = json.loads(line)
         except ValueError:
             obj = None
+
         if isinstance(obj, dict):
             event = str(obj.get("event", ""))
             run_id = obj.get("run_id")
@@ -72,11 +75,13 @@ def _parse_log_line(line: str) -> tuple[str, str | None, str | None] | None:
     # Dạng console: "<timestamp> [<level>  ] <event>   [<logger>] k=v ...".
     # Các bản spider-hub cũ thêm tiền tố "[PLATFORM] [STATUS] " trước event.
     event = None
+
     for token in line.split():
         if token.startswith("[") or token.endswith("]") or token[0].isdigit():
             continue
         event = token
         break
+
     return line, run_id, event
 
 
@@ -108,11 +113,13 @@ _states: dict[str, _RefreshState] = {}
 def _state_for(platform: str) -> _RefreshState:
     if platform not in _states:
         _states[platform] = _RefreshState()
+
     return _states[platform]
 
 
 def snapshot(platform: str) -> dict[str, Any]:
     state = _state_for(platform)
+
     return {
         "type": "snapshot",
         "status": state.status,
@@ -125,6 +132,7 @@ def snapshot(platform: str) -> dict[str, Any]:
 def subscribe(platform: str) -> asyncio.Queue[dict[str, Any] | None]:
     queue: asyncio.Queue[dict[str, Any] | None] = asyncio.Queue()
     _state_for(platform).subscribers.add(queue)
+
     return queue
 
 
@@ -137,9 +145,11 @@ def shutdown() -> None:
     thoát được. Các handler đó nằm chờ `await queue.get()` không có timeout; không có
     giá trị báo hiệu thì WatchFiles treo ở "Waiting for background tasks" và các lời gọi
     /stats và /job-status tiếp theo của dashboard không bao giờ nhận được response."""
+
     for state in _states.values():
         if state.task is not None and not state.task.done():
             state.task.cancel()
+
         for queue in list(state.subscribers):
             queue.put_nowait(None)
 
@@ -163,6 +173,7 @@ def start_refresh(platform: str, run_id: str) -> bool:
     gì theo dõi run_id của nó nữa, nên kết quả thành công/thất bại cuối cùng của nó không
     bao giờ hiện lên dashboard."""
     state = _state_for(platform)
+
     if (
         state.task is not None
         and not state.task.done()
@@ -170,6 +181,7 @@ def start_refresh(platform: str, run_id: str) -> bool:
         and time.monotonic() - state.task_started_monotonic < _MIN_RUNNING_SECONDS_BEFORE_RESTART
     ):
         logger.info("refresh_watch_restart_debounced", platform=platform, run_id=run_id, existing_run_id=state.run_id)
+
         return False
 
     if state.task is not None and not state.task.done():
@@ -189,6 +201,7 @@ def start_refresh(platform: str, run_id: str) -> bool:
         "refresh_watch_started", platform=platform, run_id=run_id, log_path=str(path), start_offset=start_offset
     )
     state.task = asyncio.create_task(_tail_until_done(platform, run_id, path, start_offset))
+
     return True
 
 
@@ -196,6 +209,7 @@ def _finish(platform: str, status: Status, extra_line: str | None = None) -> Non
     state = _state_for(platform)
     state.status = status
     state.finished_at = _now_iso()
+
     if extra_line:
         state.lines.append(extra_line)
         _broadcast(platform, {"type": "line", "line": extra_line})
@@ -205,8 +219,10 @@ def _finish(platform: str, status: Status, extra_line: str | None = None) -> Non
 async def _redis_refresh_result(run_id: str) -> bool | None:
     """True/False nếu spider-hub đã ghi token_refresh_result:{run_id}, ngược lại là None."""
     raw = await get_redis_client().get(f"{REDIS_KEY_PREFIX}token_refresh_result:{run_id}")
+
     if not raw:
         return None
+
     try:
         return bool(json.loads(raw).get("ok"))
     except TypeError, ValueError:

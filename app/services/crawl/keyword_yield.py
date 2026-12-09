@@ -60,15 +60,19 @@ async def _spider_counts(keyword_ids: list[str]) -> dict[str, tuple[int, int]]:
         return {}
     redis = get_redis_client()
     pipe = redis.pipeline()
+
     for keyword_id in keyword_ids:
         pipe.get(YIELD_KEY_TMPL.format(keyword_id=keyword_id, kind="matched"))
         pipe.get(YIELD_KEY_TMPL.format(keyword_id=keyword_id, kind="dropped"))
     values = await pipe.execute()
     out: dict[str, tuple[int, int]] = {}
+
     for index, keyword_id in enumerate(keyword_ids):
         matched, dropped = int(values[2 * index] or 0), int(values[2 * index + 1] or 0)
+
         if matched or dropped:
             out[keyword_id] = (matched, dropped)
+
     return out
 
 
@@ -97,10 +101,12 @@ async def keyword_yields(platform: str) -> dict[str, dict[str, Any]]:
     spider = await _spider_counts(ids)
     stored = {str(row["keyword_id"]): (int(row["stored"] or 0), int(row["relevant"] or 0)) for row in rows}
     out: dict[str, dict[str, Any]] = {}
+
     for keyword_id in ids:
         saved, relevant = stored.get(keyword_id, (0, 0))
         matched, dropped = spider.get(keyword_id, (0, 0))
         stored_ratio = relevant / saved if saved else 1.0
+
         if matched + dropped:
             # Có bộ đếm spider: phần bị bỏ ở spider là rác, phần giữ lại còn bị AI/quy tắc lọc tiếp theo tỉ lệ ở D1.
             sample, ratio = matched + dropped, (matched / (matched + dropped)) * stored_ratio
@@ -116,16 +122,20 @@ async def keyword_yields(platform: str) -> dict[str, dict[str, Any]]:
             "sample": sample,
             "ratio": round(ratio, 3),
         }
+
     return out
 
 
 async def paused_keywords() -> dict[str, dict[str, Any]]:
     raw = await get_redis_client().hgetall(PAUSED_KEY) or {}
     out = {}
+
     for key, value in raw.items():
         parsed = loads_or_none(value, source="keyword_paused")
+
         if parsed is not None:
             out[key.decode() if isinstance(key, bytes) else key] = parsed
+
     return out
 
 
@@ -133,8 +143,10 @@ async def plan_crawl(
     platform: str, keywords: list[dict[str, Any]], *, dry_run: bool = False
 ) -> tuple[list[dict[str, Any]], dict[str, int]]:
     """(từ khoá còn cào, keyword_id -> max_pages cho từ khoá kém). Tắt luôn từ khoá rác trong D1. Lỗi đo -> cào như cũ."""
+
     if platform not in PLATFORMS or not keywords:
         return keywords, {}
+
     try:
         yields = await keyword_yields(platform)
         created = {
@@ -149,10 +161,12 @@ async def plan_crawl(
         }
     except Exception as exc:  # noqa: BLE001 - không đo được thì cào như cũ, không chặn lịch
         logger.warning("keyword_yield_failed", platform=platform, error=exc)
+
         return keywords, {}
 
     now = datetime.now(tz=UTC)
     per_movie: dict[str, int] = {}
+
     for keyword in keywords:
         per_movie[keyword["movie_id"]] = per_movie.get(keyword["movie_id"], 0) + 1
 
@@ -161,28 +175,34 @@ async def plan_crawl(
     rank: dict[str, int] = {}
     skipped_zero = 0
     redis = get_redis_client()
+
     for keyword in keywords:
         stats = yields.get(str(keyword["id"]))
+
         try:
             made = datetime.fromisoformat(created.get(str(keyword["id"]), ""))
             old_enough = now - (made if made.tzinfo else made.replace(tzinfo=UTC)) >= MIN_AGE
         except ValueError:
             old_enough = True
+
         if not old_enough:
             rank[str(keyword["id"])] = -1  # từ khoá mới: chưa đo được, cho chạy sớm để có số liệu
             keep.append(keyword)
             continue
         rank[str(keyword["id"])] = -int((stats or {}).get("relevant") or 0)
         stored = stats["stored"] if stats else 0
+
         if stored == 0 and not _zero_yield_turn(str(keyword["id"]), now):
             skipped_zero += 1
             continue
         low_volume = stored < LOW_VOLUME_STORED
+
         if not stats or stats["sample"] < MIN_SAMPLE:
             if low_volume:
                 pages[str(keyword["id"])] = LOW_VOLUME_PAGES
             keep.append(keyword)
             continue
+
         if stats["ratio"] < PAUSE_BELOW and per_movie[keyword["movie_id"]] > 1:
             per_movie[keyword["movie_id"]] -= 1
             entry = {"keyword": keyword["keyword"], "platform": platform, "at": now.isoformat(), **stats}
@@ -191,6 +211,7 @@ async def plan_crawl(
                 await redis.hset(PAUSED_KEY, str(keyword["id"]), json.dumps(entry))
             logger.info("keyword_auto_paused", telegram=not dry_run, dry_run=dry_run, keyword_id=keyword["id"], **entry)
             continue
+
         if low_volume:
             pages[str(keyword["id"])] = LOW_VOLUME_PAGES
         elif stats["ratio"] < LOW_BELOW:
@@ -208,9 +229,11 @@ async def plan_crawl(
         reduced_pages=len(pages),
         dry_run=dry_run,
     )
+
     return keep, pages
 
 
 def _zero_yield_turn(keyword_id: str, now: datetime) -> bool:
     """Từ khoá 0 bài chỉ được cào mỗi ZERO_EVERY_DAYS ngày một lần, lệch ngày theo keyword_id (ổn định giữa các lượt)."""
+
     return (now.toordinal() + zlib.crc32(keyword_id.encode())) % ZERO_EVERY_DAYS == 0

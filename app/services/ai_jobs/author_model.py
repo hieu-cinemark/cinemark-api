@@ -37,11 +37,14 @@ async def _paged(sql: str, key: str, *, database: str = "scraper", pause: float 
     7429 khi đọc dồn)."""
     out: list[dict[str, Any]] = []
     last = ""
+
     while True:
         rows = await d1_query(sql, [last, PAGE], database=database, timeout=60.0, quiet=True)
+
         if rows is None:
             raise RuntimeError(f"D1 {database}: failed to read the page after {last!r}")
         out.extend(rows)
+
         if len(rows) < PAGE:
             return out
         last = rows[-1][key]
@@ -60,17 +63,21 @@ async def load_labels(*, exclude_model_labels: bool = False) -> dict[tuple[str, 
         pause=0.5,
     )
     model_made: set[str] = set()
+
     if exclude_model_labels:
         made = await d1_query(
             "SELECT handle FROM author_ai_review WHERE model = ? AND applied = 1", [MODEL_SOURCE], database="app"
         )
         model_made = {str(r["handle"]) for r in made or []}
     labels: dict[tuple[str, str], str] = {}
+
     for row in rows:
         tier = normalize_tier(row["tier"])
         handle = str(row["handle"] or "").strip().lower().lstrip("@")
+
         if tier and handle and handle not in model_made:
             labels[(str(row["platform"] or ""), handle)] = tier
+
     return labels
 
 
@@ -86,6 +93,7 @@ async def load_posts() -> list[dict[str, Any]]:
             "author_signature",
         )
     )
+
     return await _paged(
         "SELECT id, platform, url, author, json_extract(raw_json, '$.author_name') AS author_name, "
         f"json_extract(raw_json, '$.author_followers') AS raw_followers, {signals}, substr(content, 1, 300) AS content, "
@@ -97,6 +105,7 @@ async def load_posts() -> list[dict[str, Any]]:
 
 async def load_profiles() -> dict[tuple[str, str], dict[str, Any]]:
     rows = await d1_query("SELECT platform, handle, followers, niche FROM channel_profiles", timeout=60.0, quiet=True)
+
     return {(str(r["platform"]), str(r["handle"] or "").lower()): r for r in rows or []}
 
 
@@ -107,17 +116,21 @@ def group_authors(
     from app.ml.author_tier import author_features
 
     groups: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
+
     for post in posts:
         platform = str(post["platform"] or "")
         handle = extract_handle(platform, post.get("author"), post.get("url")).strip().lstrip("@")
+
         if handle:
             groups[(platform, handle)].append(post)
+
     return {key: author_features(key[0], key[1], items, profiles.get(key)) for key, items in groups.items()}
 
 
 def pick_unlabeled(authors: dict[tuple[str, str], dict], labels: dict[tuple[str, str], str]) -> list[dict[str, Any]]:
     """Tác giả chưa có nhãn (theo nền tảng hoặc nhãn chung của handle) và có ít nhất một bài liên quan."""
     labeled_handles = {handle for _platform, handle in labels}
+
     return [
         row for (platform, handle), row in authors.items() if handle not in labeled_handles and row["n_relevant"] > 0
     ]
@@ -130,6 +143,7 @@ async def label_with_model(*, threshold: float | None = None, dry_run: bool = Fa
 
     if not MODEL_PATH.exists():
         logger.warning("author_model_missing", path=str(MODEL_PATH))
+
         return {"skipped": "no_model"}
     bundle = await asyncio.to_thread(load_bundle, MODEL_PATH)
     threshold = float(threshold if threshold is not None else await crawl_setting("author_model_threshold"))
@@ -146,14 +160,18 @@ async def label_with_model(*, threshold: float | None = None, dry_run: bool = Fa
         "threshold": threshold,
         "by_tier": {},
     }
+
     for index in chosen:
         tier = predictions[index][0]
         stats["by_tier"][tier] = stats["by_tier"].get(tier, 0) + 1
+
     if dry_run or not chosen:
         logger.info("author_model_labelled", dry_run=dry_run, **stats)
+
         return stats
     now = datetime.now(tz=UTC).isoformat().replace("+00:00", "Z")
     rows = [pending[i] for i in chosen]
+
     for start in range(0, len(rows), 500):
         part = rows[start : start + 500]
         picked = chosen[start : start + 500]
@@ -194,4 +212,5 @@ async def label_with_model(*, threshold: float | None = None, dry_run: bool = Fa
         )
         await asyncio.sleep(0.5)
     logger.info("author_model_labelled", dry_run=False, **stats)
+
     return stats

@@ -29,6 +29,7 @@ _lock = asyncio.Lock()
 
 def configured() -> bool:
     """Có khoá service account hay chưa (chưa có thì job tự bỏ qua)."""
+
     return bool(settings.google_service_account_json)
 
 
@@ -172,6 +173,7 @@ async def download_file(
             return False
 
         completed = True
+
         return True
 
     except httpx.HTTPError, OSError, ValueError:

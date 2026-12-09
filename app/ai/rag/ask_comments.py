@@ -23,6 +23,7 @@ async def ask_comments(
     retriever = await get_retriever()
     found = [r for r in await retriever.retrieve(question, limit=limit, filters=filters) if r.score >= MIN_SCORE]
     sources = fit_sources(found, CONTEXT_CHARS)
+
     if not sources:
         return {"answer": NO_DATA, "sources": []}
     raw = await call_llm(
@@ -34,10 +35,12 @@ async def ask_comments(
         force=True,  # người dùng bấm hỏi: chạy cả khi công tắc AI chung đang tắt
     )
     answer = strip_invalid_citations((raw or "").strip(), len(sources))
+
     if not answer:
         logger.warning("rag_empty_answer", movie_id=movie_id, sources=len(sources), raw_chars=len(raw or ""))
         raise RuntimeError("The AI model returned an empty answer")
     logger.info("rag_answered", movie_id=movie_id, sources=len(sources), cited=len(cited_sources(answer, len(sources))))
+
     return {
         "answer": answer,
         "sources": [

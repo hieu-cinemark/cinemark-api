@@ -35,13 +35,16 @@ async def _check_tiktok(account_id: str) -> str:
     # nên chỉ cần nó có mặt là đủ - không cần đọc chính con số đếm.
     client = get_redis_client()
     key = f"{REDIS_KEY_PREFIX}tiktok_block_streak:{account_id}"
+
     return "warning" if await client.get(key) else "ok"
 
 
 async def _check_active_session(platform: str, account_id: str) -> str:
     active_account, ttl_seconds = await get_token_status(platform)
+
     if account_id.strip().lower() != (active_account or "").strip().lower():
         return "unknown"
+
     return "ok" if ttl_seconds is not None else "warning"
 
 
@@ -49,13 +52,17 @@ async def evaluate_account_health(account: dict[str, Any]) -> str:
     """Trả về trạng thái của một dòng platform_accounts: "disabled" | "ok" | "warning" |
     "unknown" - một cột chuỗi thường, không phải enum, để sau này một tín hiệu mới có
     thể thêm giá trị trạng thái mới mà không cần migrate."""
+
     if not account["enabled"]:
         return "disabled"
 
     platform = account["platform"]
     account_id = account["account_id"]
+
     if platform == "tiktok":
         return await _check_tiktok(account_id)
+
     if platform in ("facebook", "threads"):
         return await _check_active_session(platform, account_id)
+
     return "unknown"

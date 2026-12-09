@@ -26,6 +26,7 @@ _backlog: dict[str, bool] = {}
 
 def _run(name: str, coro_factory) -> None:
     """Chạy nền, không chồng lượt."""
+
     if name in _running:
         return
 
@@ -52,6 +53,7 @@ def _run(name: str, coro_factory) -> None:
 
 async def media_faces_tick() -> None:
     """Gọi từ vòng scheduler."""
+
     if not settings.media_faces_enabled or not google_drive.configured():
         return
 

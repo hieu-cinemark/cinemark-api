@@ -34,6 +34,7 @@ def movie_slug(title: str) -> str:
     normalized = unicodedata.normalize("NFKD", folded)
     ascii_ish = "".join(ch for ch in normalized if not unicodedata.combining(ch))
     slug = re.sub(r"[^a-z0-9]+", "-", ascii_ish.lower()).strip("-")
+
     return slug or "movie"
 
 
@@ -41,17 +42,21 @@ def _blank_to_none(value: str | None) -> str | None:
     if value is None:
         return None
     stripped = value.strip()
+
     return stripped or None
 
 
 async def _unique_movie_slug(base: str, exclude_id: str | None = None) -> str | None:
     slug = base
     suffix = 2
+
     while True:
         rows = await d1_exec(select(movies.c.id).where(movies.c.slug == slug))
+
         if rows is None:
             return None
         clash = next((row for row in rows if row["id"] != exclude_id), None)
+
         if clash is None:
             return slug
         slug = f"{base}-{suffix}"
@@ -66,13 +71,16 @@ async def list_movies() -> list[dict[str, Any]]:
     cần dấu backtick - nó là từ khoá SQL (hàm CAST()) trong ngữ pháp của chính SQLite,
     không chỉ của Python."""
     rows = await d1_exec(select(*_MOVIE_COLUMNS).where(movies.c.enabled == 1).order_by(movies.c.title))
+
     return rows or []
 
 
 async def get_movie(movie_id: str) -> dict[str, Any] | None:
     rows = await d1_exec(select(*_MOVIE_COLUMNS).where(movies.c.id == movie_id, movies.c.enabled == 1))
+
     if rows is None:
         return None
+
     return rows[0] if rows else None
 
 
@@ -80,10 +88,12 @@ async def create_movie(fields: dict[str, Any]) -> dict[str, Any] | None:
     """Tạo phim từ trang Movies của dashboard - nhân viên gõ tên và các trường
     release/cast tuỳ chọn; slug được tự suy ra trừ khi họ truyền vào."""
     title = (fields.get("title") or "").strip()
+
     if not title:
         return None
     requested = _blank_to_none(fields.get("slug"))
     slug = await _unique_movie_slug(movie_slug(requested or title))
+
     if slug is None:
         return None
     now = datetime.now(tz=UTC).isoformat()
@@ -99,23 +109,30 @@ async def create_movie(fields: dict[str, Any]) -> dict[str, Any] | None:
             **{f: _blank_to_none(fields.get(f)) for f in _MOVIE_FIELDS},
         )
     )
+
     if inserted is None:
         return None
+
     return await get_movie(movie_id)
 
 
 async def update_movie(movie_id: str, fields: dict[str, Any]) -> dict[str, Any] | None:
+    """Cập nhật thông tin phim trong D1 và đồng bộ lại từ khoá/tác giả nếu cần."""
     existing = await get_movie(movie_id)
+
     if not existing:
         return None
 
     title = existing["title"]
+
     if "title" in fields and fields["title"] is not None:
         title = fields["title"].strip() or existing["title"]
 
     slug = existing["slug"]
+
     if "slug" in fields:
         requested = _blank_to_none(fields.get("slug"))
+
         if requested:
             unique = await _unique_movie_slug(movie_slug(requested), exclude_id=movie_id)
             if unique is None:
@@ -127,6 +144,7 @@ async def update_movie(movie_id: str, fields: dict[str, Any]) -> dict[str, Any] 
     def pick(key: str) -> str | None:
         if key not in fields:
             return existing.get(key)
+
         return _blank_to_none(fields.get(key))
 
     updated = await d1_exec(
@@ -134,23 +152,30 @@ async def update_movie(movie_id: str, fields: dict[str, Any]) -> dict[str, Any] 
         .where(movies.c.id == movie_id, movies.c.enabled == 1)
         .values(title=title, slug=slug, updated_at=now, **{f: pick(f) for f in _MOVIE_FIELDS})
     )
+
     if updated is None:
         return None
+
     return await get_movie(movie_id)
 
 
 async def disable_movie(movie_id: str) -> bool | None:
     """Xoá mềm khỏi danh sách trên dashboard (keywords/posts vẫn giữ khoá ngoại)."""
     existing = await get_movie(movie_id)
+
     if existing is None:
         rows = await d1_exec(select(movies.c.id).where(movies.c.id == movie_id))
+
         if rows is None:
             return None
+
         return False
     now = datetime.now(tz=UTC).isoformat()
     result = await d1_exec(
         update(movies).where(movies.c.id == movie_id, movies.c.enabled == 1).values(enabled=0, updated_at=now)
     )
+
     if result is None:
         return None
+
     return True

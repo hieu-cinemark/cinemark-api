@@ -17,6 +17,7 @@ _HHMM = r"^([01]\d|2[0-3]):[0-5]\d$"
 def parse_run_times(value: str | None) -> list[str]:
     """Cột crawl_schedules.run_time: một hoặc tối đa MAX_CRAWL_RUNS_PER_DAY giờ "HH:MM" cách nhau bằng dấu phẩy
     (từ 2026-10-09 - trước đó chỉ một giờ), đã sắp xếp."""
+
     return sorted({part.strip() for part in (value or "").split(",") if part.strip()})
 
 
@@ -46,18 +47,23 @@ class CrawlScheduleUpdate(BaseModel):
     @model_validator(mode="after")
     def _merge_run_times(self) -> CrawlScheduleUpdate:
         times = sorted(set(self.run_times or ([self.run_time] if self.run_time else [])))
+
         if not times:
             raise ValueError("At least one run time is required")
+
         if len(times) > MAX_CRAWL_RUNS_PER_DAY:
             raise ValueError(f"At most {MAX_CRAWL_RUNS_PER_DAY} run times per day")
+
         if any(not re.match(_HHMM, t) for t in times):
             raise ValueError("Run times must use the HH:MM format")
         minutes = [int(t[:2]) * 60 + int(t[3:]) for t in times]
         gaps = [b - a for a, b in pairwise(minutes)] + [minutes[0] + 1440 - minutes[-1]]
+
         if len(times) > 1 and min(gaps) < MIN_CRAWL_RUN_GAP_MINUTES:
             raise ValueError(f"Run times must be at least {MIN_CRAWL_RUN_GAP_MINUTES} minutes apart")
         self.run_times = times
         self.run_time = times[0]
+
         return self
 
 

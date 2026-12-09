@@ -76,6 +76,7 @@ def _account_row(raw: dict[str, Any]) -> dict[str, Any]:
     row = dict(raw)
     row["enabled"] = bool(row["enabled"])
     _times(row, "created_at", "updated_at", "last_checked_at", "cooldown_until", "last_used_at")
+
     return row
 
 
@@ -92,11 +93,13 @@ async def count_crawl_ready_accounts(platform: str) -> int:
         )
     )
     rows = await _run(stmt)
+
     return int(rows[0]["n"]) if rows else 0
 
 
 async def record_account_event(account: dict[str, Any], event: str, **details: Any) -> None:
     key = str(account.get("email") or account.get("account_id") or "").strip().lower()
+
     try:
         await _run(
             insert(account_events).values(
@@ -115,24 +118,29 @@ async def list_accounts(platform: str | None = None, *, with_secrets: bool = Tru
     stmt = select(*_ACCOUNT_COLUMNS)
     stmt = stmt.where(_A.platform == platform).order_by(_A.id) if platform else stmt.order_by(_A.platform, _A.id)
     rows = [_account_row(r) for r in await _run(stmt)]
+
     if not with_secrets:
         # Danh sách trên dashboard che hết bí mật: giá trị rỗng + cờ has_<cột> (cùng hợp đồng với bản Postgres).
         for row in rows:
             for name in _ACCOUNT_SECRETS:
                 row[f"has_{name}"] = bool(row[name])
                 row[name] = ""
+
     return rows
 
 
 async def get_account(account_id: int) -> dict[str, Any] | None:
     rows = await _run(select(*_ACCOUNT_COLUMNS).where(_A.id == account_id))
+
     return _account_row(rows[0]) if rows else None
 
 
 def _account_values(fields: dict[str, Any]) -> dict[str, Any]:
     values = {c: fields[c] for c in _ACCOUNT_WRITABLE if c in fields}
+
     if "enabled" in values:
         values["enabled"] = int(bool(values["enabled"]))
+
     return values
 
 
@@ -143,11 +151,13 @@ async def create_account(fields: dict[str, Any]) -> dict[str, Any]:
         .values(**_account_values(fields), created_at=now, updated_at=now)
         .returning(*_ACCOUNT_COLUMNS)
     )
+
     return _account_row((await _run(stmt))[0])
 
 
 async def update_account(account_id: int, fields: dict[str, Any]) -> dict[str, Any]:
     values = _account_values(fields)
+
     if not values:
         raise NotFoundError("No fields to update", error_code="no_fields_to_update")
     # Chỉ đổi cookie mới làm updated_at mới hơn lần kiểm tra (spider-hub coi đó là "đã có cookie mới").
@@ -156,10 +166,12 @@ async def update_account(account_id: int, fields: dict[str, Any]) -> dict[str, A
     rows = await _run(
         update(platform_accounts).where(_A.id == account_id).values(**values).returning(*_ACCOUNT_COLUMNS)
     )
+
     if not rows:
         raise NotFoundError(
             f"Account {account_id} not found", error_code="account_not_found", params={"account_id": account_id}
         )
+
     return _account_row(rows[0])
 
 
@@ -176,31 +188,38 @@ async def update_account_check_result(account_id: int, *, status: str) -> dict[s
     )
     rows = await _run(stmt)
     row = _account_row(rows[0]) if rows else await get_account(account_id)
+
     if row is None:
         raise NotFoundError(
             f"Account {account_id} not found", error_code="account_not_found", params={"account_id": account_id}
         )
+
     return row
 
 
 async def set_account_enabled(account_id: int, enabled: bool) -> dict[str, Any]:
     values: dict[str, Any] = {"enabled": int(enabled)}
+
     if enabled:
         values |= {"status": "active", "consecutive_failures": 0, "cooldown_until": None}
     rows = await _run(
         update(platform_accounts).where(_A.id == account_id).values(**values).returning(*_ACCOUNT_COLUMNS)
     )
+
     if not rows:
         raise NotFoundError(
             f"Account {account_id} not found", error_code="account_not_found", params={"account_id": account_id}
         )
+
     return _account_row(rows[0])
 
 
 async def delete_account(account_id: int) -> None:
     account = await get_account(account_id)
+
     if account is not None:
         await record_account_event(account, "account_deleted", last_check_status=account.get("last_check_status"))
+
     if not await _run(delete(platform_accounts).where(_A.id == account_id).returning(_A.id)):
         raise NotFoundError(
             f"Account {account_id} not found", error_code="account_not_found", params={"account_id": account_id}
@@ -245,14 +264,17 @@ def _proxy_row(raw: dict[str, Any]) -> dict[str, Any]:
     row["enabled"] = bool(row["enabled"])
     row["login_use_proxy"] = bool(row["login_use_proxy"])
     _times(row, "created_at", "updated_at", "cooldown_until", "last_used_at", "provider_last_used_at")
+
     return row
 
 
 def _proxy_values(fields: dict[str, Any]) -> dict[str, Any]:
     values = {c: fields[c] for c in _PROXY_WRITABLE if c in fields}
+
     for name in ("enabled", "login_use_proxy"):
         if name in values:
             values[name] = int(bool(values[name]))
+
     return values
 
 
@@ -262,6 +284,7 @@ async def list_proxies(platform: str | None = None) -> list[dict[str, Any]]:
         *_PROXY_COLUMNS, _V.last_used_at.label("provider_last_used_at"), _V.last_status.label("provider_last_status")
     ).select_from(source)
     stmt = stmt.where(_P.platform == platform).order_by(_P.id) if platform else stmt.order_by(_P.platform, _P.id)
+
     return [_proxy_row(r) for r in await _run(stmt)]
 
 
@@ -272,11 +295,13 @@ async def create_proxy(fields: dict[str, Any]) -> dict[str, Any]:
         .values(**_proxy_values(fields), created_at=now, updated_at=now)
         .returning(*_PROXY_COLUMNS)
     )
+
     return _proxy_row((await _run(stmt))[0])
 
 
 async def update_proxy(proxy_id: int, fields: dict[str, Any]) -> dict[str, Any]:
     values = _proxy_values(fields)
+
     if not values:
         raise NotFoundError("No fields to update", error_code="no_fields_to_update")
     # Sửa địa chỉ/đăng nhập hoặc bật lại: gỡ cờ degraded + cooldown + chuỗi lỗi do cấu hình cũ (cùng quy tắc bản Postgres).
@@ -288,8 +313,10 @@ async def update_proxy(proxy_id: int, fields: dict[str, Any]) -> dict[str, Any]:
         .values(**values, updated_at=now_text())
         .returning(*_PROXY_COLUMNS)
     )
+
     if not rows:
         raise NotFoundError(f"Proxy {proxy_id} not found", error_code="proxy_not_found", params={"proxy_id": proxy_id})
+
     return _proxy_row(rows[0])
 
 
@@ -306,24 +333,28 @@ _PROVIDER_COLUMNS = (_V.key, _V.api_url, _V.token, _V.updated_at, _V.last_used_a
 def _provider_row(raw: dict[str, Any]) -> dict[str, Any]:
     row = dict(raw)
     _times(row, "updated_at", "last_used_at")
+
     return row
 
 
 async def list_proxy_providers() -> list[dict[str, Any]]:
     count = select(func.count()).where(_P.provider_key == _V.key).correlate(proxy_providers).scalar_subquery()
     rows = await _run(select(*_PROVIDER_COLUMNS, count.label("proxy_count")).order_by(_V.key))
+
     return [_provider_row(r) for r in rows]
 
 
 async def upsert_proxy_provider(key: str, *, api_url: str, token: str | None) -> dict[str, Any]:
     now = now_text()
     fields: dict[str, Any] = {"api_url": api_url}
+
     if token is not None:
         fields["token"] = token
     stmt = sqlite_insert(proxy_providers).values(key=key, updated_at=now, **fields)
     stmt = stmt.on_conflict_do_update(
         index_elements=["key"], set_={**{name: stmt.excluded[name] for name in fields}, "updated_at": now}
     ).returning(*_PROVIDER_COLUMNS)
+
     return _provider_row((await _run(stmt))[0])
 
 
@@ -332,18 +363,21 @@ async def delete_proxy_provider(key: str, tiktok_synthetic_provider: str | None)
     used = (await _run(select(func.count().label("n")).select_from(platform_proxies).where(_P.provider_key == key)))[0][
         "n"
     ]
+
     if used:
         raise ConflictError(
             f"Provider {key} is still used by {used} proxy row(s)",
             error_code="proxy_provider_in_use",
             params={"key": key, "used": used},
         )
+
     if tiktok_synthetic_provider == key:
         raise ConflictError(
             f"Provider {key} is the tiktok_synthetic_provider - point it elsewhere first",
             error_code="proxy_provider_tiktok_synthetic",
             params={"key": key},
         )
+
     if not await _run(delete(proxy_providers).where(_V.key == key).returning(_V.key)):
         raise NotFoundError(
             f"Proxy provider {key} not found", error_code="proxy_provider_not_found", params={"key": key}

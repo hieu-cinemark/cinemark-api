@@ -45,12 +45,14 @@ logger = get_logger(__name__)
 @router.get("/platforms", response_model=list[PlatformStat])
 async def platform_stats() -> list[PlatformStat]:
     rows = await cached_rows("platforms", get_post_counts_by_platform)
+
     return [PlatformStat(**row) for row in rows]
 
 
 @router.get("/timeseries", response_model=list[TimeseriesPoint])
 async def timeseries_stats(days: int = Query(default=14, ge=1, le=90)) -> list[TimeseriesPoint]:
     rows = await cached_rows(f"timeseries:{days}", lambda: get_post_timeseries(days))
+
     return [TimeseriesPoint(**row) for row in rows]
 
 
@@ -58,6 +60,7 @@ async def timeseries_stats(days: int = Query(default=14, ge=1, le=90)) -> list[T
 async def hourly_stats(hours: int = Query(default=24, ge=1, le=72)) -> list[HourlyPoint]:
     # Bộ đếm Redis (xem stats_hourly.get_hourly_counts), không đụng tới D1.
     rows = await get_hourly_counts(hours)
+
     return [HourlyPoint(**row) for row in rows]
 
 
@@ -70,18 +73,21 @@ async def ingest_funnel(hours: int = Query(default=24, ge=1, le=72)) -> list[Ing
 @router.get("/comment-counts", response_model=list[PlatformStat])
 async def comment_count_stats() -> list[PlatformStat]:
     rows = await cached_rows("comment_counts", get_comment_counts_by_platform)
+
     return [PlatformStat(**row) for row in rows]
 
 
 @router.get("/comment-timeseries", response_model=list[TimeseriesPoint])
 async def comment_timeseries_stats(days: int = Query(default=14, ge=1, le=90)) -> list[TimeseriesPoint]:
     rows = await cached_rows(f"comment_timeseries:{days}", lambda: get_comment_timeseries(days))
+
     return [TimeseriesPoint(**row) for row in rows]
 
 
 @router.get("/keywords", response_model=list[KeywordVolume])
 async def keyword_volume_stats(platform: str | None = Query(default=None)) -> list[KeywordVolume]:
     rows = await cached_rows(f"keywords:{platform or 'all'}", lambda: get_keyword_volume(platform))
+
     return [KeywordVolume(**row) for row in rows]
 
 
@@ -98,14 +104,17 @@ async def movie_range_totals(
 ) -> dict[str, Any]:
     """Tổng bài + bình luận của một phim trong khoảng ngày VN [from, to] và khoảng liền trước cùng độ dài - prefix sum trên bảng
     tổng hợp theo ngày, đổi khoảng ngày không đọc lại D1."""
+
     if from_day > to_day:
         raise ValidationError("`from` must not be after `to`", error_code="date_range_reversed")
+
     if (date.fromisoformat(to_day) - date.fromisoformat(from_day)).days >= _MAX_RANGE_DAYS:
         raise ValidationError(
             f"Range must be shorter than {_MAX_RANGE_DAYS} days",
             error_code="date_range_too_long",
             params={"max_days": _MAX_RANGE_DAYS},
         )
+
     return await movie_totals(movie_id, from_day, to_day, with_previous=previous)
 
 
@@ -134,6 +143,7 @@ async def posts(
             limit=limit,
             offset=offset,
         )
+
         return PostPage(items=[Post(**row) for row in rows])
 
     rows, next_cursor = await post_repo.list_posts_cursor(
@@ -145,12 +155,14 @@ async def posts(
         cursor=cursor,
         limit=limit,
     )
+
     return PostPage(items=[Post(**row) for row in rows], nextCursor=next_cursor)
 
 
 @router.get("/posts/{post_id}/comments", response_model=list[Comment])
 async def post_comments(post_id: str) -> list[Comment]:
     rows = await comment_repo.list_comments(post_id)
+
     return [Comment(**row) for row in rows]
 
 
@@ -167,4 +179,5 @@ async def comments(
     rows, next_cursor = await comment_repo.list_all_comments_cursor(
         platform=platform, movie_id=movie_id, keyword_id=keyword_id, sentiment=label, cursor=cursor, limit=limit
     )
+
     return CommentPage(items=[CommentWithPost(**row) for row in rows], nextCursor=next_cursor)

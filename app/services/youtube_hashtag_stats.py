@@ -60,16 +60,20 @@ async def snapshot_all(now: datetime | None = None, pause_seconds: float = PAUSE
             )
             stats["saved"] += 1
     logger.info("youtube_hashtag_stats_finished", **stats)
+
     return stats
 
 
 async def snapshot_due(now: datetime) -> bool:
     """Đến giờ chụp của hôm nay và chưa chụp (khoá Redis theo ngày nên restart không chụp lặp)."""
+
     if now.hour < SNAPSHOT_FROM_HOUR:
         return False
     redis = get_redis_client()
     day = now.date().isoformat()
+
     if await redis.get(_DAY_KEY) == day:
         return False
     await redis.set(_DAY_KEY, day, ex=2 * 24 * 3600)
+
     return True

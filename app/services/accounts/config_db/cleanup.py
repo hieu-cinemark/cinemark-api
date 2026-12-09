@@ -12,11 +12,13 @@ from app.services.accounts.config_db import d1_ops
 
 async def get_cleanup_settings() -> dict[str, Any]:
     """{"settings": {...chỉ các key đã lưu...}, "updated_at": ...} - việc trộn lên giá trị mặc định là việc của schema."""
+
     return await d1_ops.get_cleanup_settings()
 
 
 async def upsert_cleanup_settings(values: dict[str, Any]) -> dict[str, Any]:
     """Chỉ ghi các key có trong `values` (cập nhật một phần), key thiếu giữ giá trị đã lưu."""
+
     return await d1_ops.upsert_cleanup_settings(values)
 
 

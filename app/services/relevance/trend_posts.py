@@ -43,14 +43,17 @@ def plain(text: str | None) -> str:
     """Chữ thường, bỏ dấu. Trả về chuỗi đã chuẩn hoá."""
     folded = unicodedata.normalize("NFD", (text or "").lower().replace("đ", "d"))
     result = []
+
     for char in folded:
         if unicodedata.category(char) != "Mn":
             result.append(char)
+
     return "".join(result)
 
 
 def _compact(text: str) -> str:
     """Giữ lại chỉ chữ a-z và số của text (đã bỏ dấu), bỏ khoảng trắng và ký tự khác. Trả về chuỗi liền."""
+
     return re.sub(r"[^a-z0-9]", "", text)
 
 
@@ -60,42 +63,52 @@ def title_keys(title: str) -> list[str]:
     folded = plain(title)
     parts = [folded, *re.split(r"[:()\[\]\-–—|/]", folded)]
     keys = set()
+
     for part in parts:
         keys.add(_compact(part))
         keys.add(_compact(re.sub(r"\s*\d+\s*$", "", part)))
     long_keys = []
+
     for key in keys:
         if len(key) >= MIN_TITLE_KEY:
             long_keys.append(key)
+
     return sorted(long_keys)
 
 
 def caption_key(content: str | None) -> str:
     """Caption bỏ hashtag, icon và dấu câu, để so hai bài có cùng câu không."""
     words = re.sub(r"[^a-z0-9 ]", " ", _HASHTAG.sub(" ", plain(content)))
+
     return " ".join(words.split())
 
 
 def parse_cast(cast_json: str | None) -> list[str]:
     """Đọc danh sách tên diễn viên từ JSON; dữ liệu hỏng thì trả về list rỗng, bỏ mục không phải chuỗi hoặc trống."""
     names = loads_or_none(cast_json or "[]", source="trend_posts.cast")
+
     if not isinstance(names, list):
         return []
     result = []
+
     for name in names:
         if isinstance(name, str) and name.strip():
             result.append(name)
+
     return result
 
 
 def _protected(post: dict[str, Any], keys: list[str]) -> bool:
     """Bài của tác giả tier owned / pro / media, hoặc tài khoản có tên phim trong tên đăng."""
+
     if post.get("tier") in PROTECTED_TIERS:
         return True
     author = _compact(plain(post.get("author")))
+
     for key in keys:
         if key in author:
             return True
+
     return False
 
 
@@ -104,16 +117,20 @@ def repeated_captions(posts: list[dict[str, Any]], title: str = "") -> set[str]:
     keys = title_keys(title) if title else []
     authors: dict[str, set[str]] = defaultdict(set)
     owned: set[str] = set()
+
     for post in posts:
         key = caption_key(post.get("content"))
+
         if key:
             authors[key].add(str(post.get("author") or ""))
             if _protected(post, keys):
                 owned.add(key)
     repeated = set()
+
     for key, names in authors.items():
         if len(names) >= MIN_REPEAT_AUTHORS and key not in owned:
             repeated.add(key)
+
     return repeated
 
 
@@ -121,12 +138,15 @@ def is_trend_post(post: dict[str, Any], title: str, cast: list[str], repeated: s
     """Bài có phải bài hưởng ứng trend không: không thuộc tài khoản được bảo vệ, caption không nhắc tên phim và nằm trong
     tập câu lặp. `cast` giữ lại cho tương thích chỗ gọi, luật mới không dùng tên diễn viên. Trả về True/False."""
     keys = title_keys(title)
+
     if _protected(post, keys):
         return False
     key = caption_key(post.get("content"))
+
     for title_key in keys:
         if title_key in _compact(key):
             return False
+
     return key in repeated
 
 
@@ -148,21 +168,26 @@ async def showing_movies(now: datetime) -> list[dict[str, Any]]:
         ),
         quiet=True,
     )
+
     return rows or []
 
 
 async def _attach_tiers(posts: list[dict[str, Any]]) -> None:
     """Gắn post["tier"] (tầng tác giả theo handle rollup) cho từng bài, tại chỗ. Đọc tầng lỗi thì raise RuntimeError."""
     handles = {}
+
     for post in posts:
         handles[post["id"]] = rollup_handle(post["platform"], post.get("author"), post.get("url"))
     handle_set = set()
+
     for handle in handles.values():
         if handle:
             handle_set.add(handle)
     tiers = await _load_tiers(sorted(handle_set))  # theo lô 90 handle
+
     if tiers is None:
         raise RuntimeError("trend_posts_tier_read_failed")
+
     for post in posts:
         post["tier"] = tiers.get(handles[post["id"]])
 
@@ -183,6 +208,7 @@ async def mark_movie(movie: dict[str, Any], *, dry_run: bool = False) -> dict[st
         timeout=60.0,
         quiet=True,
     )
+
     if posts is None:
         raise RuntimeError("trend_posts_read_failed")
 
@@ -191,13 +217,16 @@ async def mark_movie(movie: dict[str, Any], *, dry_run: bool = False) -> dict[st
     cast = parse_cast(movie.get("cast_json"))
     repeated = repeated_captions(posts, movie["title"])
     flagged = []
+
     for post in posts:
         flagged.append((post, is_trend_post(post, movie["title"], cast, repeated)))
 
     changes: dict[int, list[str]] = {1: [], 0: []}
+
     for post, is_trend in flagged:
         if int(post.get("trend_post") or 0) != int(is_trend):
             changes[int(is_trend)].append(post["id"])
+
     if not dry_run:
         for value, ids in changes.items():
             for start in range(0, len(ids), UPDATE_CHUNK):
@@ -210,11 +239,13 @@ async def mark_movie(movie: dict[str, Any], *, dry_run: bool = False) -> dict[st
 
     trend_samples = []
     other_samples = []
+
     for post, is_trend in flagged:
         if is_trend:
             trend_samples.append(post)
         else:
             other_samples.append(post)
+
     return {
         "posts": len(posts),
         "trend": len(trend_samples),
@@ -227,6 +258,8 @@ async def mark_movie(movie: dict[str, Any], *, dry_run: bool = False) -> dict[st
 async def mark_showing_movies() -> int:
     """Gắn lại cờ trend_post cho mọi phim đang chiếu. Trả về tổng số bài đổi nhãn."""
     total = 0
+
     for movie in await showing_movies(datetime.now(tz=UTC)):
         total += (await mark_movie(movie))["changed"]
+
     return total

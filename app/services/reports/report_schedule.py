@@ -25,6 +25,7 @@ async def future_scheduled_movie_ids() -> set[str]:
     """Phim đang có ngày hẹn sau hôm nay - lượt report hằng ngày không đè report của chúng."""
     today = today_vn().isoformat()
     rows = await d1_exec(select(schedules.c.movie_id).where(schedules.c.next_report_date > today), quiet=True)
+
     return {row["movie_id"] for row in rows or []}
 
 
@@ -54,6 +55,7 @@ async def run_due_reports() -> int:
     for row in claimed or []:
         movie_id = row["movie_id"]
         result = "movie_not_found"
+
         try:
             movie = await get_movie_for_report(movie_id)
             if movie is not None:
@@ -67,4 +69,5 @@ async def run_due_reports() -> int:
             .values(last_result=result, last_run_at=datetime.now(tz=UTC).isoformat())
         )
         logger.info("scheduled_report_done", movie_id=movie_id, scheduled_for=row.get("last_run_for"), result=result)
+
     return len(claimed or [])

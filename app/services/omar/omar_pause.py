@@ -48,9 +48,11 @@ def log_stop(exc: OmarStop) -> None:
 async def get_pause() -> dict[str, Any] | None:
     try:
         raw = await get_redis_client().get(_PAUSE_KEY)
+
         return json.loads(raw) if raw else None
     except Exception as exc:  # noqa: BLE001 - không đọc được thì coi như không dừng (lượt tự kiểm tra hạn mức)
         logger.warning("omar_pause_read_failed", error=exc)
+
         return None
 
 
@@ -72,16 +74,21 @@ async def clear_pause() -> None:
 
 async def pause_over(pause: dict[str, Any]) -> bool:
     """Hết dừng chưa: tới giờ `until`, hoặc (dừng vì key) key trong D1 đã đổi."""
+
     try:
         until = datetime.fromisoformat(pause["until"])
     except KeyError, TypeError, ValueError:
         return True
+
     if datetime.now(tz=UTC) >= until:
         return True
+
     if pause.get("reason") == "key":
         row = await get_omar_api_settings()
         current = key_fingerprint(((row or {}).get("api_key") or "").strip())
+
         return bool(current) and current != pause.get("key")
+
     return False
 
 
@@ -91,16 +98,20 @@ async def pause_after_round(stats: dict[str, Any], api_key: str, reset_at: datet
 
     stopped = str(stats.get("stopped") or "")
     now = datetime.now(tz=UTC)
+
     if stopped.startswith(("http_401", "http_403")):
         await set_pause("key", now + timedelta(hours=_KEY_PAUSE_HOURS), api_key=api_key)
         return
+
     if not (stopped.startswith("daily_limit") or exhausted):
         return
     # Đọc lại /usage (không tính vào hạn mức) để có giờ reset chính xác; không đọc được thì dùng giờ reset lúc mở lượt.
     usage = await fetch_usage(api_key)
     day = (usage or {}).get("day") or {}
+
     if day.get("resets_in") is not None:
         reset_at = now + timedelta(seconds=int(day["resets_in"]))
+
         if int(day.get("remaining") or 0) > settings.omar_daily_reserve and not stopped.startswith("daily_limit"):
             return  # vẫn còn hạn mức (vd. gói vừa được nâng) - lượt sau chạy bình thường
     await set_pause("quota", (reset_at or now + timedelta(hours=1)) + timedelta(seconds=RESUME_SLACK_SECONDS))
@@ -109,6 +120,7 @@ async def pause_after_round(stats: dict[str, Any], api_key: str, reset_at: datet
 async def last_round() -> dict[str, Any] | None:
     try:
         raw = await get_redis_client().get(LAST_ROUND_KEY)
+
         return json.loads(raw) if raw else None
     except Exception:  # noqa: BLE001
         return None

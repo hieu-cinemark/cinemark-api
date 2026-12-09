@@ -32,10 +32,12 @@ def normalize(text: str | None) -> str:
     value = re.sub(r"@\S+|https?://\S+", " ", text or "")
     value = unicodedata.normalize("NFD", value).replace("đ", "d").replace("Đ", "d")
     kept_chars = []
+
     for char in value:
         if unicodedata.category(char) != "Mn":
             kept_chars.append(char)
     value = "".join(kept_chars).lower()
+
     return " ".join(re.sub(r"[^\w\s]", " ", value).split())
 
 
@@ -45,14 +47,17 @@ def _burst(times: list[datetime]) -> tuple[float, datetime, datetime]:
     best_count = 0
     best_start = 0
     window_start = 0
+
     for index in range(len(times)):
         while times[index] - times[window_start] > BURST_WINDOW:
             window_start += 1
         count = index - window_start + 1
+
         if count > best_count:
             best_count = count
             best_start = window_start
     start = times[best_start]
+
     return best_count / len(times), start, start + BURST_WINDOW
 
 
@@ -64,32 +69,41 @@ def _group_rows(rows: list[dict[str, Any]], vectors: np.ndarray | None, sim: flo
 
     def find(index: int) -> int:
         """Tìm gốc nhóm của một dòng (có nén đường đi). Trả về chỉ số dòng gốc."""
+
         while parent[index] != index:
             parent[index] = parent[parent[index]]
             index = parent[index]
+
         return index
 
     first_with_text: dict[str, int] = {}
+
     for index, row in enumerate(rows):
         key = normalize(row.get("message"))
+
         if len(key) >= 8:  # câu quá ngắn ("dở", "chán") trùng nhau là chuyện thường
             parent[find(index)] = find(first_with_text.setdefault(key, index))
 
     sims = None
+
     if vectors is not None and 0 < row_count <= MAX_VECTOR_ROWS:
         sims = vectors @ vectors.T
+
         for left, right in zip(*np.where(np.triu(sims, 1) >= sim), strict=True):
             parent[find(int(left))] = find(int(right))
 
     groups: dict[int, list[int]] = {}
+
     for index in range(row_count):
         groups.setdefault(find(index), []).append(index)
+
     return list(groups.values()), sims
 
 
 def _build_cluster(members: list[int], rows: list[dict[str, Any]], sims: Any, sim: float) -> dict[str, Any]:
     """Dựng số đo và bằng chứng của một cụm (size, tài khoản, bài, nền tảng, độ dồn, độ giống, cờ mạnh). Trả về dict."""
     items = []
+
     for member in members:
         items.append(rows[member])
 
@@ -97,10 +111,12 @@ def _build_cluster(members: list[int], rows: list[dict[str, Any]], sims: Any, si
     post_ids = set()
     platforms = set()
     times = []
+
     for item in items:
         accounts.add(item.get("author_id") or item.get("author_name") or item["id"])
         post_ids.add(item["post_id"])
         platforms.add(item.get("platform") or "")
+
         if item.get("posted_at"):
             times.append(datetime.fromisoformat(item["posted_at"]))
     platforms.discard("")
@@ -118,14 +134,17 @@ def _build_cluster(members: list[int], rows: list[dict[str, Any]], sims: Any, si
     strong = len(accounts) >= STRONG_ACCOUNTS and burst >= STRONG_BURST and mean_sim >= sim
 
     member_ids = []
+
     for member in members:
         member_ids.append(rows[member]["id"])  # để dấu hiệu C/D tra ngược lại dòng bình luận
 
     window = None
+
     if start:
         window = (start.astimezone(UTC).isoformat(), end.astimezone(UTC).isoformat())
 
     evidence = []
+
     for item in sorted(items, key=lambda row: row.get("posted_at") or "")[:10]:
         evidence.append(
             {
@@ -162,10 +181,12 @@ def similar_clusters(
     Trả về list cụm có từ MIN_SIZE bình luận, cụm nhiều tài khoản nhất đứng đầu."""
     groups, sims = _group_rows(rows, vectors, sim)
     clusters = []
+
     for members in groups:
         if len(members) < MIN_SIZE:
             continue
         clusters.append(_build_cluster(members, rows, sims, sim))
+
     return sorted(clusters, key=lambda cluster: (-cluster["accounts"], -cluster["size"]))
 
 
@@ -174,32 +195,40 @@ def similar_signal(
 ) -> Signal:
     """Dấu hiệu B từ các cụm bình luận giống nhau. `clusters`: cụm đã tính sẵn (C/D dùng chung); None thì tự tính.
     Trả về Signal (fired=False khi không có cụm nào)."""
+
     if clusters is None:
         clusters = similar_clusters(rows, vectors)
+
     if not clusters:
         return Signal(key="similar", fired=False, strong=False, score=0.0, detail={"comments": len(rows)})
     top = clusters[0]
     strong_clusters = []
+
     for cluster in clusters:
         if cluster["strong"]:
             strong_clusters.append(cluster)
+
     if strong_clusters:
         lead = strong_clusters[0]
     else:
         lead = top
     window = None
+
     if lead["window"]:
         window = (
             vn_hour(datetime.fromisoformat(lead["window"][0])),
             vn_hour(datetime.fromisoformat(lead["window"][1])),
         )
     cluster_summaries = []
+
     for cluster in clusters[:5]:
         summary = {}
+
         for key, value in cluster.items():
             if key not in ("evidence", "member_ids"):
                 summary[key] = value
         cluster_summaries.append(summary)
+
     return Signal(
         key="similar",
         fired=True,
