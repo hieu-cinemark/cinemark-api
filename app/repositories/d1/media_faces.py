@@ -273,14 +273,10 @@ async def rejects(project_id: str) -> dict[str, set[str]]:
     return result
 
 
-async def set_person(face_ids: list[str], person_id: str | None, source: str, score: float | None) -> None:
-    """Gán mặt cho người. Không đụng mặt đã sửa tay."""
-    if not face_ids:
-        return
-
+def _set_person_stmt(face_ids: list[str], person_id: str | None, source: str, score: float | None):
+    """Câu UPDATE gán mặt cho người (không đụng mặt sửa tay)."""
     m = media_faces.c
-
-    stmt = (
+    return (
         update(media_faces)
         .where(
             m.id.in_(json_values(face_ids)),
@@ -293,17 +289,11 @@ async def set_person(face_ids: list[str], person_id: str | None, source: str, sc
         )
     )
 
-    await d1_exec(stmt, database=DB)
 
-
-async def clear_suggest(face_ids: list[str]) -> None:
-    """Bỏ gợi ý cũ của các mặt (person_id NULL, assign_source NULL). Chỉ đụng mặt đang 'suggest'."""
-    if not face_ids:
-        return
-
+def _clear_suggest_stmt(face_ids: list[str]):
+    """Câu UPDATE bỏ gợi ý cũ của các mặt đang ở trạng thái 'suggest'."""
     m = media_faces.c
-
-    stmt = (
+    return (
         update(media_faces)
         .where(
             m.id.in_(json_values(face_ids)),
@@ -316,7 +306,41 @@ async def clear_suggest(face_ids: list[str]) -> None:
         )
     )
 
-    await d1_exec(stmt, database=DB)
+
+async def set_person(face_ids: list[str], person_id: str | None, source: str, score: float | None) -> None:
+    """Gán mặt cho người. Không đụng mặt đã sửa tay."""
+    if not face_ids:
+        return
+
+    await d1_exec(_set_person_stmt(face_ids, person_id, source, score), database=DB)
+
+
+async def clear_suggest(face_ids: list[str]) -> None:
+    """Bỏ gợi ý cũ của các mặt (person_id NULL, assign_source NULL). Chỉ đụng mặt đang 'suggest'."""
+    if not face_ids:
+        return
+
+    await d1_exec(_clear_suggest_stmt(face_ids), database=DB)
+
+
+async def apply_assignments(
+    assignments: list[tuple[str, str, str, float]],
+    clear_ids: list[str],
+) -> None:
+    """Ghi hàng loạt kết quả gán/gợi ý và xoá gợi ý cũ qua d1_app_batch thay vì N roundtrip lẻ."""
+    grouped: dict[tuple[str, str, float], list[str]] = {}
+    for face_id, person_id, source, score in assignments:
+        grouped.setdefault((person_id, source, score), []).append(face_id)
+
+    statements = [
+        compile_sql(_set_person_stmt(face_ids, person_id, source, score))
+        for (person_id, source, score), face_ids in grouped.items()
+    ]
+    if clear_ids:
+        statements.append(compile_sql(_clear_suggest_stmt(clear_ids)))
+
+    for start in range(0, len(statements), 50):
+        await d1_app_batch(statements[start : start + 50])
 
 
 async def create_person(project_id: str, face_ids: list[str]) -> str:

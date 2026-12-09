@@ -215,8 +215,26 @@ def _output_size(width: int, height: int, rotation: int) -> tuple[int, int]:
     return out_width, out_height
 
 
-def _probe_video(path: str) -> tuple[int, int, int]:
-    """Dùng ffprobe lấy (rộng, cao, rotation) của luồng video đầu tiên."""
+def _parse_rate(value: object) -> float | None:
+    """Chuyển chuỗi frame rate '30000/1001' hoặc '25' sang float dương."""
+    if not isinstance(value, str) or not value:
+        return None
+    if "/" in value:
+        num, _, den = value.partition("/")
+        try:
+            n, d = float(num), float(den)
+        except ValueError:
+            return None
+        return n / d if d > 0 and n > 0 else None
+    try:
+        rate = float(value)
+    except ValueError:
+        return None
+    return rate if rate > 0 else None
+
+
+def _probe_video(path: str) -> tuple[int, int, int, int | None]:
+    """Dùng ffprobe lấy (rộng, cao, rotation, duration_ms) của luồng video đầu tiên."""
     command = [
         "ffprobe",
         "-v",
@@ -224,7 +242,7 @@ def _probe_video(path: str) -> tuple[int, int, int]:
         "-select_streams",
         "v:0",
         "-show_entries",
-        "stream=width,height:stream_side_data=rotation",
+        "stream=width,height,r_frame_rate,nb_frames,duration:stream_tags=rotate:stream_side_data=rotation:format=duration",
         "-of",
         "json",
         path,
@@ -235,7 +253,8 @@ def _probe_video(path: str) -> tuple[int, int, int]:
         raise ValueError("Could not open video")
 
     try:
-        streams = json.loads(result.stdout).get("streams") or []
+        payload = json.loads(result.stdout)
+        streams = payload.get("streams") or []
         stream = streams[0]
         width = int(stream["width"])
         height = int(stream["height"])
@@ -247,13 +266,48 @@ def _probe_video(path: str) -> tuple[int, int, int]:
     for side_data in stream.get("side_data_list") or []:
         if "rotation" in side_data:
             rotation = round(float(side_data["rotation"]))
+            break
+    else:
+        raw_rotate = (stream.get("tags") or {}).get("rotate")
+        if raw_rotate is not None:
+            try:
+                rotation = round(float(raw_rotate))
+            except ValueError:
+                rotation = 0
 
-    return width, height, rotation
+    duration_ms: int | None = None
+    raw_duration = stream.get("duration") or (payload.get("format") or {}).get("duration")
+    if raw_duration is not None:
+        try:
+            sec = float(raw_duration)
+            if sec > 0 and isfinite(sec):
+                duration_ms = ceil(sec * 1000)
+        except ValueError:  # metadata duration không hợp lệ -> thử suy từ nb_frames / r_frame_rate
+            pass
+
+    if duration_ms is None and stream.get("nb_frames") is not None:
+        rate = _parse_rate(stream.get("r_frame_rate"))
+        try:
+            frames = int(stream["nb_frames"])
+        except ValueError, TypeError:
+            frames = 0
+        if rate and frames > 0:
+            duration_ms = ceil(frames * 1000 / rate)
+
+    return width, height, rotation, duration_ms
 
 
-def _frames_ffmpeg(path: str, sample_every_ms: int, max_frames: int) -> Iterator[tuple[int, np.ndarray]]:
+def _frames_ffmpeg(
+    path: str,
+    sample_every_ms: int,
+    max_frames: int,
+    probe: tuple[int, int, int] | None = None,
+) -> Iterator[tuple[int, np.ndarray]]:
     """Giải mã bằng ffmpeg, xuất mỗi sample_every_ms một khung BGR đã thu nhỏ. Khung thứ i có t_ms = i * sample_every_ms."""
-    width, height, rotation = _probe_video(path)
+    if probe is None:
+        width, height, rotation, _ = _probe_video(path)
+    else:
+        width, height, rotation = probe
     out_width, out_height = _output_size(width, height, rotation)
     frame_bytes = out_width * out_height * 3
     command = [
@@ -378,13 +432,16 @@ def analyze_video(
     if min(sample_every_ms, max_frames, min_hits) <= 0:
         raise ValueError("Sampling options must be positive")
     th = th or FaceThresholds()
-    interval = _sample_interval(path, sample_every_ms, max_frames)
-    gap_limit = max(MAX_GAP_MS, 2 * interval)
 
     if shutil.which("ffmpeg") and shutil.which("ffprobe"):
-        frames = _frames_ffmpeg(path, interval, max_frames)
+        width, height, rotation, duration_ms = _probe_video(path)
+        interval = max(sample_every_ms, ceil(duration_ms / max_frames)) if duration_ms else sample_every_ms
+        gap_limit = max(MAX_GAP_MS, 2 * interval)
+        frames = _frames_ffmpeg(path, interval, max_frames, probe=(width, height, rotation))
     else:
         _warn_no_ffmpeg()
+        interval = _sample_interval(path, sample_every_ms, max_frames)
+        gap_limit = max(MAX_GAP_MS, 2 * interval)
         frames = _frames_opencv(path, interval, max_frames)
 
     open_tracks: list[_OpenTrack] = []

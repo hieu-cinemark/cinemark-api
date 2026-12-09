@@ -64,9 +64,24 @@ async def scan_project(project_id: str, limit: int) -> dict[str, int]:
     return stats
 
 
+async def _upload_track_crop(
+    sem: asyncio.Semaphore,
+    project_id: str,
+    file_id: str,
+    modified_at: str | None,
+    index: int,
+    crop_jpeg: bytes,
+) -> None:
+    """Tải ảnh đại diện của một track lên R2 (giới hạn song song theo _DOWNLOADS)."""
+    face_id = repo.scan_face_id(project_id, file_id, modified_at, "video", index)
+    async with sem:
+        await lake.put_object(f"frame/face-crops/{face_id}.jpg", crop_jpeg, "image/jpeg")
+
+
 async def scan_videos(project_id: str, limit: int = 2) -> dict[str, int]:
     """Quét các video chưa xử lý của project."""
     files = await repo.pending_files(project_id, limit, kind="video")
+    upload_sem = asyncio.Semaphore(_DOWNLOADS)
 
     stats = {
         "files": 0,
@@ -89,9 +104,16 @@ async def scan_videos(project_id: str, limit: int = 2) -> dict[str, int]:
             tracks = await asyncio.to_thread(analyze_video, str(tmp_path))
             faces = []
             modified_at = file.get("google_modified_at")
-            for index, track in enumerate(tracks):
-                face_id = repo.scan_face_id(project_id, file["id"], modified_at, "video", index)
-                await lake.put_object(f"frame/face-crops/{face_id}.jpg", track.crop_jpeg, "image/jpeg")
+
+            if tracks:
+                await asyncio.gather(
+                    *(
+                        _upload_track_crop(upload_sem, project_id, file["id"], modified_at, index, track.crop_jpeg)
+                        for index, track in enumerate(tracks)
+                    )
+                )
+
+            for track in tracks:
                 faces.append(
                     replace(
                         track.best_face,

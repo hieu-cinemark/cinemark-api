@@ -19,6 +19,7 @@ Bài cần keyword_id để ingest biết phim: trang của phim dùng từ kho�
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 import uuid
@@ -522,14 +523,13 @@ async def review_suggestions(*, dry_run: bool = False, limit: int | None = None)
         if stats["added"] >= MAX_ADDS_PER_RUN:
             break
         batch = candidates[start : start + REVIEW_BATCH]
-        blocks = []
-        for cand in batch:
-            samples = await _sample_posts(cand["name"])
-            blocks.append(
-                f"- url: {cand['url']}\n  name: {cand['name']}\n  films: {', '.join(cand['films'])}\n"
-                f"  on-topic posts (30 days): {cand['posts']}\n  sample posts:\n"
-                + "\n".join(f"    * {text}" for text in samples)
-            )
+        samples_list = await asyncio.gather(*(_sample_posts(cand["name"]) for cand in batch))
+        blocks = [
+            f"- url: {cand['url']}\n  name: {cand['name']}\n  films: {', '.join(cand['films'])}\n"
+            f"  on-topic posts (30 days): {cand['posts']}\n  sample posts:\n"
+            + "\n".join(f"    * {text}" for text in samples)
+            for cand, samples in zip(batch, samples_list, strict=True)
+        ]
         try:
             raw = await call_llm(
                 task=REVIEW_TASK, system_prompt=REVIEW_PROMPT, user_prompt="\n".join(blocks), max_tokens=6000

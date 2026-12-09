@@ -25,6 +25,8 @@ async def assign_project(project_id: str) -> dict[str, int]:
     blocked = await repo.rejects(project_id)
     assigned = 0
     suggested = 0
+    assignments: list[tuple[str, str, str, float]] = []
+    clear_ids: list[str] = []
 
     for face in faces:
         face_id = face["id"]
@@ -40,14 +42,17 @@ async def assign_project(project_id: str) -> dict[str, int]:
         score = round(match.score, 4)
 
         if match.kind == "auto":
-            await repo.set_person([face_id], match.person_id, "auto", score)
+            assignments.append((face_id, match.person_id, "auto", score))
             assigned += 1
         elif match.kind == "suggest":
-            await repo.set_person([face_id], match.person_id, "suggest", score)
+            assignments.append((face_id, match.person_id, "suggest", score))
             suggested += 1
         elif face["assign_source"] == "suggest":
             # Không còn khớp nữa (vd người đó bị bỏ/đổi mẫu): xoá gợi ý cũ
-            await repo.clear_suggest([face_id])
+            clear_ids.append(face_id)
+
+    if assignments or clear_ids:
+        await repo.apply_assignments(assignments, clear_ids)
 
     if assigned:
         await repo.refresh_people_stats(project_id)

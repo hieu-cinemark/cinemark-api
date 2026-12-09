@@ -234,3 +234,30 @@ def test_analyze_video_falls_back_to_opencv_without_ffmpeg(tmp_path, monkeypatch
     monkeypatch.setattr(video, "analyze_image", lambda *_args: [_face()])
     [track] = video.analyze_video(path)
     assert (track.t_start_ms, track.hits) == (0, 4)
+
+
+def test_probe_video_reads_tags_rotate_and_duration(monkeypatch):
+    """Đọc rotation từ tags.rotate khi thiếu side_data_list và tính duration_ms."""
+    payload = b'{"streams":[{"width":1920,"height":1080,"tags":{"rotate":"-90"},"duration":"4.5"}]}'
+    fake = subprocess.CompletedProcess(args=[], returncode=0, stdout=payload, stderr=b"")
+    monkeypatch.setattr(video.subprocess, "run", lambda *_a, **_kw: fake)
+    assert video._probe_video("clip.mp4") == (1920, 1080, -90, 4500)
+
+
+def test_apply_assignments_batches_updates_via_d1_batch(monkeypatch):
+    """Gom các gán cùng (person_id, source, score) và clear_suggest vào d1_app_batch."""
+    batches: list[list[tuple[str, list]]] = []
+
+    async def fake_batch(statements):
+        batches.append(statements)
+        return True
+
+    monkeypatch.setattr(repo, "d1_app_batch", fake_batch)
+    asyncio.run(
+        repo.apply_assignments(
+            [("f1", "p1", "auto", 0.9), ("f2", "p1", "auto", 0.9), ("f3", "p2", "suggest", 0.7)],
+            ["f4", "f5"],
+        )
+    )
+    assert len(batches) == 1
+    assert len(batches[0]) == 3
