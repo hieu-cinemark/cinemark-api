@@ -15,7 +15,7 @@ import re
 LOCALES = ("vi", "en")
 
 ERROR_CATALOG: dict[str, dict[str, str]] = {
-    # --- mã chung theo lớp lỗi / trạng thái HTTP ---
+    # mã chung theo lớp lỗi / trạng thái HTTP
     "conflict": {
         "vi": "Yêu cầu xung đột với dữ liệu hiện có.",
         "en": "The request conflicts with existing data",
@@ -52,7 +52,7 @@ ERROR_CATALOG: dict[str, dict[str, str]] = {
         "vi": "Dữ liệu gửi lên vi phạm quy tắc nghiệp vụ.",
         "en": "The request violates a business rule",
     },
-    # --- dịch vụ ngoài dùng chung (external_http) ---
+    # dịch vụ ngoài dùng chung (external_http)
     "external_http_status": {
         "vi": "{source} trả về HTTP {status}.",
         "en": "{source} returned HTTP {status}",
@@ -77,7 +77,7 @@ ERROR_CATALOG: dict[str, dict[str, str]] = {
         "vi": "Không kết nối được tới {source}.",
         "en": "Could not reach {source}",
     },
-    # --- Google ---
+    # Google
     "google_autocomplete_invalid_json": {
         "vi": "Google Autocomplete trả về JSON không hợp lệ.",
         "en": "Google autocomplete returned invalid JSON",
@@ -106,7 +106,7 @@ ERROR_CATALOG: dict[str, dict[str, str]] = {
         "vi": "Google Trends không trả về widget nào.",
         "en": "Google Trends returned no widgets",
     },
-    # --- SearXNG / SerpApi ---
+    # SearXNG / SerpApi
     "searxng_timeout": {
         "vi": "SearXNG tìm kiếm quá chậm.",
         "en": "SearXNG search timed out",
@@ -143,7 +143,7 @@ ERROR_CATALOG: dict[str, dict[str, str]] = {
         "vi": "Không gọi được SerpApi Google Search.",
         "en": "Could not call SerpApi Google Search",
     },
-    # --- Trakt / TMDB / OMDb / Wikidata ---
+    # Trakt / TMDB / OMDb / Wikidata
     "omdb_daily_limit": {
         "vi": "OMDb đã hết hạn mức yêu cầu trong ngày, hãy thử lại vào ngày mai.",
         "en": "OMDb daily request limit reached, try again tomorrow",
@@ -232,7 +232,7 @@ ERROR_CATALOG: dict[str, dict[str, str]] = {
         "vi": "Tìm kiếm trên Wikidata phản hồi quá chậm.",
         "en": "Wikidata search timed out",
     },
-    # --- Omar / từ khoá / hashtag ---
+    # Omar / từ khoá / hashtag
     "hashtag_invalid": {
         "vi": "Hashtag không hợp lệ.",
         "en": "Invalid hashtag",
@@ -285,7 +285,7 @@ ERROR_CATALOG: dict[str, dict[str, str]] = {
         "vi": "Không tìm thấy hashtag TikTok đang bật.",
         "en": "Enabled TikTok hashtag not found",
     },
-    # --- AI / RAG ---
+    # AI / RAG
     "ai_answer_failed": {
         "vi": "AI không trả lời được: {detail}.",
         "en": "AI could not answer: {detail}",
@@ -330,7 +330,7 @@ ERROR_CATALOG: dict[str, dict[str, str]] = {
         "vi": "Kho vector không khả dụng.",
         "en": "Vector store unavailable",
     },
-    # --- tài khoản / proxy / cài đặt ---
+    # tài khoản / proxy / cài đặt
     "account_not_found": {
         "vi": "Không tìm thấy tài khoản {account_id}.",
         "en": "Account {account_id} not found",
@@ -407,7 +407,7 @@ ERROR_CATALOG: dict[str, dict[str, str]] = {
         "vi": "Làm nóng phiên chỉ hỗ trợ tài khoản Threads.",
         "en": "Session warm-up is only supported for Threads accounts",
     },
-    # --- nhập liệu / thống kê ---
+    # nhập liệu / thống kê
     "date_range_reversed": {
         "vi": "`from` không được sau `to`.",
         "en": "`from` must not be after `to`",
@@ -424,7 +424,7 @@ ERROR_CATALOG: dict[str, dict[str, str]] = {
         "vi": "Không đọc được nội dung đã dán ({detail}), hãy mô tả định dạng rõ hơn hoặc dán ít dòng hơn.",
         "en": "Could not parse the pasted content ({detail}) - try describing the format more precisely, or pasting a smaller batch",
     },
-    # --- phim / bài đăng / trang nguồn / tin báo chí ---
+    # phim / bài đăng / trang nguồn / tin báo chí
     "comments_facebook_only": {
         "vi": "Chế độ ẩn danh hoặc không giới hạn trang bình luận chỉ áp dụng cho Facebook.",
         "en": "Anonymous access/unlimited comment pages apply only to Facebook",
@@ -521,12 +521,10 @@ ERROR_CATALOG: dict[str, dict[str, str]] = {
 
 _PLACEHOLDER = re.compile(r"\{([a-z_]+)\}")
 
-
 def placeholders(text: str) -> set[str]:
     """Tập tên placeholder `{tên}` có trong một câu của danh mục."""
 
     return set(_PLACEHOLDER.findall(text))
-
 
 def translate_error(code: str, params: dict[str, object] | None = None, locale: str = "vi") -> str | None:
     """Câu của mã lỗi theo ngôn ngữ, đã thay `{tên}` bằng giá trị trong params. Trả None khi mã không có trong danh mục."""

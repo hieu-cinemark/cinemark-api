@@ -11,7 +11,7 @@ app_metadata = MetaData()
 config_metadata = MetaData()
 
 
-# ---- Database scraper ----
+# Database scraper
 
 ai_runtime = Table(
     "ai_runtime",
@@ -798,7 +798,7 @@ youtube_hashtag_stats = Table(
 )
 
 
-# ---- Database app ----
+# Database app
 
 actor_buzz_daily = Table(
     "actor_buzz_daily",
@@ -1482,7 +1482,7 @@ users = Table(
 )
 
 
-# ---- Database config ----
+# Database config
 
 account_events = Table(
     "account_events",

@@ -27,7 +27,6 @@ from app.services.relevance.release_window import (
 )
 from app.services.relevance.text_rules import contains_phrase, extract_hashtags, normalize_title, squash
 
-
 def mentions_other_film(
     content: str | None, movie_title: str | None, keyword: str | None, other_titles: list[str]
 ) -> str | None:
@@ -57,13 +56,11 @@ def mentions_other_film(
 
     return None
 
-
 # Từ điện ảnh mạnh phải cách tên phim đích không quá chừng này từ: "Người Được Chọn dự kiến
 # khởi chiếu" là về phim này, còn "...chưa phải người được chọn. Phim Madam T | Khởi chiếu
 # 25.09" là bài của phim khác chỉ dùng cụm từ đó (gặp thật 2026-10-05).
 _STRONG_PHRASE_WINDOW = 4
 _QUOTE_PAIRS = (('"', '"'), ("“", "”"), ("'", "'"), ("‘", "’"), ("«", "»"))
-
 
 # Từ vựng âm nhạc (đã bỏ dấu): tên phim trùng tên bài hát rất hay gặp ("Người Được Chọn" của Ali
 # Hoàng Dương). Bài có các từ này chỉ được giữ bằng tín hiệu phim trực tiếp, không bằng ngoặc kép.
@@ -92,17 +89,14 @@ _MUSIC_PHRASES = (
     "san khau",
 )
 
-
 def _distinctive_title(title: str) -> bool:
     """Tên đủ đặc trưng để hashtag của nó là tín hiệu phim: từ ba chữ, hoặc viết liền dài từ 10 ký
     tự. Tên ngắn như "Anh Hùng"/"Loạn Thế" là cụm từ thường ngày, hashtag của chúng không nói lên gì."""
 
     return len(title.split()) >= 3 or len(squash(title)) >= 10
 
-
 # Số phần phim một chữ số ("Út Lan 2", #TeeYod4) - không tính năm (#TraiBuonNguoi2026).
 _SEQUEL_DIGIT_RE = re.compile(r"(?<!\d)\d(?!\d)")
-
 
 def _film_specific_keyword_hashtag(tags: set[str], movie: dict) -> bool:
     """Bài mang một hashtag trùng từ khoá đang bật của phim (movie["keywords"]) mà từ khoá đó chỉ trỏ tới ĐÚNG
@@ -141,7 +135,6 @@ def _film_specific_keyword_hashtag(tags: set[str], movie: dict) -> bool:
 
     return False
 
-
 # 19/11/2026 (đo trên 628 bài rà soát tay, scripts/archive/eval_relevance_rules.py): hai tín hiệu đặc trưng mà luật cũ bỏ sót.
 # - Tên viết tắt của phim (#amxhh, #NHSNH, CCEE3): chỉ tin khi từ viết tắt đủ dài (ACRONYM_MIN_LEN) - viết tắt ngắn dễ trùng.
 #   Số phần phim là một "từ" của tên nên "Chị Chị Em Em 3" -> "ccee3" (khác "#CCEE" của hoạt hình Đám Cưới Mộng Mơ).
@@ -149,7 +142,6 @@ def _film_specific_keyword_hashtag(tags: set[str], movie: dict) -> bool:
 #   phần phụ sau ":" (nếu có, phần đứng trước là tên loạt phim, dùng chung với phần cũ: #thamtukienbysunsee).
 ACRONYM_MIN_LEN = 5
 AGENCY_MIN_NAME_LEN = 8
-
 
 def _agency_hashtag(tags: set[str], title: str | None) -> bool:
     raw = str(title or "")
@@ -161,7 +153,6 @@ def _agency_hashtag(tags: set[str], title: str | None) -> bool:
     return len(name) >= AGENCY_MIN_NAME_LEN and any(
         tag.startswith(name + "by") and len(tag) > len(name) + 3 for tag in tags
     )
-
 
 def film_context_reason(
     content: str | None, movie: dict | None = None, *, allow_title_hashtag: bool = False, allow_names: bool = True
@@ -240,8 +231,7 @@ def film_context_reason(
 
     return keyword_hashtag
 
-
-# --- Tên phim là cụm từ thông dụng (settings.common_phrase_movie_slugs, 02/12/2026) ---
+# Tên phim là cụm từ thông dụng (settings.common_phrase_movie_slugs, 02/12/2026)
 # "Trên Con Đường Mới" kéo về chúc tốt nghiệp, đường mới mở, bài giảng, MV... vì cụm từ dùng hằng ngày. strict thì quá tay (ẩn
 # cả bài thật chỉ có #TrenConDuongMoi), nên chế độ này nhận: ngữ cảnh phim kể cả hashtag phim và tên diễn viên/đạo diễn, hoặc
 # tên phim viết như tên riêng (Hoa Mỗi Chữ / IN HOA) đi kèm một từ về phim. Tên viết hoa một mình chưa đủ: tiêu đề YouTube viết
@@ -251,13 +241,11 @@ _COMMON_PHRASE_FILM_WORD_RE = re.compile(
     r"nhan vat|vai dien|ra rap|movie|cinema|kiem duyet|t18|t16|t13|showbiz)\b"
 )
 
-
 def _proper_title(content: str | None, title: str | None) -> bool:
     raw = unicodedata.normalize("NFC", content or "")
     name = unicodedata.normalize("NFC", str(title or "")).strip()
 
     return bool(name) and (name in raw or name.upper() in raw)
-
 
 def common_phrase_reason(content: str | None, movie: dict | None) -> str | None:
     """Lý do bài nói về đúng phim có tên là cụm từ thông dụng, hoặc None (bài dùng cụm từ theo nghĩa thường)."""
@@ -272,12 +260,10 @@ def common_phrase_reason(content: str | None, movie: dict | None) -> str | None:
 
     return None
 
-
 def has_film_context(content: str | None, movie: dict | None = None) -> bool:
     """Xem film_context_reason."""
 
     return film_context_reason(content, movie) is not None
-
 
 def _quoted_title(content: str | None, title: str) -> bool:
     raw = unicodedata.normalize("NFC", content or "")
@@ -289,7 +275,6 @@ def _quoted_title(content: str | None, title: str) -> bool:
             return True
 
     return False
-
 
 def _phrase_spans(tokens: list[str], phrase: list[str]) -> list[tuple[int, int]]:
     """(vị trí bắt đầu, vị trí kết thúc + 1) của mọi lần `phrase` xuất hiện trong `tokens`."""
@@ -303,7 +288,6 @@ def _phrase_spans(tokens: list[str], phrase: list[str]) -> list[tuple[int, int]]
 
     return spans
 
-
 def _strong_phrase_near_title(tokens: list[str], title: list[str]) -> bool:
     title_spans = _phrase_spans(tokens, title)
 
@@ -316,9 +300,7 @@ def _strong_phrase_near_title(tokens: list[str], title: list[str]) -> bool:
 
     return False
 
-
 FULL_TITLE_MIN_WORDS = 3
-
 
 def full_title_variants(title: str | None) -> list[str]:
     """Các dạng tên phim đủ đặc trưng để quy tắc full_title chấp nhận (đã bỏ dấu, viết liền):
@@ -342,7 +324,6 @@ def full_title_variants(title: str | None) -> list[str]:
 
     return variants
 
-
 def mentions_full_title(content: str | None, title: str | None) -> bool:
     """Bài có đủ tên phim (bỏ dấu/hoa thường/khoảng trắng/dấu câu) - xem full_title_variants. Tên ngắn ("Mẹ Mìn", "Huyết
     Thống", "Loạn Thế") trùng từ ngữ thường ngày nên không tính. Tên kết thúc bằng số không khớp khi ngay sau là chữ số
@@ -355,7 +336,6 @@ def mentions_full_title(content: str | None, title: str | None) -> bool:
     text = squash(spaced)
 
     return any(re.search(re.escape(squash(variant)) + r"(?!\d)", text) for variant in full_title_variants(title))
-
 
 def mentions_keyword_or_title(content: str | None, keywords: Iterable[str | None], title: str | None) -> bool:
     """Bài có chứa ĐẦY ĐỦ một trong các từ khoá của phim, hoặc đầy đủ tên phim không - so sau
@@ -383,7 +363,6 @@ def mentions_keyword_or_title(content: str | None, keywords: Iterable[str | None
 
     return bool(folded_title) and folded_title in text
 
-
 # 19/11/2026: phim tên mơ hồ (settings.ambiguous_title_movie_slugs) bị tắt luật "đủ tên phim" nên bài thật như "review Bò Sữa Bay",
 # "pass 3 vé bò sữa bay", "CINETOUR BÒ SỮA BAY" bị ẩn. Mở lại CÓ ĐIỀU KIỆN: đủ tên phim (từ FULL_TITLE_MIN_WORDS chữ) VÀ có từ chỉ
 # việc xem/đánh giá phim ở rạp. Phim "chặt" (strict) không dùng luật này.
@@ -407,14 +386,12 @@ _CINEMA_INTENT_PHRASES = (
     "phim dien anh",
 )
 
-
 def mentions_full_title_with_intent(content: str | None, title: str | None) -> bool:
     if not mentions_full_title(content, title):
         return False
     text = normalize_title(content)
 
     return any(contains_phrase(text, phrase) for phrase in _CINEMA_INTENT_PHRASES)
-
 
 def mentions_short_title(content: str | None, movie: dict | None, posted_at: object) -> bool:
     """Bài nhắc tên rút gọn của phim (chữ hoặc hashtag) và đăng trong [công chiếu - SHORT_TITLE_BEFORE_DAYS, công chiếu
@@ -439,7 +416,6 @@ def mentions_short_title(content: str | None, movie: dict | None, posted_at: obj
 
     return any(contains_phrase(text, name) or squash(name) in tags for name in short_title_names(movie.get("title")))
 
-
 # 26/11/2026 - video YouTube chỉ trùng tên phim: phim bộ chia tập ("Nữ Binh Phong Hỏa - Tập 12", anime "[Việt sub]"), truyện
 # audio, nhạc chế/remix/live stage, tiết mục văn nghệ trường. Không chặn "Provided to YouTube"/"Official MV": bài hát mang tên phim
 # thường là nhạc phim. Đo trên 3.000 bài luật đã nâng thành
@@ -453,7 +429,6 @@ _YOUTUBE_NOISE_RE = re.compile(
 _YOUTUBE_FILM_HINT_RE = re.compile(
     r"\bost\b|\bnhac phim\b|\bsoundtrack\b|\btheme song\b|\bmotion picture\b|\bhau truong\b|\bbts\b|\bbehind the scenes?\b|\bra mat phim\b|\btham do\b|\bpremiere\b|\bshowcase\b|\bcinetour\b|\bphim dien anh\b|\bchieu rap\b|\bra rap\b|\bkhoi chieu\b|\bcong chieu\b|\btrailer\b|\bteaser\b"
 )
-
 
 def youtube_noise_reason(content: str | None, platform: str | None) -> str | None:
     """Video YouTube có dấu hiệu phim bộ/nhạc/truyện/văn nghệ và không nhắc gì tới phim chiếu rạp hay OST: cụm khớp, hoặc
@@ -469,7 +444,6 @@ def youtube_noise_reason(content: str | None, platform: str | None) -> str | Non
     match = _YOUTUBE_NOISE_RE.search(text)
 
     return match.group(0) if match else None
-
 
 def resolve_relevance(
     label: str | None,
@@ -528,13 +502,11 @@ def resolve_relevance(
 
     return None, label, None
 
-
-# --- Chế độ lọc thủ công (settings.relevance_rules_only) ---
+# Chế độ lọc thủ công (settings.relevance_rules_only)
 # Bỏ hẳn AI ở bước lọc bài để ingest nhanh: bài liên quan = chứa tên phim (mọi dạng dấu/hoa thường/viết liền như
 # #HoLinhTrangSi), tên viết tắt (HLTS) hoặc từ khoá của phim; phần chữ (đã bỏ hashtag/mention/link) dài mà không có
 # dấu tiếng Việt nào thì coi là tiếng nước ngoài và loại thẳng. Hashtag-only ("#HoLinhTrangSi #fyp") không bị luật dấu
 # loại - phần chữ của nó rỗng.
-
 
 def _clearly_about(content: str | None, movie: dict, *, strict: bool, ambiguous: bool) -> bool:
     """Tín hiệu rõ ràng bài nói về ĐÚNG phim này: ngữ cảnh điện ảnh quanh tên phim / hashtag chỉ trỏ tới phim này
@@ -545,7 +517,6 @@ def _clearly_about(content: str | None, movie: dict, *, strict: bool, ambiguous:
         return True
 
     return not strict and not ambiguous and mentions_full_title(content, movie.get("title"))
-
 
 def find_film(
     content: str | None,
@@ -586,14 +557,12 @@ def find_film(
 
     return max(matches, key=lambda m: len(str(m.get("title") or ""))) if matches else None
 
-
 def title_acronym(title: str | None) -> str | None:
     """Chữ đầu các từ của tên phim, khi tên có từ ba chữ trở lên ("Hộ Linh Tráng Sĩ" -> "hlts"). Tên ngắn hơn thì
     viết tắt quá dễ trùng nên không dùng."""
     words = normalize_title(title).split()
 
     return "".join(word[0] for word in words) if len(words) >= 3 else None
-
 
 def mentions_film_manual(content: str | None, keywords: Iterable[str | None], title: str | None) -> bool:
     """mentions_keyword_or_title, cộng thêm tên viết tắt đứng thành một từ riêng hoặc hashtag ("HLTS", "#HLTS")."""

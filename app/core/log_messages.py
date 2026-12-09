@@ -12,7 +12,7 @@ Quy ước (giữ chung với spider-hub, social_crawler/core/log_messages.py):
 from __future__ import annotations
 
 MESSAGES: dict[str, str] = {
-    # --- hệ thống / HTTP ---
+    # hệ thống / HTTP
     "api_auth_disabled": "Xác thực API đang tắt",
     "app_error": "Lỗi ứng dụng",
     "app_started": "API đã khởi động",
@@ -26,7 +26,7 @@ MESSAGES: dict[str, str] = {
     "shutdown_step_timeout": "Một bước tắt dịch vụ quá thời gian",
     "unhandled_error": "Lỗi không xử lý được",
     "websocket_close_failed": "Đóng WebSocket thất bại (đã đứt)",
-    # --- tài khoản / cấu hình ---
+    # tài khoản / cấu hình
     "account_credentials_viewed": "Đã xem thông tin đăng nhập của tài khoản",
     "account_deleted_sessions_purged": "Đã xoá tài khoản và dọn phiên liên quan",
     "account_event_write_failed": "Không ghi được sự kiện tài khoản",
@@ -49,7 +49,7 @@ MESSAGES: dict[str, str] = {
     "proxy_settings_updated": "Đã cập nhật cài đặt proxy",
     "scheduler_tick_failed": "Scheduler: một nhịp thất bại",
     "scheduler_tick_timeout": "Scheduler: một nhịp quá thời gian chờ",
-    # --- AI ---
+    # AI
     "ai_active_provider_load_failed": "Không đọc được nhà cung cấp AI đang dùng",
     "ai_active_provider_set": "Đã đổi nhà cung cấp AI đang dùng",
     "ai_call_failed": "Gọi AI thất bại",
@@ -73,7 +73,7 @@ MESSAGES: dict[str, str] = {
     "llm_json_unparsed": "Không phân tích được JSON AI trả về",
     "llm_sentiment_failed": "AI gán cảm xúc thất bại",
     "llm_sentiment_incomplete": "AI gán cảm xúc chưa đủ",
-    # --- Attack / thống kê ---
+    # Attack / thống kê
     "attack_backfill_failed": "Tính lại Attack Detection quá khứ: một mốc lỗi",
     "attack_backfill_step": "Tính lại Attack Detection quá khứ: xong một mốc",
     "attack_coordinated": "Attack Detection: phát hiện dấu hiệu phối hợp",
@@ -98,7 +98,7 @@ MESSAGES: dict[str, str] = {
     "stats_rollup_write_failed": "Ghi bảng tổng hợp thống kê thất bại",
     "stats_served_stale": "Trả thống kê cũ vì chưa tính lại được",
     "volume_check": "Kiểm tra lượng bài/bình luận bất thường",
-    # --- kênh / hồ sơ ---
+    # kênh / hồ sơ
     "channel_profile_failed": "Cập nhật hồ sơ kênh thất bại",
     "channel_profiles_refreshed": "Đã làm mới hồ sơ kênh",
     "channel_profiles_threads_collect_failed": "Thu hồ sơ Threads thất bại",
@@ -109,7 +109,7 @@ MESSAGES: dict[str, str] = {
     "threads_profiles_collected": "Đã thu hồ sơ Threads",
     "threads_profiles_enqueue_failed": "Xếp hàng lấy hồ sơ Threads thất bại",
     "threads_profiles_enqueued": "Đã xếp hàng lấy hồ sơ Threads",
-    # --- bình luận / ingest ---
+    # bình luận / ingest
     "ai_post_relevance_cap_check_failed": "Không kiểm tra được hạn mức AI lọc bài",
     "ai_post_relevance_daily_cap_reached": "AI lọc bài đã chạm hạn mức trong ngày",
     "ai_post_relevance_failed": "AI lọc bài liên quan thất bại",
@@ -181,7 +181,7 @@ MESSAGES: dict[str, str] = {
     "visobert_relevance_loaded": "Đã nạp model liên quan ViSoBERT",
     "visobert_relevance_unavailable": "Model liên quan ViSoBERT không dùng được",
     "visobert_unavailable": "Model ViSoBERT không dùng được",
-    # --- D1 ---
+    # D1
     "d1_post_engagement_update_failed": "D1: cập nhật tương tác bài thất bại",
     "d1_post_insert_failed": "D1: thêm bài thất bại",
     "d1_post_update_failed": "D1: cập nhật bài thất bại",
@@ -193,7 +193,7 @@ MESSAGES: dict[str, str] = {
     "d1_storage_backoff_retry": "D1: quá tải, chờ rồi thử lại",
     "d1_target": "D1: đích đang dùng",
     "local_db_query_failed": "DB local: truy vấn thất bại",
-    # --- cào / lịch ---
+    # cào / lịch
     "crawl_request_skipped_threads_hashtag": "Bỏ lệnh cào hashtag Threads (không cào theo hashtag)",
     "crawl_schedule_seed_failed": "Không tạo được lịch cào mặc định",
     "deep_account_count_failed": "Không đếm được tài khoản cho cào sâu",
@@ -245,7 +245,7 @@ MESSAGES: dict[str, str] = {
     "youtube_hashtag_stats_finished": "YouTube: đã chụp quy mô hashtag",
     "youtube_hashtag_stats_job_failed": "YouTube: lượt chụp quy mô hashtag thất bại",
     "youtube_keywords_created": "YouTube: đã tạo từ khoá",
-    # --- khám phá câu truy vấn / nguồn ---
+    # khám phá câu truy vấn / nguồn
     "discovery_firing": "Đến giờ AI khám phá nguồn cào",
     "query_ai_decision": "AI quyết định một câu truy vấn tìm kiếm",
     "query_ai_discovery_finished": "AI khám phá câu truy vấn xong",
@@ -261,7 +261,7 @@ MESSAGES: dict[str, str] = {
     "source_page_ai_decision": "AI quyết định một trang nguồn",
     "source_page_review_failed": "Duyệt trang nguồn thất bại",
     "source_page_review_finished": "Duyệt trang nguồn xong",
-    # --- báo cáo ---
+    # báo cáo
     "report_accuracy_unavailable": "Báo cáo: chưa có độ chính xác của model",
     "report_dry_run_would_upsert": "Báo cáo (chạy thử): sẽ ghi vào D1",
     "report_generated": "Đã tạo báo cáo",
@@ -279,7 +279,7 @@ MESSAGES: dict[str, str] = {
     "scheduled_report_done": "Báo cáo theo lịch: xong",
     "scheduled_report_failed": "Báo cáo theo lịch: thất bại",
     "scheduler_report_schedule_failed": "Scheduler: nhịp báo cáo theo lịch thất bại",
-    # --- cảnh báo vận hành ---
+    # cảnh báo vận hành
     "irrelevant_purge_already_running": "Đang có lượt dọn bài khác chạy",
     "irrelevant_purge_d1_retry": "D1 lỗi/quá tải khi dọn bài, chờ rồi thử lại",
     "irrelevant_purge_done": "Dọn bài không liên quan xong",
@@ -292,7 +292,7 @@ MESSAGES: dict[str, str] = {
     "ops_alert_sent": "Đã gửi cảnh báo vận hành",
     "ops_metrics_sample_failed": "Lấy mẫu số liệu vận hành thất bại",
     "ops_wallet_error_record_failed": "Không ghi được lỗi hết tiền AI",
-    # --- Omar ---
+    # Omar
     "omar_comment_all_videos_set": "Omar: đã đặt cào bình luận mọi video",
     "omar_comment_keywords_set": "Omar: đã đặt từ khoá cào bình luận",
     "omar_comments_enqueue_failed": "Omar: xếp hàng bình luận thất bại",
@@ -338,18 +338,18 @@ MESSAGES: dict[str, str] = {
     "omar_seen_forget_failed": "Omar: không xoá được dấu video đã thấy",
     "omar_state_save_failed": "Omar: không lưu được trạng thái",
     "omar_usage_failed": "Omar: không lấy được hạn mức",
-    # --- RAG ---
+    # RAG
     "rag_answered": "RAG: đã trả lời câu hỏi từ bình luận",
     "rag_empty_answer": "RAG: model AI trả về câu trả lời rỗng",
     "rag_vector_store_failed": "RAG: kho vector Qdrant lỗi",
-    # --- gom ảnh theo khuôn mặt (app/services/media_faces) ---
+    # gom ảnh theo khuôn mặt (app/services/media_faces)
     "face_model_loading": "Gom mặt: đang nạp model InsightFace",
     "face_video_no_ffmpeg": "Gom mặt: máy không có ffmpeg/ffprobe, quét video bằng OpenCV seek (chậm với video 4K)",
     "media_faces_download_failed": "Gom mặt: tải ảnh từ Drive lỗi, lượt sau thử lại",
     "media_faces_job_failed": "Gom mặt: một lượt job lỗi, lượt sau thử lại",
     "media_faces_job_finished": "Gom mặt: xong một lượt job",
     "media_faces_video_scan_failed": "Gom mặt: quét video lỗi, lượt sau thử lại",
-    # --- script / job chạy tay (scripts/) ---
+    # script / job chạy tay (scripts/)
     "accuracy_metrics": "Độ chính xác nhãn máy so với nhãn người: kết quả",
     "accuracy_run_saved": "Độ chính xác: đã lưu lượt đo vào ai_accuracy_runs",
     "accuracy_sample_written": "Độ chính xác: đã ghi file mẫu bình luận để gắn nhãn tay",
@@ -531,7 +531,6 @@ MESSAGES: dict[str, str] = {
     "youtube_transcript_relabel": "Transcript YouTube: đổi nhãn liên quan của một bài",
     "youtube_transcript_stopped_early": "Transcript YouTube: dừng sớm vì lỗi liên tiếp (có thể đang bị chặn IP)",
 }
-
 
 def describe(event: str) -> str:
     """Câu tiếng Việt của một sự kiện; chưa có trong danh mục thì giữ mã (test bắt thiếu trước khi tới đây)."""

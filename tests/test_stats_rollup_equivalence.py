@@ -54,7 +54,7 @@ COMMENT_ROWS = [
     ("c4", "p4", "facebook", "2026-10-22T09:00:00+00:00", "2026-10-22T08:30:00+00:00"),
 ]
 
-# --- SQL cũ (viết tay, chép nguyên văn) --------------------------------------------------------
+# SQL cũ (viết tay, chép nguyên văn)
 OLD_REBUILD = [
     "DELETE FROM stats_platform_daily",
     "DELETE FROM stats_keyword_daily",
@@ -154,12 +154,10 @@ OLD_RECONCILE = [
 OLD_SUBTRACT_PLATFORM = "UPDATE stats_platform_daily SET {kind} = MAX(0, {kind} - ?) WHERE day = ? AND platform = ?"
 OLD_SUBTRACT_KEYWORD = "UPDATE stats_keyword_daily SET {kind} = MAX(0, {kind} - ?) WHERE day = ? AND keyword_id = ?"
 
-
 def _seed(db: sqlite3.Connection) -> None:
     db.executescript(SCHEMA)
     db.executemany("INSERT INTO posts VALUES (?,?,?,?,?,?)", ROWS)
     db.executemany("INSERT INTO comments VALUES (?,?,?,?,?)", COMMENT_ROWS)
-
 
 def _new_statements() -> list[tuple[str, list]]:
     out: list[tuple[str, list]] = []
@@ -172,13 +170,11 @@ def _new_statements() -> list[tuple[str, list]]:
         out.append(compile_sql(builder()))
     return out
 
-
 def _snapshot(db: sqlite3.Connection) -> dict:
     return {
         "platform": db.execute("SELECT * FROM stats_platform_daily ORDER BY day, platform").fetchall(),
         "keyword": db.execute("SELECT * FROM stats_keyword_daily ORDER BY day, keyword_id").fetchall(),
     }
-
 
 def test_rebuild_old_and_new_queries_produce_identical_tables():
     db_old = sqlite3.connect(":memory:")
@@ -198,7 +194,6 @@ def test_rebuild_old_and_new_queries_produce_identical_tables():
     assert _snapshot(db_new)["platform"]
     assert _snapshot(db_new)["keyword"]
 
-
 @pytest.mark.parametrize("since", ["2026-10-01", "2026-10-20"])
 def test_reconcile_old_and_new_queries_produce_identical_tables(since: str):
     db_old = sqlite3.connect(":memory:")
@@ -216,7 +211,6 @@ def test_reconcile_old_and_new_queries_produce_identical_tables(since: str):
 
     assert _snapshot(db_old) == _snapshot(db_new)
 
-
 def test_reconcile_upserts_overwrite_without_adding_or_deleting():
     """Bản mới: mỗi câu ghi đè, không cộng dồn và không DELETE - số trong bảng luôn bằng số đếm từ bảng gốc."""
     for stmt, _label in stats_reconcile._reconcile_statements("2026-10-01"):
@@ -225,7 +219,6 @@ def test_reconcile_upserts_overwrite_without_adding_or_deleting():
         assert "excluded.posts +" not in sql
         assert "excluded.comments +" not in sql
         assert "DELETE" not in sql.upper()
-
 
 def test_subtract_deleted_matches_the_raw_update():
     deleted_posts = [

@@ -15,8 +15,7 @@ from app.repositories.d1.tables import author_reputation
 
 logger = get_logger(__name__)
 
-
-# --- uy tín tác giả --------------------------------------------------------
+# uy tín tác giả
 # Củng cố tín hiệu yếu nhất của movie_hashtag_present (chỉ khớp tên phim nguyên văn,
 # không có hashtag nào hỗ trợ) cho phim có tên cũng là từ vựng thông thường - xem
 # docstring của hàm đó về sự cố "Huyết Thống" mà phần này sinh ra để xử lý. Uy tín của
@@ -30,7 +29,6 @@ MIN_MOVIES_FOR_REPUTABLE_AUTHOR = 2
 _REPUTABLE_AUTHORS_TTL_SECONDS = 300.0
 
 _reputable_authors_cache: tuple[float, set[tuple[str, str]]] | None = None
-
 
 async def reputable_authors() -> set[tuple[str, str]]:
     """Tập {(platform, author)} đã được xác nhận trên >= MIN_MOVIES_FOR_REPUTABLE_AUTHOR

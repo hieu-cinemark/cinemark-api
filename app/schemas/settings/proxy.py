@@ -8,12 +8,11 @@ from pydantic import BaseModel, Field
 
 from app.core.time import DAY_SECONDS
 
-# --- Hành vi proxy -------------------------------------------------------
+# Hành vi proxy
 # NGUỒN SỰ THẬT DUY NHẤT của cấu hình cào: spider-hub không có giá trị mặc định riêng mà
 # chỉ đọc dòng proxy_settings; cinemark-api ghi đủ mọi khoá (mặc định bên dưới) khi khởi
 # động (config_db.proxy_settings.ensure_proxy_settings_complete). Lưu thành một object jsonb trong dòng
 # singleton proxy_settings (xem config_db.proxy_settings.get_proxy_settings).
-
 
 class ProxySettings(BaseModel):
     """Mọi cài đặt cào chỉnh được từ dashboard (bảng `proxy_settings`): circuit-breaker proxy, health check, API xoay
@@ -154,12 +153,10 @@ class ProxySettings(BaseModel):
     fb_logged_out_cooldown_minutes: int = Field(default=60, ge=1, le=1440)
     youtube_proxy_rest_seconds: int = Field(default=600, ge=10, le=DAY_SECONDS)
 
-
 class ProxySettingsOut(BaseModel):
     values: ProxySettings
     defaults: ProxySettings
     updated_at: datetime | None = None
-
 
 class ProxyProviderOut(BaseModel):
     key: str
@@ -174,7 +171,6 @@ class ProxyProviderOut(BaseModel):
     last_status: str | None = None
     # Số proxy đang bật thuộc nguồn này (mỗi proxy thuộc đúng một nguồn).
     proxy_count: int = 0
-
 
 class ProxyProviderUpdate(BaseModel):
     """Cấu hình một nguồn proxy: một link reset + một key. Mọi nhà cung cấp dùng chung

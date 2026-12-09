@@ -24,10 +24,8 @@ from scripts.jobs import load_qdrant
 
 _LOOP = asyncio.new_event_loop()
 
-
 def run(coro):
     return _LOOP.run_until_complete(coro)
-
 
 class FakeEmbedder:
     dim = DIM
@@ -41,13 +39,10 @@ class FakeEmbedder:
             out.append((vec / (np.linalg.norm(vec) or 1.0)).tolist())
         return out
 
-
 def scored(*texts):
     return [ScoredDocument(Document(f"c{i}", t), 0.9 - i / 100) for i, t in enumerate(texts)]
 
-
-# --- hàm thuần của task -------------------------------------------------------------------------------------------
-
+# hàm thuần của task
 
 def test_fit_sources_matches_build_context_budget():
     results = scored("a" * 50, "b" * 50, "c" * 50)
@@ -55,26 +50,21 @@ def test_fit_sources_matches_build_context_budget():
     assert len(kept) == 2  # "[1] " + 50 = 54; thêm "[2] " + 50 = 108 <= 120; khối 3 vượt
     assert task.fit_sources([], 100) == []
 
-
 def test_citations_are_validated():
     answer = "Nhiều người khen nhạc [1][3], ý khác [7] và lặp lại [1]."
     assert task.cited_sources(answer, 3) == [1, 3]
     assert task.strip_invalid_citations(answer, 3) == "Nhiều người khen nhạc [1][3], ý khác  và lặp lại [1]."
 
-
 def test_user_prompt_contains_question_and_context():
     prompt = task.build_user_prompt("  Khán giả nghĩ gì?  ", "[1] hay quá")
     assert "CÂU HỎI: Khán giả nghĩ gì?" in prompt and "[1] hay quá" in prompt
-
 
 def test_prompt_is_registered_as_default():
     from app.ai.prompts.defaults import default_system_prompts
 
     assert "chỉ dùng thông tin" in default_system_prompts()["ask_comments"].lower()
 
-
-# --- job nạp ------------------------------------------------------------------------------------------------------
-
+# job nạp
 
 @pytest.fixture
 def embeddings(tmp_path):
@@ -94,7 +84,6 @@ def embeddings(tmp_path):
     conn.commit()
     return conn, texts
 
-
 def d1_rows(texts):
     rows = {
         cid: {
@@ -112,7 +101,6 @@ def d1_rows(texts):
     del rows["cm003"]  # không còn trong D1 -> bỏ
     return rows
 
-
 @pytest.fixture
 def qstore():
     client = AsyncQdrantClient(":memory:")
@@ -120,13 +108,11 @@ def qstore():
     yield QdrantVectorStore(client), client
     run(client.close())
 
-
 def test_iso_utc_normalises_or_drops():
     assert load_qdrant.iso_utc("2026-11-18T08:44:58+00:00") == "2026-11-18T08:44:58+00:00"
     assert load_qdrant.iso_utc("2026-11-18T15:44:58+07:00") == "2026-11-18T08:44:58+00:00"
     assert load_qdrant.iso_utc("2026-11-18T08:44:58") == "2026-11-18T08:44:58+00:00"
     assert load_qdrant.iso_utc(None) is None and load_qdrant.iso_utc("hỏng") is None
-
 
 def test_is_meaningful_ignores_platform_tags_and_needs_words():
     ok = load_qdrant.is_meaningful
@@ -135,7 +121,6 @@ def test_is_meaningful_ignores_platform_tags_and_needs_words():
     assert not ok("[Sticker] để minh cản khánh", 25)  # bỏ nhãn còn quá ngắn
     assert not ok("khôngkhôngkhôngkhôngkhôngkhông", 25)  # một từ dài, không phải câu
     assert not ok("tất nhiên là không rồi", 25)  # 22 ký tự
-
 
 def test_load_movie_filters_pages_and_is_idempotent(embeddings, qstore):
     conn, texts = embeddings
@@ -158,7 +143,6 @@ def test_load_movie_filters_pages_and_is_idempotent(embeddings, qstore):
     assert hit.document.id == "cm002" and "posted_at" not in hit.document.metadata
     assert hit.document.metadata["platform"] == "tiktok" and hit.document.metadata["reactions"] == 3
 
-
 def test_load_movie_resumes_limits_and_dry_run(embeddings, qstore):
     conn, texts = embeddings
     store, client = qstore
@@ -175,7 +159,6 @@ def test_load_movie_resumes_limits_and_dry_run(embeddings, qstore):
     assert resumed["seen"] == 4  # cm003..cm006
     assert run(client.count(qdrant_store.COLLECTION)).count == 5
 
-
 def test_cursor_roundtrip_and_corrupt_file(tmp_path):
     path = tmp_path / "cursor.json"
     assert load_qdrant.load_cursor(path) == {}
@@ -184,9 +167,7 @@ def test_cursor_roundtrip_and_corrupt_file(tmp_path):
     path.write_text("{hỏng")
     assert load_qdrant.load_cursor(path) == {}
 
-
-# --- service + route + factory ---------------------------------------------------------------------------------------
-
+# service + route + factory
 
 @pytest.fixture
 def filled(qstore, monkeypatch):
@@ -202,14 +183,12 @@ def filled(qstore, monkeypatch):
     monkeypatch.setattr(service, "get_retriever", AsyncMock(return_value=retriever))
     return retriever
 
-
 @pytest.mark.parametrize("raw", ["", "   ", None, "[9]"])
 def test_service_rejects_empty_model_answer(filled, monkeypatch, raw):
     """Model trả rỗng (hoặc chỉ còn trích dẫn bịa) là lỗi, không phải câu trả lời 200 rỗng."""
     monkeypatch.setattr(service, "call_llm", AsyncMock(return_value=raw))
     with pytest.raises(RuntimeError, match="empty answer"):
         run(service.ask_comments("nhạc phim thế nào", movie_id="m1", limit=5))
-
 
 def test_service_answers_with_valid_citations_and_filters(filled, monkeypatch):
     llm = AsyncMock(return_value="Khen nhạc phim [1], và một ý bịa [9].")
@@ -226,7 +205,6 @@ def test_service_answers_with_valid_citations_and_filters(filled, monkeypatch):
     only_neg = run(service.ask_comments("phim", movie_id="m1", sentiment="negative"))
     assert [s["id"] for s in only_neg["sources"]] == ["c2"]
 
-
 def test_service_without_results_skips_the_llm(filled, monkeypatch):
     llm = AsyncMock()
     monkeypatch.setattr(service, "call_llm", llm)
@@ -234,14 +212,12 @@ def test_service_without_results_skips_the_llm(filled, monkeypatch):
     assert result == {"answer": task.NO_DATA, "sources": []}
     llm.assert_not_called()
 
-
 def _client(monkeypatch, ask):
     monkeypatch.setattr(rag_route, "ask_comments", ask)
     app = FastAPI()
     register_exception_handlers(app)
     app.include_router(rag_route.router)
     return TestClient(app)
-
 
 def test_route_validates_and_maps_errors(monkeypatch):
     ok = AsyncMock(return_value={"answer": "ok", "sources": []})
@@ -271,7 +247,6 @@ def test_route_validates_and_maps_errors(monkeypatch):
         == 502
     )
 
-
 def test_factory_builds_once_and_closes(monkeypatch):
     built = []
 
@@ -291,10 +266,8 @@ def test_factory_builds_once_and_closes(monkeypatch):
 
     run(scenario())
 
-
 def test_upstream_error_type_is_used_by_route():
     assert issubclass(UpstreamError, Exception)
-
 
 def test_validation_error_uses_flat_error_body(monkeypatch):
     """Body sai định dạng trả 422 theo chuẩn {error, code}, không phải {"detail": [...]} mặc định của FastAPI."""

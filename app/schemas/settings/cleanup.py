@@ -7,7 +7,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-# --- Dọn bài không liên quan (app/services/relevance/cleanup.py) ---
+# Dọn bài không liên quan (app/services/relevance/cleanup.py)
 # Các tham số sửa được trên dashboard cho lượt dọn hằng ngày các bài gắn nhãn
 # not_related cùng comment/snapshot của chúng. Cùng kiểu dòng singleton với
 # ProxySettings (xem config_db.cleanup.get_cleanup_settings). Giá trị mặc định khớp
@@ -20,7 +20,6 @@ from pydantic import BaseModel, Field
 # app/workers/lake_writer/main.py). Tham số retention_days đã bỏ vì lý do đó - trong
 # D1 không còn gì để xoá theo tuổi nữa.
 
-
 class CleanupSettings(BaseModel):
     # "HH:MM", 24 giờ, Asia/Ho_Chi_Minh (xem TIMEZONE trong app/services/crawl/scheduler/).
     run_time: str = Field(default="03:00", pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
@@ -30,7 +29,6 @@ class CleanupSettings(BaseModel):
     # của nó biến mất.
     grace_hours: int = Field(default=24, ge=0, le=720)
 
-
 class CleanupSettingsOut(BaseModel):
     values: CleanupSettings
     defaults: CleanupSettings
@@ -39,12 +37,10 @@ class CleanupSettingsOut(BaseModel):
     running: bool = False
     updated_at: datetime | None = None
 
-
 class CleanupSettingsUpdate(BaseModel):
     run_time: str | None = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
     enabled: bool | None = None
     grace_hours: int | None = Field(default=None, ge=0, le=720)
-
 
 class CleanupRunHistoryEntry(BaseModel):
     started_at: datetime

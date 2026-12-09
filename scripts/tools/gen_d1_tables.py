@@ -113,7 +113,7 @@ def render(schema: dict[str, dict[str, list[dict]]]) -> str:
     lines.append("")
     for database, tables in schema.items():
         lines.append("")
-        lines.append(f"# ---- Database {database} ----")
+        lines.append(f"# Database {database}")
         lines.append("")
         for name, columns in tables.items():
             lines.append(f"{names[(database, name)]} = Table(")

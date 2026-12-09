@@ -37,17 +37,14 @@ _WALLET_PREFIX = f"{REDIS_KEY_PREFIX}ops:ai_wallet_error:"
 _DAY_TTL_SECONDS = 26 * 3600
 _REDIS_TIMEOUT_SECONDS = 2.0
 
-
 @dataclass(frozen=True)
 class Alert:
     key: str  # khoá chống lặp (không kèm prefix)
     ttl: int  # giây: trong khoảng này không gửi lại cùng khoá
     text: str
 
-
 def _repeat_ttl() -> int:
     return int(settings.ops_alert_repeat_hours * 3600)
-
 
 def parse_time(value: Any) -> datetime | None:
     """ISO (có/không múi giờ, 'Z', dấu cách thay 'T') hoặc epoch giây/mili giây -> datetime UTC. Không đọc được -> None."""
@@ -67,9 +64,7 @@ def parse_time(value: Any) -> datetime | None:
 
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 
-
-# --- Hàm quyết định (thuần, không I/O - tests/test_ops_alerts.py) ---------------------------------------------------
-
+# Hàm quyết định (thuần, không I/O - tests/test_ops_alerts.py)
 
 def omar_quota_alerts(usage: dict[str, Any] | None, now: datetime) -> list[Alert]:
     """Sinh cảnh báo Telegram từ `usage` của Omar: dùng quá `ops_omar_quota_alert_pct`% hạn mức ngày khi còn lâu mới reset
@@ -131,7 +126,6 @@ def omar_quota_alerts(usage: dict[str, Any] | None, now: datetime) -> list[Alert
 
     return alerts
 
-
 def omar_error_alert(status: dict[str, Any] | None, now: datetime) -> Alert | None:
     """Lượt Omar đang chạy, hoặc kết thúc trong 1 giờ qua, có tỉ lệ request lỗi cao."""
 
@@ -158,7 +152,6 @@ def omar_error_alert(status: dict[str, Any] | None, now: datetime) -> Alert | No
         f"đã gửi {int(stats.get('published') or 0)} video). Kiểm tra key/gói Omar hoặc API Omar.",
     )
 
-
 def drought_alert(kind: str, label: str, last: Any, now: datetime, hours: float) -> Alert | None:
     """kind: khoá ngắn ('posts_tiktok'); label: mô tả tiếng Việt. last: MAX(scraped_at) - None khi bảng rỗng."""
     last_at = parse_time(last)
@@ -173,7 +166,6 @@ def drought_alert(kind: str, label: str, last: Any, now: datetime, hours: float)
         f"⚠️ Không có {label} mới trong {hours:g} giờ qua (lần cuối: {since}). Kiểm tra crawler/Omar/ingest consumer.",
     )
 
-
 def wallet_alert(provider: str, last_error_at: float | None, now_ts: float, detail: str = "") -> Alert | None:
     if last_error_at is None or now_ts - last_error_at > settings.ops_ai_wallet_window_hours * 3600:
         return None
@@ -186,9 +178,7 @@ def wallet_alert(provider: str, last_error_at: float | None, now_ts: float, deta
         "Nạp tiền để tiếp tục phân loại.",
     )
 
-
 _WALLET_CODES = ("vnd_balance_exhausted", "insufficient_quota", "insufficient_balance")
-
 
 def is_ai_wallet_error(exc: BaseException) -> bool:
     """openai.APIStatusError 402, hoặc mã lỗi hết số dư (OpenAI trả insufficient_quota kèm 429)."""
@@ -199,9 +189,7 @@ def is_ai_wallet_error(exc: BaseException) -> bool:
 
     return any(code in blob for code in _WALLET_CODES)
 
-
-# --- Ghi mốc từ đường gọi AI (không bao giờ raise, không làm chậm lời gọi quá _REDIS_TIMEOUT_SECONDS) ---------------
-
+# Ghi mốc từ đường gọi AI (không bao giờ raise, không làm chậm lời gọi quá _REDIS_TIMEOUT_SECONDS)
 
 async def _record_wallet_error(provider: str, detail: str) -> None:
     try:
@@ -212,16 +200,13 @@ async def _record_wallet_error(provider: str, detail: str) -> None:
     except Exception as exc:  # noqa: BLE001 - mất mốc chỉ làm thiếu một cảnh báo
         logger.warning("ops_wallet_error_record_failed", provider=provider, error=exc)
 
-
 async def note_ai_wallet_error(provider: str, exc: BaseException) -> None:
     """Gọi trong except của app.ai.providers.client.call_ai."""
 
     if settings.ops_alerts_enabled and is_ai_wallet_error(exc):
         await _record_wallet_error(provider, f"{getattr(exc, 'status_code', '')} {exc}".strip())
 
-
-# --- Lượt kiểm tra (scheduler) -----------------------------------------------------------------------------------
-
+# Lượt kiểm tra (scheduler)
 
 async def _fire(alert: Alert) -> bool:
     """Gửi nếu chưa gửi cùng khoá trong TTL. True khi đã gửi."""
@@ -232,7 +217,6 @@ async def _fire(alert: Alert) -> bool:
     await send_telegram_message(alert.text)
 
     return True
-
 
 async def _omar_alerts(now: datetime) -> list[Alert]:
     from app.services.accounts.config_db.omar import get_omar_api_settings
@@ -249,7 +233,6 @@ async def _omar_alerts(now: datetime) -> list[Alert]:
         alerts += omar_quota_alerts(await omar_tiktok.fetch_usage(api_key), now)
 
     return alerts
-
 
 async def _drought_alerts(now: datetime) -> list[Alert]:
     from sqlalchemy import func, select
@@ -281,13 +264,11 @@ async def _drought_alerts(now: datetime) -> list[Alert]:
 
     return alerts
 
-
 async def _wallet_providers(redis: Any) -> list[str]:
     """Các nhà cung cấp AI đã ghi mốc ví hết tiền (khoá ops:wallet:<nhà cung cấp>)."""
     keys = [k async for k in redis.scan_iter(match=f"{_WALLET_PREFIX}*")]
 
     return sorted(str(k).removeprefix(_WALLET_PREFIX) for k in keys)
-
 
 async def _ai_alerts(now: datetime) -> list[Alert]:
     redis = get_redis_client()
@@ -309,7 +290,6 @@ async def _ai_alerts(now: datetime) -> list[Alert]:
             alerts.append(alert)
 
     return alerts
-
 
 async def run_checks() -> int:
     """Chạy mọi nhóm kiểm tra (nhóm này lỗi không chặn nhóm khác). Trả về số cảnh báo đã gửi."""

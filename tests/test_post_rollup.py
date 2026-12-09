@@ -25,7 +25,6 @@ from app.services.stats.rollup.post_rollup_core import (
 DAY = "2026-10-10"
 NOW = parse_ms("2026-10-13T12:00:00+07:00")
 
-
 def post(pid, **extra):
     base = {
         "id": pid,
@@ -39,14 +38,11 @@ def post(pid, **extra):
     }
     return {**base, **extra}
 
-
 def snap(post_id, recorded_at, replies):
     return {"post_id": post_id, "recorded_at": recorded_at, "replies": replies, "shares": 1, "views": 50}
 
-
 def row(rows, age, organic=1):
     return next((r for r in rows if r.seen_age == age and r.organic == organic), None)
-
 
 def test_current_row_counts_each_post_plus_its_replies():
     rows = build_rollup_rows(DAY, [post("a"), post("b", replies=None)], [], NOW)
@@ -62,7 +58,6 @@ def test_current_row_counts_each_post_plus_its_replies():
         200,
     )
 
-
 def test_seen_age_takes_latest_snapshot_before_cutoff_and_skips_post_not_found_yet():
     # Hết ngày đăng (tuổi 0) là 17:00Z 10/10, tuổi 1 là 17:00Z 11/10.
     snapshots = [snap("a", "2026-10-11T10:00:00.000Z", 3), snap("a", "2026-10-12T10:00:00.000Z", 8)]
@@ -72,7 +67,6 @@ def test_seen_age_takes_latest_snapshot_before_cutoff_and_skips_post_not_found_y
     assert row(rows, 2).discussions == 9
     assert row(rows, CURRENT_AGE).discussions == 11
 
-
 def test_post_without_snapshots_uses_current_numbers_once_scraped_and_future_ages_absent():
     rows = build_rollup_rows(DAY, [post("a", scraped_at="2026-10-11T20:00:00.000Z")], [], NOW)
     assert row(rows, 0) is None
@@ -80,12 +74,10 @@ def test_post_without_snapshots_uses_current_numbers_once_scraped_and_future_age
     assert row(rows, 2).discussions == 11
     assert row(rows, 4) is None
 
-
 def test_organic_and_other_posts_stay_in_separate_rows():
     rows = build_rollup_rows(DAY, [post("a"), post("b", organic=False)], [], NOW)
     assert row(rows, CURRENT_AGE, 1).posts == 1
     assert row(rows, CURRENT_AGE, 0).posts == 1
-
 
 def test_next_day_newest_missing_first_then_most_overdue_nothing_when_fresh():
     now = parse_ms("2026-10-13T12:00:00+07:00")
@@ -100,7 +92,6 @@ def test_next_day_newest_missing_first_then_most_overdue_nothing_when_fresh():
     del stale["2026-10-01"]
     assert next_rollup_day(stale, now) == ("2026-10-01", True)
 
-
 def test_time_helpers_match_javascript():
     assert utc_iso(day_start("2026-11-27")) == "2026-11-26T17:00:00.000Z"
     assert day_label(day_start("2026-11-27") + DAY_MS - 1) == "2026-11-27"
@@ -109,15 +100,12 @@ def test_time_helpers_match_javascript():
     )
     assert parse_ms(None) is None and parse_ms("hỏng") is None
 
-
 def test_handle_strips_youtube_at_like_the_worker():
     assert rollup_handle("youtube", "@KenhPhim", "") == "kenhphim"
     assert rollup_handle("youtube", "", "https://www.youtube.com/@KenhPhim/videos") == "kenhphim"
     assert rollup_handle("tiktok", "x", "https://www.tiktok.com/@abc/video/1") == "abc"
 
-
-# --- đọc/ghi D1 (SQLite thay D1) ---
-
+# đọc/ghi D1 (SQLite thay D1)
 
 @pytest.fixture
 def db(monkeypatch):
@@ -161,13 +149,11 @@ def db(monkeypatch):
     monkeypatch.setattr(repo, "d1_query", fake_query)
     return conn
 
-
 def _daily(conn, table, day="2026-11-27"):
     return conn.execute(
         f"SELECT movie_id, organic, posts, discussions, shares, views FROM {table} WHERE day = ? AND seen_age = -1 ORDER BY organic",
         [day],
     ).fetchall()
-
 
 def test_live_write_replaces_worker_rows_and_splits_organic(db):
     now = parse_ms("2026-11-28T12:00:00+07:00")
@@ -178,14 +164,12 @@ def test_live_write_replaces_worker_rows_and_splits_organic(db):
     assert db.execute("SELECT computed_at FROM movie_post_rollup_days WHERE day = '2026-11-27'").fetchone()[0] == now
     assert db.execute("SELECT COUNT(*) FROM movie_post_daily WHERE run IS NULL").fetchone()[0] == 0
 
-
 def test_live_write_never_writes_rollup_version(db):
     """Python chưa loại bài xu hướng như Worker, nên không được ghi version (Worker còn dựng lại ngày này)."""
     now = parse_ms("2026-11-28T12:00:00+07:00")
     assert asyncio.run(service.compute_and_write("live", "2026-11-27", now)) is not None
     assert not hasattr(repo, "ROLLUP_VERSION")
     assert db.execute("SELECT version FROM movie_post_rollup_days WHERE day = '2026-11-27'").fetchone()[0] == 0
-
 
 def test_shadow_days_table_has_no_version_column_and_python_never_runs_ddl(db, monkeypatch):
     now = parse_ms("2026-11-28T12:00:00+07:00")
@@ -203,7 +187,6 @@ def test_shadow_days_table_has_no_version_column_and_python_never_runs_ddl(db, m
     assert not [sql for sql in calls if sql.lstrip().upper().startswith(("ALTER", "CREATE"))]
     assert not any("version" in sql for sql in calls if "movie_post_rollup_days_shadow" in sql)
 
-
 def test_shadow_mode_never_touches_the_worker_tables(db):
     now = parse_ms("2026-11-28T12:00:00+07:00")
     assert asyncio.run(service.compute_and_write("shadow", "2026-11-27", now)) is not None
@@ -214,14 +197,12 @@ def test_shadow_mode_never_touches_the_worker_tables(db):
     assert [tuple(r) for r in _daily(db, "movie_post_daily")] == [("old", 1, 99, 99, 99, 99)]
     assert db.execute("SELECT COUNT(*) FROM movie_post_rollup_days").fetchone()[0] == 0
 
-
 def test_process_builds_missing_days_newest_first(db, monkeypatch):
     monkeypatch.setattr(service, "PAUSE_SECONDS", 0)
     result = asyncio.run(service.process("shadow", max_days=2))
     assert result == {"done": 2, "failed": 0}
     days = [r[0] for r in db.execute("SELECT day FROM movie_post_rollup_days_shadow ORDER BY day DESC")]
     assert len(days) == 2 and days[0] > days[1]
-
 
 def test_process_off_mode_does_nothing(db):
     assert asyncio.run(service.process("off")) == {"skipped": 1}
