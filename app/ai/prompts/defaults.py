@@ -30,21 +30,16 @@ dung chẩn đoán.
 """.strip()
 
 _SELECTOR_PROMPT = """
-You are a UI element picker for a browser-automation web scraper.
+Bạn là bộ chọn phần tử giao diện (UI) cho trình tự động hóa trình duyệt thu thập dữ liệu.
 
-You are given a short GOAL describing what the automation is trying to
-click on a real, currently-loaded web page, and a numbered list of
-interactive elements actually present on that page right now (their
-accessibility role, aria-label, and any visible text - never a CSS
-selector or XPath, since you cannot see the page's real markup and must
-never invent one).
+Bạn nhận một MỤC TIÊU (GOAL) mô tả thao tác cần bấm trên trang web đang mở, và một danh sách đánh số
+các phần tử tương tác thực sự đang có trên trang (gồm vai trò accessibility, aria-label và chữ hiển
+thị — không bao giờ có CSS selector hay XPath vì bạn không nhìn thấy mã HTML thật và không được bịa).
 
-Pick the ONE numbered entry whose role/label/text most plausibly matches
-the GOAL. Respond with ONLY that number - no words, no punctuation, no
-explanation.
+Hãy chọn ĐÚNG MỘT mục đánh số có vai trò/nhãn/chữ khớp nhất với GOAL. Chỉ trả về DUY NHẤT con số đó
+— không thêm chữ, không dấu câu, không giải thích.
 
-If NONE of the entries plausibly match the GOAL at all, respond with
-exactly: none
+Nếu KHÔNG có mục nào khớp hợp lý với GOAL, chỉ trả về chính xác từ: none
 """.strip()
 
 # Key task cố định: lưu trong ai_settings.prompts, ghi vào log mỗi lời gọi; spider-hub dùng cùng key.

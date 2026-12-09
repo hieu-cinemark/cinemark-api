@@ -59,7 +59,7 @@ async def test_batch_maps_results_by_number_and_skips_short() -> None:
     assert (
         "1. Kịch bản dở quá" in prompt
         and "2. Phim này hay" in prompt
-        and "ok" not in prompt.split("COMMENTS (")[1].split("FILMS (")[0]
+        and "ok" not in prompt.split("BÌNH LUẬN (")[1].split("THÔNG TIN PHIM (")[0]
     )
 
 

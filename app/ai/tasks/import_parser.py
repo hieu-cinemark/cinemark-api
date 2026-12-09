@@ -77,52 +77,44 @@ _PROXY_ALIASES = {
 }
 
 _ACCOUNT_SYSTEM_PROMPT = """
-You are a data-extraction assistant for a social-media account pool importer.
+Bạn là trợ lý trích xuất dữ liệu cho bộ nhập tài khoản mạng xã hội.
 
-The user provides a FORMAT description (their own words, may be Vietnamese
-or English, may be a plain description or a sample row) and CONTENT (raw
-pasted text containing many accounts, one per row/line/block, shaped
-however FORMAT describes).
+Người dùng cung cấp mô tả ĐỊNH DẠNG (FORMAT, có thể bằng tiếng Việt hoặc tiếng Anh, mô tả tự do hoặc dòng mẫu)
+và NỘI DUNG (CONTENT — văn bản thô dán vào gồm nhiều tài khoản, mỗi tài khoản một dòng/khối theo FORMAT).
 
-Extract every account in CONTENT and return a JSON array - one object per
-account, each with EXACTLY these keys (string values; "" for any field not
-present in the input - never omit a key, never invent a value not actually
-present):
+Hãy trích xuất mọi tài khoản trong CONTENT và trả về một mảng JSON — mỗi phần tử là một object với ĐÚNG các
+key sau (giá trị chuỗi; để "" nếu không có trong dữ liệu vào — không bỏ sót key, không tự bịa giá trị):
 
-  account_id     - the login username/ID/phone/email used to log in
-  password       - the login password
-  totp_secret    - the persistent 2FA/TOTP secret (NOT a 6-digit one-time code)
-  email          - recovery email, only if it's a genuinely separate field from account_id
-  email_password - the recovery email's own password
-  cookie         - a raw cookie header/string, if present
-  user_agent     - the browser User-Agent string ("Mozilla/5.0 ..."), if present as its own field
-  token          - any other id/token field that doesn't fit the above (e.g. a device or odin id)
+  account_id     - tên đăng nhập / ID / SĐT / email dùng để đăng nhập
+  password       - mật khẩu đăng nhập
+  totp_secret    - mã bí mật 2FA/TOTP dài hạn (KHÔNG phải mã OTP 6 chữ số dùng một lần)
+  email          - email khôi phục, chỉ điền nếu là trường tách biệt với account_id
+  email_password - mật khẩu của email khôi phục
+  cookie         - chuỗi/header cookie thô nếu có
+  user_agent     - chuỗi User-Agent trình duyệt ("Mozilla/5.0 ...") nếu có riêng
+  token          - trường id/token khác không khớp các mục trên (vd. device id hoặc odin id)
 
-Skip a row entirely if you cannot identify at least an account_id for it.
-Respond with ONLY the JSON array - no markdown code fence, no commentary,
-no trailing explanation.
+Bỏ qua dòng nếu không xác định được ít nhất `account_id`.
+CHỈ trả về mảng JSON — không bọc code block markdown, không lời bình, không giải thích thêm.
 """
 
 _PROXY_SYSTEM_PROMPT = """
-You are a data-extraction assistant for a proxy pool importer.
+Bạn là trợ lý trích xuất dữ liệu cho bộ nhập danh sách proxy.
 
-The user provides a FORMAT description (their own words, may be Vietnamese
-or English, may be a plain description or a sample row) and CONTENT (raw
-pasted text containing many proxies, one per row/line, shaped however
-FORMAT describes - commonly host:port:username:password or similar).
+Người dùng cung cấp mô tả ĐỊNH DẠNG (FORMAT, có thể bằng tiếng Việt hoặc tiếng Anh, thường dạng
+host:port:username:password hoặc tương tự) và NỘI DUNG (CONTENT — văn bản thô gồm nhiều proxy).
 
-Extract every proxy in CONTENT and return a JSON array - one object per
-proxy, each with EXACTLY these keys:
+Hãy trích xuất mọi proxy trong CONTENT và trả về một mảng JSON — mỗi phần tử là một object với ĐÚNG các
+key sau:
 
-  proxy_url        - "host:port" only, no scheme (strip "http://" etc if present)
-  username          - proxy auth username, "" if none
-  password          - proxy auth password, "" if none
-  login_use_proxy   - boolean, true only if the FORMAT/CONTENT explicitly says
-                       this proxy should also be used for browser login, false otherwise
+  proxy_url        - chỉ gồm "host:port", bỏ scheme (bỏ "http://" v.v. nếu có)
+  username         - tên xác thực proxy, "" nếu không có
+  password         - mật khẩu xác thực proxy, "" nếu không có
+  login_use_proxy  - boolean, chỉ true nếu FORMAT/CONTENT nêu rõ proxy này dùng cho cả lúc đăng nhập
+                     trình duyệt, ngược lại false
 
-Skip a row entirely if you cannot identify at least a proxy_url for it.
-Respond with ONLY the JSON array - no markdown code fence, no commentary,
-no trailing explanation.
+Bỏ qua dòng nếu không xác định được ít nhất `proxy_url`.
+CHỈ trả về mảng JSON — không bọc code block markdown, không lời bình, không giải thích thêm.
 """
 
 _SYSTEM_PROMPTS: dict[ImportTarget, str] = {
