@@ -6,6 +6,8 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field
 
+from app.core.time import DAY_SECONDS
+
 # --- Hành vi proxy -------------------------------------------------------
 # NGUỒN SỰ THẬT DUY NHẤT của cấu hình cào: spider-hub không có giá trị mặc định riêng mà
 # chỉ đọc dòng proxy_settings; cinemark-api ghi đủ mọi khoá (mặc định bên dưới) khi khởi
@@ -40,7 +42,7 @@ class ProxySettings(BaseModel):
     # crawl_request_consumer.py - backoff khi xếp hàng lại lúc cả pool proxy của một nền tảng bị sập
     exhausted_backoff_base_seconds: float = Field(default=30.0, gt=0, le=3600)
     exhausted_backoff_growth_factor: float = Field(default=2.0, ge=1, le=10)
-    exhausted_backoff_max_seconds: float = Field(default=300.0, gt=0, le=86400)
+    exhausted_backoff_max_seconds: float = Field(default=300.0, gt=0, le=DAY_SECONDS)
     exhausted_max_requeues: int = Field(default=3, ge=0, le=100)
     # Danh tính khách synthetic của TikTok (spiders/tiktok/client.py)
     tiktok_synthetic_provider: str = Field(default="tiktok_us", min_length=1, max_length=64)
@@ -110,8 +112,8 @@ class ProxySettings(BaseModel):
     fb_restart_daily_caps: str = Field(default="100,150,200,300", max_length=100)
     fb_restart_idle_days: int = Field(default=3, ge=0, le=365)
     fb_run_max_requests: int = Field(default=100, ge=0, le=100000)
-    fb_run_max_seconds: int = Field(default=1800, ge=0, le=86400)
-    fb_run_rest_seconds: int = Field(default=900, ge=0, le=86400)
+    fb_run_max_seconds: int = Field(default=1800, ge=0, le=DAY_SECONDS)
+    fb_run_rest_seconds: int = Field(default=900, ge=0, le=DAY_SECONDS)
     # Nhịp job tài khoản Meta (18/11/2026, trước đây env của spider-hub consumer/loop.py): giờ yên lặng, khoảng nghỉ giữa hai job,
     # giờ bỏ job tìm kiếm Facebook nằm chờ quá lâu. spider-hub đọc mỗi job, không cần restart.
     meta_quiet_hours: str = Field(default="23:30-05:30", pattern=r"^(\d{2}:\d{2}-\d{2}:\d{2})?$")
@@ -137,7 +139,7 @@ class ProxySettings(BaseModel):
     fb_public_pages_ip_check_seconds: int = Field(default=60, ge=5, le=3600)
     fb_public_pages_request_interval: float = Field(default=3.0, ge=0.0, le=120.0)
     fb_public_pages_max_pace: int = Field(default=8, ge=1, le=64)
-    fb_public_pages_min_rest_seconds: int = Field(default=300, ge=0, le=86400)
+    fb_public_pages_min_rest_seconds: int = Field(default=300, ge=0, le=DAY_SECONDS)
     fb_public_pages_doc_id: str = Field(default="", max_length=64)
     fb_public_yield_to_search: bool = False
     threads_channel_since_days: int = Field(default=30, ge=1, le=3650)
@@ -150,7 +152,7 @@ class ProxySettings(BaseModel):
     fb_logged_out_jitter_seconds: float = Field(default=2.0, ge=0.0, le=60.0)
     fb_logged_out_block_strikes: int = Field(default=3, ge=1, le=20)
     fb_logged_out_cooldown_minutes: int = Field(default=60, ge=1, le=1440)
-    youtube_proxy_rest_seconds: int = Field(default=600, ge=10, le=86400)
+    youtube_proxy_rest_seconds: int = Field(default=600, ge=10, le=DAY_SECONDS)
 
 
 class ProxySettingsOut(BaseModel):

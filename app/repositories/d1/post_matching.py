@@ -9,6 +9,7 @@ import re
 import unicodedata
 
 from app.core.logging import get_logger
+from app.core.text import fold_vietnamese
 
 logger = get_logger(__name__)
 
@@ -38,10 +39,7 @@ def _fold_for_keyword_match(text: str) -> str:
     foldForKeywordMatch() trong src/lib/keyword-match.ts của cinemark-scraper để bài
     ingest ở đây tính keyword_match giống với các bài khác trong cùng bảng, bất kể nền
     tảng nào crawl."""
-    decomposed = unicodedata.normalize("NFD", text)
-    without_marks = "".join(c for c in decomposed if not unicodedata.combining(c))
-    without_dd = without_marks.replace("đ", "d").replace("Đ", "D")
-    return re.sub(r"\s+", "", without_dd.lower())
+    return re.sub(r"\s+", "", fold_vietnamese(text))
 
 
 def _keyword_match_parts(keyword: str) -> list[str]:

@@ -4,7 +4,8 @@ Phạm vi hẹp có chủ đích: "xem rồi", giá vé hay lịch chiếu đơn
 """
 
 import re
-import unicodedata
+
+from app.core.text import fold_vietnamese
 
 _VISIT = re.compile(
     r"\b(?:di|toi|den)\s+rap\b"
@@ -19,8 +20,7 @@ _NEGATED_EAGER = re.compile(r"\b(?:khong|chang|cha|chua)\s+(?:con\s+)?(?:hao huc
 
 
 def cinema_visit_aspect(message: str) -> str | None:
-    folded = "".join(c for c in unicodedata.normalize("NFD", message.lower()) if not unicodedata.combining(c))
-    folded = re.sub(r"\s+", " ", folded.replace("đ", "d")).strip()
+    folded = re.sub(r"\s+", " ", fold_vietnamese(message)).strip()
     if not _VISIT.search(folded):
         return None
     # Không coi xem online/ở nhà là đi rạp chỉ vì có chữ "đi xem phim".

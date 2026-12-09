@@ -16,7 +16,6 @@ from __future__ import annotations
 import json
 import random
 import re
-import unicodedata
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -27,6 +26,7 @@ from sqlalchemy import case, func, select, update
 from app.clients.kafka import publish_comments_crawl_request
 from app.clients.redis import REDIS_KEY_PREFIX, get_redis_client
 from app.core.logging import get_logger
+from app.core.text import fold_vietnamese
 from app.repositories.d1.author_reputation import reputable_authors
 from app.repositories.d1.post_filters import relevant_post
 from app.repositories.d1.sql import d1_exec
@@ -118,8 +118,7 @@ def refresh_pages(platform: str) -> int:
 
 
 def _plain(text: str | None) -> str:
-    folded = unicodedata.normalize("NFD", text or "").replace("đ", "d").replace("Đ", "D")
-    return re.sub(r"[^a-z0-9]", "", "".join(ch for ch in folded if unicodedata.category(ch) != "Mn").lower())
+    return re.sub(r"[^a-z0-9]", "", fold_vietnamese(text))
 
 
 def _parse_time(value: str | None) -> datetime | None:

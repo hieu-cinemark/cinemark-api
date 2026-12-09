@@ -9,11 +9,11 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-import unicodedata
 from typing import Any
 
 from app.ai.domain.aspects import REVIEW_ASPECTS
 from app.ai.prompts.review_angles import STANCES
+from app.core.text import fold_vietnamese
 
 
 def stance_of(value: Any) -> str | None:
@@ -25,8 +25,7 @@ def stance_of(value: Any) -> str | None:
 
 
 def fold(value: str) -> str:
-    text = unicodedata.normalize("NFD", value)
-    text = re.sub(r"[̀-ͯ]", "", text).replace("đ", "d").replace("Đ", "d").lower()
+    text = fold_vietnamese(value)
     return " ".join(text.split())
 
 
