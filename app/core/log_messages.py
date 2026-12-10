@@ -69,6 +69,7 @@ MESSAGES: dict[str, str] = {
     "assistant_stream_failed": "Stream Trợ lý chat thất bại giữa chừng",
     "author_model_labelled": "Mô hình tầng tác giả: đã gắn nhãn tác giả chưa phân loại",
     "author_model_missing": "Mô hình tầng tác giả: chưa có file model, bỏ qua lượt gắn nhãn",
+    "dashboard_agent_failed": "Agent phân tích dashboard không trả được kết quả",
     "llm_json_call_failed": "Gọi AI lấy JSON thất bại",
     "llm_json_unparsed": "Không phân tích được JSON AI trả về",
     "llm_sentiment_failed": "AI gán cảm xúc thất bại",

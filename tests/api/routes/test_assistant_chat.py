@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import json
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.ai import runtime as ai_runtime
 from app.ai.providers import client as ai_client
+from app.api.routes.ai import assistant
 from app.api.routes.ai.assistant import router as assistant_router
 from app.core.auth import ApiKeyMiddleware
 from app.core.errors import register_exception_handlers
@@ -108,6 +110,29 @@ def test_assistant_chat_requires_api_key():
     body = res.json()
     assert body["error_code"] == "unauthorized"
     assert "Thiếu hoặc sai khoá API" in body["message_vi"]
+
+
+def test_dashboard_agent_requires_auth_and_accepts_question_without_type(monkeypatch):
+    """Chỉ nhận yêu cầu Worker xác thực và có công cụ dữ liệu đã biết."""
+    run = AsyncMock(return_value={"answer": "Phân tích", "model": "agent-model"})
+    monkeypatch.setattr(assistant, "run_agentic", run)
+    client = _make_client()
+    request = {
+        "question": "Vì sao chỉ số tăng?",
+        "instructions": "Đọc biểu đồ đang mở.",
+        "evidence": {"chart_metrics": {"peak": 42}},
+    }
+    auth = {"X-API-Key": "secret-key"}
+    assert client.post("/assistant/agent", json=request).status_code == 401
+    assert client.post("/assistant/agent", headers=auth, json={**request, "type": "agentic"}).status_code == 422
+    assert (
+        client.post("/assistant/agent", headers=auth, json={**request, "evidence": {"movie_list": []}}).status_code
+        == 422
+    )
+    result = client.post("/assistant/agent", headers=auth, json=request)
+    assert result.status_code == 200
+    assert result.json() == {"answer": "Phân tích", "model": "agent-model"}
+    run.assert_awaited_once()
 
 
 def test_assistant_chat_rejects_blank_question():

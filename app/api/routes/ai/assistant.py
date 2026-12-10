@@ -9,6 +9,7 @@ from typing import Any, NoReturn
 from fastapi import APIRouter
 from fastapi.responses import StreamingResponse
 
+from app.ai.graphs.agentic import DashboardAgentRequest, run_agentic
 from app.ai.tasks.assistant_chat import ask_assistant_chat, open_assistant_stream
 from app.core.error_messages import translate_error
 from app.core.errors import UpstreamError, ValidationError
@@ -32,7 +33,9 @@ def _is_not_configured_error(exc: BaseException) -> bool:
         return False
     text = str(exc)
 
-    return text == "ai_provider_not_configured" or text.startswith("ai_provider_model_not_configured:")
+    return text in {"ai_provider_not_configured", "agentic_not_configured"} or text.startswith(
+        "ai_provider_model_not_configured:"
+    )
 
 
 def _raise_upstream_ai_error(exc: Exception) -> NoReturn:
@@ -44,6 +47,16 @@ def _raise_upstream_ai_error(exc: Exception) -> NoReturn:
         "AI is temporarily unavailable, please try again later",
         error_code="ai_temporarily_unavailable",
     ) from exc
+
+
+@router.post("/agent")
+async def dashboard_agent_route(body: DashboardAgentRequest) -> dict[str, str]:
+    """Chạy agent với số liệu mà Worker đã kiểm quyền và gửi kèm."""
+    try:
+        return await run_agentic(body)
+    except Exception as exc:  # noqa: BLE001 - Giữ mã lỗi HTTP dùng chung cho Worker.
+        logger.warning("dashboard_agent_failed", error_type=type(exc).__name__)
+        _raise_upstream_ai_error(exc)
 
 
 @router.post("/chat", response_model=None)

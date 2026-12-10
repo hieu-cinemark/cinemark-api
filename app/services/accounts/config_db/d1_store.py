@@ -15,7 +15,7 @@ from sqlalchemy.dialects.sqlite import insert
 
 from app.core.errors import UpstreamError
 from app.repositories.d1.sql import d1_exec
-from app.repositories.d1.tables import ai_accuracy_runs, ai_providers, ai_settings, proxy_settings
+from app.repositories.d1.tables import ai_accuracy_runs, ai_providers, ai_settings, config_settings, proxy_settings
 
 _ai_settings_seeded = False
 
@@ -113,6 +113,24 @@ async def upsert_ai_settings(*, enabled_flag: bool, prompts: dict[str, str]) -> 
     ).returning(*_SETTINGS_COLUMNS)
 
     return _settings_row((await _run(stmt))[0])
+
+
+async def get_config_value(key: str) -> str | None:
+    """Đọc giá trị theo mã định danh của mục cấu hình."""
+    rows = await _run(select(config_settings.c.value).where(config_settings.c.id == key))
+    return rows[0]["value"] if rows else None
+
+
+async def upsert_config_value(key: str, value: str) -> None:
+    """Lưu mục cấu hình theo mã định danh trong một câu lệnh."""
+    now = _now()
+    stmt = insert(config_settings).values(id=key, key=key, value=value, created_at=now, updated_at=now)
+    await _run(
+        stmt.on_conflict_do_update(
+            index_elements=[config_settings.c.id],
+            set_={"value": stmt.excluded.value, "updated_at": stmt.excluded.updated_at},
+        )
+    )
 
 
 # --- ai_providers --------------------------------------------------------------------------------------------------
