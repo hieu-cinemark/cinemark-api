@@ -36,7 +36,7 @@ from __future__ import annotations
 
 import uuid
 
-from app.clients.d1 import d1_query
+from app.clients.databases.d1 import d1_query
 from app.core.logging import get_logger
 from app.core.time import add_days
 from app.repositories.d1.post_filters import RELEVANT_POST_SQL

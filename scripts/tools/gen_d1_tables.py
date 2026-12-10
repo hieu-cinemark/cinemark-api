@@ -149,7 +149,7 @@ async def fetch_schema() -> dict[str, dict[str, list[dict]]]:
     """Đọc schema của 3 database D1 thật (chỉ SELECT/PRAGMA)."""
     # Luôn đọc D1 thật, không đọc file SQLite local.
     settings.db_mode = "remote"
-    from app.clients.d1 import d1_query
+    from app.clients.databases.d1 import d1_query
 
     schema: dict[str, dict[str, list[dict]]] = {}
     for database in DATABASES:

@@ -25,9 +25,9 @@ import httpx
 from sqlalchemy import and_, func, literal, literal_column, or_, select, true
 from sqlalchemy.dialects.sqlite import insert
 
-from app.clients import crawl_queues as queues
-from app.clients.kafka import publish_threads_profiles_request
-from app.clients.redis import REDIS_KEY_PREFIX, get_redis_client
+from app.clients.databases.redis import REDIS_KEY_PREFIX, get_redis_client
+from app.clients.utils import crawl_queues as queues
+from app.clients.utils.kafka import publish_threads_profiles_request
 from app.core.config import settings
 from app.core.jsonutil import loads_or_none
 from app.core.logging import get_logger

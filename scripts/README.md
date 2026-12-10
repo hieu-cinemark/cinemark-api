@@ -3,7 +3,7 @@
 Chạy bằng `python -m scripts.<thư mục>.<tên>` từ gốc repo.
 
 - `jobs/`: job chạy định kỳ (systemd timer) hoặc chạy tay khi cần. Module trong unit systemd là hợp đồng với VPS, không đổi đường dẫn
-  (`tests/test_systemd_entrypoints.py` kiểm tra).
+  (`tests/deploy/test_systemd_entrypoints.py` kiểm tra).
 - `clusters/`: pipeline gom nhóm bình luận cho Social Topic (gom cụm, đặt tên, tổng kết, đưa lên D1, đặt tên cảnh).
 - `ml/`: gán nhãn dữ liệu bằng AI và train model.
 - `common/`: phần dùng chung của job gán nhãn và script train (thiết bị torch, tokenizer, lịch học, câu UPDATE hàng loạt, log).

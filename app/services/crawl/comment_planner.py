@@ -23,8 +23,8 @@ from typing import Any
 
 from sqlalchemy import case, func, select, update
 
-from app.clients.kafka import publish_comments_crawl_request
-from app.clients.redis import REDIS_KEY_PREFIX, get_redis_client
+from app.clients.databases.redis import REDIS_KEY_PREFIX, get_redis_client
+from app.clients.utils.kafka import publish_comments_crawl_request
 from app.core.logging import get_logger
 from app.core.text import fold_vietnamese
 from app.repositories.d1.author_reputation import reputable_authors

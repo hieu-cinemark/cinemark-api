@@ -10,8 +10,8 @@ from typing import Any
 import httpx
 from sqlalchemy import func, select
 
-from app.clients.omar import OmarStop, map_video
-from app.clients.redis import REDIS_KEY_PREFIX, get_redis_client
+from app.clients.connectors.omar import OmarStop, map_video
+from app.clients.databases.redis import REDIS_KEY_PREFIX, get_redis_client
 from app.core.config import settings
 from app.core.jsonutil import loads_or_none
 from app.core.logging import get_logger

@@ -20,7 +20,7 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.sqlite import insert
 
 from app.ai.providers.client import client_for, load_provider, parse_json_response
-from app.clients.lake import get_object
+from app.clients.databases.lake import get_object
 from app.core.logging import get_logger
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import comments as comments_table

@@ -13,7 +13,7 @@ def _no_ops_alert_writes(monkeypatch):
 def _no_real_telegram(monkeypatch):
     """Không test nào được gửi tin Telegram thật: `.env` của máy dev có token thật nên cảnh báo trong test từng bắn vào nhóm vận
     hành. Tắt ở tầng cấu hình của client - `telegram_enabled()` thành False; test cần Telegram thì tự mock `send_telegram_message`."""
-    from app.clients import telegram
+    from app.clients.utils import telegram
 
     monkeypatch.setattr(telegram, "TELEGRAM_BOT_TOKEN", "")
     monkeypatch.setattr(telegram, "TELEGRAM_CHAT_ID", "")

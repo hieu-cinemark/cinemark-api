@@ -33,8 +33,8 @@ from app.ai.domain.aspects import REVIEW_ASPECTS
 from app.ai.prompts.review_angles import REVIEW_ANGLES_SYSTEM
 from app.ai.runtime import call_llm_json
 from app.ai.tasks.review_angles import angle_id_of, has_text, js_json, parse_batch
-from app.clients import lake
-from app.clients.redis import REDIS_KEY_PREFIX, get_redis_client
+from app.clients.databases import lake
+from app.clients.databases.redis import REDIS_KEY_PREFIX, get_redis_client
 from app.core.config import settings
 from app.core.constants import ALL_PLATFORMS as PLATFORMS
 from app.core.logging import get_logger

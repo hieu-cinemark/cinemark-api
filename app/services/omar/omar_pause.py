@@ -10,10 +10,10 @@ import json
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from app.clients.omar import (
+from app.clients.connectors.omar import (
     OmarStop,
 )
-from app.clients.redis import REDIS_KEY_PREFIX, get_redis_client
+from app.clients.databases.redis import REDIS_KEY_PREFIX, get_redis_client
 from app.core.config import settings
 from app.core.logging import get_logger
 from app.services.accounts.config_db.omar import get_omar_api_settings

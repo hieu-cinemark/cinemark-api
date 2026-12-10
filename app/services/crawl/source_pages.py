@@ -31,8 +31,8 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.sqlite import insert
 
 from app.ai.runtime import call_llm, parse_json_response
-from app.clients import crawl_queues as queues
-from app.clients.redis import REDIS_KEY_PREFIX, get_redis_client
+from app.clients.databases.redis import REDIS_KEY_PREFIX, get_redis_client
+from app.clients.utils import crawl_queues as queues
 from app.core.config import settings
 from app.core.errors import NotFoundError, ValidationError
 from app.core.logging import get_logger

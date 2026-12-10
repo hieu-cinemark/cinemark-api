@@ -349,7 +349,7 @@ def account_groups(rows, clusters):
   window, evidence=<10 bình luận của nhóm đó, tên mask_name>, detail={"groups": [...5 nhóm đầu, bỏ id thật]})`.
 - **Không lưu `author_id` thật** trong `detail`/`evidence` (bảng `attack_signals` hiện lên trang): chỉ tên đã che.
 
-**Test (`tests/test_attack.py`):**
+**Test (`tests/services/attack/test_attack.py`):**
 - 5 tài khoản cùng bình luận dưới 3 bài, mỗi bài cách nhau 3–5 phút, cộng mỗi tài khoản có ở ≥ 2 cụm giả → `strong`.
 - 5 tài khoản cùng 3 bài nhưng cách nhau 3 giờ → không có cặp L2 → không `strong`.
 - 1 tài khoản chê ở 6 bài trong 10 giờ → thoả L1 nhưng chỉ 1 luật → không đạt.

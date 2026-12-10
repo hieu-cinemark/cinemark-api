@@ -5,7 +5,7 @@ import json
 from sqlalchemy import select, update
 from sqlalchemy.dialects.sqlite import insert
 
-from app.clients.d1 import d1_strict
+from app.clients.databases.d1 import d1_strict
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import movie_press_reviews as press
 

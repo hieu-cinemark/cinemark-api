@@ -24,8 +24,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
-from app.clients.redis import REDIS_KEY_PREFIX, get_redis_client
-from app.clients.telegram import send_telegram_message
+from app.clients.databases.redis import REDIS_KEY_PREFIX, get_redis_client
+from app.clients.utils.telegram import send_telegram_message
 from app.core.config import settings
 from app.core.logging import get_logger
 from app.core.time import DAY_SECONDS, VN_TZ, vn_day

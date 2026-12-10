@@ -20,7 +20,7 @@ from sqlalchemy.sql import ClauseElement
 
 from app.ai.domain.aspects import ASPECTS, DISCUSSION_ONLY_ASPECTS, STAGES, clamp_stage, watched_from
 from app.ai.tasks.sentiment_rules import rule_sentiment
-from app.clients.d1 import _configured
+from app.clients.databases.d1 import _configured
 from app.core.jsonutil import loads_or_none
 from app.core.logging import get_logger
 from app.repositories.d1.author_reputation import reputable_authors

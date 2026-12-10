@@ -31,10 +31,10 @@ from urllib.parse import urlparse
 import httpx
 from sqlalchemy import select, update
 
-from app.clients import crawl_queues as queues
-from app.clients.kafka import publish_raw_post
-from app.clients.omar import OmarStop, map_video, omar_get
-from app.clients.redis import get_redis_client
+from app.clients.connectors.omar import OmarStop, map_video, omar_get
+from app.clients.databases.redis import get_redis_client
+from app.clients.utils import crawl_queues as queues
+from app.clients.utils.kafka import publish_raw_post
 from app.core.config import settings
 from app.core.logging import get_logger
 from app.core.time import today_vn

@@ -11,7 +11,7 @@ from __future__ import annotations
 import time
 from typing import Any
 
-from app.clients.redis import REDIS_KEY_PREFIX, get_redis_client
+from app.clients.databases.redis import REDIS_KEY_PREFIX, get_redis_client
 from app.core.jsonutil import loads_or_none
 from app.core.time import DAY_SECONDS
 from app.services.crawl.task_queue import clear_pending, remove_pending

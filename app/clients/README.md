@@ -1,12 +1,11 @@
 # app/clients
 
-Client mỏng tới hệ thống bên ngoài, không chứa nghiệp vụ.
+Các client thực hiện kết nối và chuyển dữ liệu giữa cinemark-api với dịch vụ ngoài. Luồng nghiệp vụ dùng các client này từ `app/services/` và `app/ai/`.
 
-| File | Kết nối |
+| Thư mục | Nội dung |
 |---|---|
-| `d1.py` | Cloudflare D1 qua HTTP API (`database="scraper" / "app" / "config"`), retry khi D1 quá tải |
-| `kafka.py` | Đẩy yêu cầu cào lên Kafka |
-| `redis.py` | Redis dùng chung (tiền tố `social_crawler:`) |
-| `lake.py` | R2 qua S3 API |
-| `telegram.py` | Gửi cảnh báo Telegram qua HTTPX async |
-| `external_http.py` | Đọc JSON từ TMDB, Trakt, OMDb và chuyển lỗi HTTP về lỗi ứng dụng |
+| `connectors/` | TMDB, Trakt, OMDb, Google, YouTube, Omar |
+| `databases/` | D1 qua HTTP, Redis và R2 qua S3 |
+| `utils/` | Kafka, hàng đợi thu thập, Telegram và HTTP dùng chung |
+
+Đọc `databases/d1.py` khi lần theo kết nối D1.

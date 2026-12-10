@@ -12,7 +12,7 @@ import unicodedata
 from datetime import date
 from typing import Any
 
-from app.clients import tmdb
+from app.clients.connectors import tmdb
 from app.core.errors import UpstreamError
 
 THEATRICAL = (2, 3)

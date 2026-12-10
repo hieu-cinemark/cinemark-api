@@ -54,7 +54,7 @@ Push lên `main` thì GitHub Actions deploy lên VPS (`deploy/vps/deploy-repo.sh
 | `app/vision/` | Model đọc ảnh tại chỗ |
 | `scripts/` | Job chạy định kỳ, script train model, công cụ chạy tay |
 | `deploy/` | systemd và script deploy |
-| `tests/` | Test (pytest) |
+| `tests/` | Test pytest chia theo chức năng, xem [hướng dẫn](tests/README.md) |
 
 Mỗi thư mục có README riêng. **Đọc [docs/FLOW.md](docs/FLOW.md) trước** (luồng từ lịch cào tới D1, job nền, quy ước D1, công thức sửa thường gặp);
 hướng dẫn làm tiếp Review Angles / Attack Detection ở [docs/review-angles-va-attack.md](docs/review-angles-va-attack.md).

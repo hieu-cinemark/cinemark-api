@@ -32,8 +32,8 @@ from typing import Any
 
 from sqlalchemy import bindparam, delete, exists, func, literal_column, or_, select, text, union, update
 
-from app.clients.lake import lake_configured, put_object
-from app.clients.redis import get_redis_client
+from app.clients.databases.lake import lake_configured, put_object
+from app.clients.databases.redis import get_redis_client
 from app.core.config import settings
 from app.core.logging import get_logger
 from app.repositories.d1.sql import compile_sql, json_values
@@ -123,7 +123,7 @@ _LOCK_TTL_SECONDS = 2 * 60 * 60
 async def _run(sql: str, params: list[Any]) -> list[dict[str, Any]]:
     """Chạy câu đã dựng bằng SQLAlchemy (compile_sql ở _run_stmt) - đây là ngõ duy nhất của module này
     gọi D1, nên timeout và cách báo lỗi giống nhau cho mọi câu."""
-    from app.clients.d1 import d1_query
+    from app.clients.databases.d1 import d1_query
 
     for attempt in range(_RUN_RETRIES + 1):
         rows = await d1_query(sql, params, timeout=60.0)

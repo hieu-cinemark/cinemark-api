@@ -13,7 +13,7 @@ from __future__ import annotations
 import asyncio
 import signal
 
-from app.clients.kafka import start_kafka_producer, stop_kafka_producer
+from app.clients.utils.kafka import start_kafka_producer, stop_kafka_producer
 from app.core.logging import get_logger
 from app.services.accounts.config_db.proxy_settings import ensure_proxy_settings_complete
 from app.services.accounts.config_db.schedules import (

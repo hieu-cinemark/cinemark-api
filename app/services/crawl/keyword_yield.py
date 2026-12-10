@@ -28,7 +28,7 @@ from typing import Any
 
 from sqlalchemy import case, func, select
 
-from app.clients.redis import REDIS_KEY_PREFIX, get_redis_client
+from app.clients.databases.redis import REDIS_KEY_PREFIX, get_redis_client
 from app.core.constants import META_PLATFORMS as PLATFORMS
 from app.core.jsonutil import loads_or_none
 from app.core.logging import get_logger

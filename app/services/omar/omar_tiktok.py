@@ -29,8 +29,8 @@ from typing import Any
 import httpx
 from sqlalchemy import select
 
-from app.clients.omar import OmarStop, fetch_usage, map_video
-from app.clients.redis import get_redis_client
+from app.clients.connectors.omar import OmarStop, fetch_usage, map_video
+from app.clients.databases.redis import get_redis_client
 from app.core.config import settings
 from app.core.jsonutil import loads_or_none
 from app.core.logging import get_logger

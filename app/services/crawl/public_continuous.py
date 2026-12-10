@@ -14,9 +14,9 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from app.clients import crawl_queues as queues
-from app.clients.kafka import publish_crawl_request
-from app.clients.redis import REDIS_KEY_PREFIX, get_redis_client
+from app.clients.databases.redis import REDIS_KEY_PREFIX, get_redis_client
+from app.clients.utils import crawl_queues as queues
+from app.clients.utils.kafka import publish_crawl_request
 from app.core.config import settings
 from app.core.logging import get_logger
 from app.repositories.d1.keywords import get_enabled_keywords

@@ -22,10 +22,15 @@ from redis.exceptions import RedisError
 from sqlalchemy import select
 
 from app.ai.tasks.post_relevance import classify_post_relevance
-from app.clients.d1 import D1Unavailable, d1_strict
-from app.clients.kafka import publish_dead_letter, publish_ingest_decision, start_kafka_producer, stop_kafka_producer
-from app.clients.redis import REDIS_KEY_PREFIX, get_redis_client
-from app.clients.telegram import send_telegram_message
+from app.clients.databases.d1 import D1Unavailable, d1_strict
+from app.clients.databases.redis import REDIS_KEY_PREFIX, get_redis_client
+from app.clients.utils.kafka import (
+    publish_dead_letter,
+    publish_ingest_decision,
+    start_kafka_producer,
+    stop_kafka_producer,
+)
+from app.clients.utils.telegram import send_telegram_message
 from app.core.config import settings
 from app.core.logging import enable_file_logging, get_logger
 from app.repositories.d1.comments import comment_repo

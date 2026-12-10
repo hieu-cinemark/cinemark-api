@@ -39,7 +39,7 @@ Danh sách nhịp (thứ tự = thứ tự chạy mỗi vòng): `crawl`, `cleanu
 1. Viết `async def <tên>_tick() -> None` trong file hợp nhóm (hoặc file mới như `attack.py`).
 2. Thêm một dòng vào `TICKS` trong `__init__.py`: `("tên", module.<tên>_tick, báo_telegram_khi_timeout)`. Vị trí trong danh sách = thứ tự chạy.
 3. Việc > vài giây: bọc trong hàm `job()` rồi `spawn(job())`, và `claim` trước khi spawn để không chồng lượt.
-4. Test: monkeypatch `claim` / Redis (xem `tests/test_discovery_toggle.py`, `tests/test_comment_hourly.py`).
+4. Test: monkeypatch `claim` / Redis (xem `tests/services/crawl/test_discovery_toggle.py`, `tests/repositories/d1/test_comment_hourly.py`).
 
 ## Lưu ý
 

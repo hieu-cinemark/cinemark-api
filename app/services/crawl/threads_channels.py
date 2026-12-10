@@ -21,8 +21,8 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.dialects.sqlite import insert
 
-from app.clients import crawl_queues as queues
-from app.clients.redis import REDIS_KEY_PREFIX, get_redis_client
+from app.clients.databases.redis import REDIS_KEY_PREFIX, get_redis_client
+from app.clients.utils import crawl_queues as queues
 from app.core.config import settings
 from app.core.logging import get_logger
 from app.core.time import DAY_SECONDS

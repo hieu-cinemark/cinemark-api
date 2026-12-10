@@ -23,7 +23,7 @@ from typing import Any
 
 from sqlalchemy import and_, func, insert, or_, select, update
 
-from app.clients.d1 import _configured
+from app.clients.databases.d1 import _configured
 from app.core.logging import get_logger
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import ENGAGEMENT_COLUMNS, comments, keywords, movies, post_engagement_snapshots, posts

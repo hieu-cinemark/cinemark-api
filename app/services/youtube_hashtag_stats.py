@@ -11,8 +11,8 @@ from datetime import UTC, datetime
 
 import httpx
 
-from app.clients import youtube
-from app.clients.redis import get_redis_client
+from app.clients.connectors import youtube
+from app.clients.databases.redis import get_redis_client
 from app.core.logging import get_logger
 from app.core.time import VN_TZ
 from app.repositories.d1 import youtube_hashtag_stats

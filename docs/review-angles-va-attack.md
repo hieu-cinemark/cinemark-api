@@ -82,7 +82,7 @@ docker exec $R redis-cli DEL social_crawler:review_angles:focus
 ```bash
 cd cinemark-api && TELEGRAM_BOT_TOKEN= TELEGRAM_CHAT_ID= .venv/bin/python - <<'EOF'
 import asyncio, json
-from app.clients import lake
+from app.clients.databases import lake
 async def main(movie_id):
     st = json.loads(await lake.get_object(f"analysis/review-angles/v2/{movie_id}/state.json"))
     sizes = sorted(((len(a["refs"]), a["aspect"], a["name"]) for a in st["angles"]), reverse=True)
@@ -224,7 +224,7 @@ các ref cũ thì bù bằng một lượt đọc lại D1 theo id.
 
 ### 1.8 Kiểm tra trước khi bật
 
-- `pytest -q` toàn bộ (`tests/test_ai_jobs.py` có fixture R2/Redis/D1 giả, dùng lại cho test gộp góc).
+- `pytest -q` toàn bộ (`tests/services/ai_jobs/test_ai_jobs.py` có fixture R2/Redis/D1 giả, dùng lại cho test gộp góc).
 - Chạy dry-run trên state thật của 2 phim (Bò Sữa Bay, Chị Chị Em Em 3), đọc tay kết quả.
 - Sao lưu `state.json` trước lần gộp thật đầu tiên:
   `wrangler r2 object get cinemark-lake/analysis/review-angles/v2/<movieId>/state.json --file backup.json --remote`.
@@ -455,7 +455,7 @@ app/services/ai_jobs/attack_detect.py   run_tick(): mỗi giờ, cho từng phim
 - **Bẫy đã gặp:** biến hoặc tham số trùng tên bảng (`posts`, `comments`, `movies`, `keywords`) làm truy vấn dùng nhầm
   biến, lỗi bị `except` nuốt im lặng. Khi trùng thì import bảng với tên khác (`posts as posts_table`).
 - **Test:** hàm thuần có test riêng; test có D1 thì giả lập `app.repositories.d1.sql.d1_query` hoặc dùng SQLite trong bộ
-  nhớ (xem `tests/test_crawl_reliability.py`). Chạy với `TELEGRAM_BOT_TOKEN= TELEGRAM_CHAT_ID=` để không gửi Telegram thật.
+  nhớ (xem `tests/services/crawl/test_crawl_reliability.py`). Chạy với `TELEGRAM_BOT_TOKEN= TELEGRAM_CHAT_ID=` để không gửi Telegram thật.
 - **Deploy:** push `main` của cinemark-api là tự deploy lên VPS. Worker cinemark deploy khi push nhánh `dev`. Đổi cấu
   trúc JSON trên R2 thì deploy cinemark-api trước, Worker sau, và Worker phải đọc được cả bản cũ.
 - **Không đọc lại toàn bộ dữ liệu cũ trên D1 giờ cao điểm:** backfill (bù `postedAt` cho ref, backtest Attack) chạy ban đêm,

@@ -26,8 +26,8 @@ from app.ai.domain.aspects import REVIEW_ASPECTS
 from app.ai.prompts.review_angles import MERGE_ANGLES_SYSTEM, STANCE_SYSTEM
 from app.ai.runtime import call_llm_json
 from app.ai.tasks.review_angles import merge_groups, parse_stances
-from app.clients import lake
-from app.clients.redis import get_redis_client
+from app.clients.databases import lake
+from app.clients.databases.redis import get_redis_client
 from app.core.logging import get_logger
 from app.services.ai_jobs import review_angles as ra
 

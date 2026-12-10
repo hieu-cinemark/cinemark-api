@@ -191,7 +191,7 @@ async def _within_daily_cap() -> bool:
 
     if cap <= 0:
         return False
-    from app.clients.redis import REDIS_KEY_PREFIX, get_redis_client
+    from app.clients.databases.redis import REDIS_KEY_PREFIX, get_redis_client
 
     key = f"{REDIS_KEY_PREFIX}ai_post_relevance:{datetime.now(tz=UTC):%Y-%m-%d}"
 

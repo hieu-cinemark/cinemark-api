@@ -23,7 +23,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from app.clients.redis import REDIS_KEY_PREFIX, get_redis_client
+from app.clients.databases.redis import REDIS_KEY_PREFIX, get_redis_client
 from app.services.accounts.platform_token import get_token_status
 
 

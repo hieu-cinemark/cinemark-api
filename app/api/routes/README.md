@@ -1,13 +1,13 @@
 # app/api/routes
 
-Mỗi file một nhóm route. Route chỉ kiểm tra đầu vào, gọi `app/services` và trả JSON.
+Route xác thực, kiểm tra đầu vào, gọi nghiệp vụ và trả phản hồi HTTP. Đọc `app/main.py` để xem các router đang được gắn vào FastAPI và các middleware dùng chung.
 
-| File | Nội dung |
+| Thư mục | Nội dung |
 |---|---|
-| `platform_scraper.py` | `POST /<nền tảng>/run` dùng chung để kích hoạt cào |
-| `facebook.py`, `threads.py`, `tiktok.py` | Route riêng của từng nền tảng |
-| `keywords.py`, `movies.py` | Từ khoá và phim |
-| `settings.py` | Tài khoản, proxy, lịch cào, cấu hình AI |
-| `jobs.py`, `logs.py`, `stats.py` | Hàng đợi, log, thống kê cho dashboard |
-| `token_refresh.py` | Làm mới phiên đăng nhập |
-| `omar.py`, `research.py`, `cron.py`, `auth.py`, `health.py` | Omar API, tin báo chí, danh sách cron, kiểm tra khoá, health |
+| `ai/` | Chat trợ lý và RAG |
+| `auth/` | Xác thực và làm mới phiên |
+| `connectors/` | Route tích hợp phim, metadata và Omar |
+| `features/` | Tìm kiếm tư liệu và thống kê |
+| `platforms/` | Từ khóa và yêu cầu thu thập theo mạng xã hội |
+| `settings/` | Tài khoản, proxy, cấu hình AI và lịch thu thập |
+| `utils/` | Health, tác vụ và log vận hành |

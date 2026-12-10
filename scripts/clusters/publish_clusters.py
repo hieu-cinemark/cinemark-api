@@ -15,7 +15,7 @@ import asyncio
 import json
 from datetime import UTC, datetime
 
-from app.clients.d1 import d1_query
+from app.clients.databases.d1 import d1_query
 from app.core.jsonutil import read_json_file
 from app.core.logging import get_logger
 from app.repositories.d1.sql import d1_exec

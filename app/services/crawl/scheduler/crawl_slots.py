@@ -12,9 +12,9 @@ from collections.abc import Awaitable, Callable
 from datetime import timedelta
 from functools import partial
 
-from app.clients.d1 import d1_strict
-from app.clients.kafka import publish_crawl_request, publish_nurture_request
-from app.clients.redis import get_redis_client
+from app.clients.databases.d1 import d1_strict
+from app.clients.databases.redis import get_redis_client
+from app.clients.utils.kafka import publish_crawl_request, publish_nurture_request
 from app.core.config import settings
 from app.core.constants import META_PLATFORMS
 from app.core.constants import SCHEDULED_NURTURE_PLATFORMS as NURTURE_PLATFORMS

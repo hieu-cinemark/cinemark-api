@@ -35,7 +35,7 @@ theo `post_id`; tránh `UPDATE ... WHERE sentiment IS NULL` quét toàn bảng.
       .venv/bin/python -m scripts.tools.gen_d1_tables           # ghi lại generated_tables.py
       .venv/bin/python -m scripts.tools.gen_d1_tables --check   # chỉ kiểm tra có lệch D1 thật không
 
-  Test online `tests/test_generated_tables.py::test_generated_file_matches_live_d1` làm cùng việc (chạy với
+  Test online `tests/repositories/d1/test_generated_tables.py::test_generated_file_matches_live_d1` làm cùng việc (chạy với
   `D1_ONLINE_TESTS=1`).
 - Quy tắc: Python không CREATE/ALTER bảng mới. Cần bảng/cột mới thì làm ở Drizzle + migration của cinemark, rồi sinh lại
   file này. Mã runtime không còn hàm `_ensure_*` / `CREATE` / `ALTER` lên D1 (gỡ ở đợt 3, 07/12/2026); chỗ duy nhất còn
@@ -71,5 +71,5 @@ Viết SQL thuần với `d1_query` (kèm comment một dòng lý do) khi cần 
 
 Tên bảng là tên biến Python rất dễ trùng (`posts`, `comments`, `movies`, `keywords`). Khi biến/tham số trùng tên bảng,
 code dùng nhầm biến và lỗi bị `except` nuốt im lặng. Vì vậy import bảng dùng chung với tên khác
-(`from app.repositories.d1.tables import posts as posts_table`). Có test `tests/test_no_table_name_shadowing.py` quét
+(`from app.repositories.d1.tables import posts as posts_table`). Có test `tests/quality/test_no_table_name_shadowing.py` quét
 AST toàn bộ `app/` để bắt trường hợp này.

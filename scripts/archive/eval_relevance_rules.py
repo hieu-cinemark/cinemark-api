@@ -13,7 +13,7 @@ import asyncio
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from app.clients.d1 import d1_query
+from app.clients.databases.d1 import d1_query
 from app.core.config import settings
 from app.core.jsonutil import read_jsonl
 from app.services.relevance.relevance_rules import resolve_relevance

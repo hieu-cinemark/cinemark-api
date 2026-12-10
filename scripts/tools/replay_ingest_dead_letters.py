@@ -17,7 +17,7 @@ from collections import Counter
 import orjson
 from aiokafka import AIOKafkaConsumer, AIOKafkaProducer
 
-from app.clients.kafka import INGEST_DEAD_LETTER_TOPIC
+from app.clients.utils.kafka import INGEST_DEAD_LETTER_TOPIC
 from app.core.config import settings
 from app.core.logging import get_logger
 

@@ -19,7 +19,7 @@ import sys
 import time
 from typing import Any
 
-from app.clients.redis import REDIS_KEY_PREFIX, get_redis_client
+from app.clients.databases.redis import REDIS_KEY_PREFIX, get_redis_client
 from app.core.jsonutil import loads_or_none
 from app.core.logging import get_logger
 from app.services.crawl.task_queue import PLATFORMS, list_history, list_pending

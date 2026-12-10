@@ -52,8 +52,8 @@ BACKUP_RUNS = ("backups/purge/2026-11-19/7a165953", "backups/purge/2026-11-19/be
 async def build(csv_path: Path) -> None:
     """Dựng bộ dữ liệu từ CSV rà soát: nội dung đầy đủ + "tên phim | từ khoá" như lúc huấn luyện/chạy thật. Bài đã xoá khỏi D1
     (not_related) lấy từ bản sao lưu R2 của lượt dọn."""
-    from app.clients import lake
-    from app.clients.d1 import d1_query
+    from app.clients.databases import lake
+    from app.clients.databases.d1 import d1_query
 
     rows = list(csv.DictReader(csv_path.open(encoding="utf-8-sig")))
     ids = [r["post_id"] for r in rows]

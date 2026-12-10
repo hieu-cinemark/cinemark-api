@@ -16,7 +16,7 @@ import statistics
 from collections import defaultdict
 from datetime import UTC, datetime
 
-from app.clients.telegram import send_telegram_message
+from app.clients.utils.telegram import send_telegram_message
 from app.core.logging import get_logger
 from app.repositories.d1.overview import get_post_timeseries
 from app.services.accounts.account_health import evaluate_account_health

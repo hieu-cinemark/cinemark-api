@@ -22,9 +22,9 @@ from typing import TYPE_CHECKING, Any
 import httpx
 from sqlalchemy import and_, delete, func, or_, select, update
 
-from app.clients.kafka import publish_raw_comment
-from app.clients.omar import OmarStop, map_comment, next_cursor, omar_get
-from app.clients.redis import REDIS_KEY_PREFIX, get_redis_client
+from app.clients.connectors.omar import OmarStop, map_comment, next_cursor, omar_get
+from app.clients.databases.redis import REDIS_KEY_PREFIX, get_redis_client
+from app.clients.utils.kafka import publish_raw_comment
 from app.core.config import settings
 from app.core.jsonutil import loads_or_none
 from app.core.logging import get_logger

@@ -10,7 +10,7 @@ import json
 import time
 from typing import Any
 
-from app.clients.redis import REDIS_KEY_PREFIX, get_redis_client
+from app.clients.databases.redis import REDIS_KEY_PREFIX, get_redis_client
 from app.core.constants import ALL_PLATFORMS as PLATFORMS
 from app.core.jsonutil import loads_or_none
 

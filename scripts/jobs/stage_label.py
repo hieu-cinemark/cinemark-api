@@ -30,7 +30,7 @@ from sqlalchemy import and_, func, or_, select, text
 
 from app.ai.domain.aspects import clamp_stage, watched_from
 from app.ai.tasks.sentiment_rules import rule_sentiment, strip_placeholders, with_parent_context
-from app.clients.d1 import d1_query
+from app.clients.databases.d1 import d1_query
 from app.core.logging import get_logger
 from app.repositories.d1.post_filters import relevant_post
 from app.repositories.d1.sql import d1_exec

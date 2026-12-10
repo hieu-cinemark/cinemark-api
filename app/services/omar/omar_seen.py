@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from app.clients.redis import REDIS_KEY_PREFIX, get_redis_client
+from app.clients.databases.redis import REDIS_KEY_PREFIX, get_redis_client
 from app.core.config import settings
 from app.core.logging import get_logger
 from app.repositories.d1.overview import OMAR_COOCCUR_KEY_TMPL

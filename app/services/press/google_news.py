@@ -13,7 +13,7 @@ from typing import Any
 
 import httpx
 
-from app.clients import google as google_free
+from app.clients.connectors import google as google_free
 from app.core.config import settings
 from app.core.errors import AppError, UpstreamError
 from app.schemas.research import GoogleNewsRequest

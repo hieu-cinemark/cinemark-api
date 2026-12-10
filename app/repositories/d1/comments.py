@@ -10,7 +10,7 @@ from typing import Any
 
 from sqlalchemy import and_, func, insert, or_, select, update
 
-from app.clients.d1 import _configured
+from app.clients.databases.d1 import _configured
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import comments, keywords, movies, posts
 from app.services.crawl.platforms import CommentDraft

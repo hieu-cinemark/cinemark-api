@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from app.clients.redis import get_redis_client
+from app.clients.databases.redis import get_redis_client
 from app.core.config import settings
 from app.core.logging import get_logger
 from app.core.time import now_vn

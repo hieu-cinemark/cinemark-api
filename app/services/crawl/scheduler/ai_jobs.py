@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import time
 
-from app.clients.redis import get_redis_client
+from app.clients.databases.redis import get_redis_client
 from app.core.config import settings
 from app.core.logging import get_logger
 from app.services.ai_jobs import author_classify, channel_niches, review_angles

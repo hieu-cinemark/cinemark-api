@@ -6,8 +6,8 @@ from datetime import UTC, date, datetime, timedelta
 
 from sqlalchemy import select
 
-from app.clients.d1 import d1_strict
-from app.clients.redis import REDIS_KEY_PREFIX, get_redis_client
+from app.clients.databases.d1 import d1_strict
+from app.clients.databases.redis import REDIS_KEY_PREFIX, get_redis_client
 from app.core.config import settings
 from app.core.errors import ConflictError, NotFoundError, UpstreamError, ValidationError
 from app.core.logging import get_logger

@@ -7,8 +7,8 @@ from typing import Any
 from sqlalchemy import func
 from sqlalchemy.sql import ClauseElement
 
-from app.clients.redis import REDIS_KEY_PREFIX, get_redis_client
-from app.clients.telegram import send_telegram_message
+from app.clients.databases.redis import REDIS_KEY_PREFIX, get_redis_client
+from app.clients.utils.telegram import send_telegram_message
 from app.core.logging import get_logger
 from app.repositories.d1.sql import compile_sql
 from app.repositories.d1.tables import stats_keyword_daily, stats_platform_daily
@@ -57,7 +57,7 @@ async def run_stats_query(
 ) -> list[dict[str, Any]] | None:
     """Mọi câu của module đi qua đây (test vá hàm này). Nhận chuỗi SQL hoặc câu dựng bằng SQLAlchemy."""
     # Import lười: repositories gọi vào module này từ persist_*/get_*.
-    from app.clients.d1 import d1_query
+    from app.clients.databases.d1 import d1_query
 
     if not isinstance(sql, str):
         sql, params = compile_sql(sql)

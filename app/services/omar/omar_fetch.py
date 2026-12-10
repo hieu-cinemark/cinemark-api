@@ -6,8 +6,8 @@ from typing import Any
 
 import httpx
 
-from app.clients.kafka import publish_raw_post
-from app.clients.omar import hashtag_info, hashtag_search_results, next_cursor, omar_get, videos_of
+from app.clients.connectors.omar import hashtag_info, hashtag_search_results, next_cursor, omar_get, videos_of
+from app.clients.utils.kafka import publish_raw_post
 from app.core.config import settings
 from app.services.accounts.config_db.omar import get_omar_api_settings
 from app.services.omar.omar_budget import Pacer

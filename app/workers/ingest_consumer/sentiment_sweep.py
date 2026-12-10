@@ -29,8 +29,8 @@ from sqlalchemy import func, select, update
 
 from app.ai.domain.aspects import clamp_stage, watched_from
 from app.ai.tasks.sentiment import BATCH_SIZE, CommentLabel, classify_comments
-from app.clients.d1 import d1_query
-from app.clients.redis import REDIS_KEY_PREFIX, get_redis_client
+from app.clients.databases.d1 import d1_query
+from app.clients.databases.redis import REDIS_KEY_PREFIX, get_redis_client
 from app.core.logging import get_logger
 from app.repositories.d1.post_filters import MIN_CONTENT_LENGTH, relevant_post
 from app.repositories.d1.sql import d1_exec

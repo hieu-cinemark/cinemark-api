@@ -11,8 +11,8 @@ from typing import Any
 
 import httpx
 
-from app.clients.omar import OmarStop
-from app.clients.redis import get_redis_client
+from app.clients.connectors.omar import OmarStop
+from app.clients.databases.redis import get_redis_client
 from app.core.config import settings
 from app.core.logging import get_logger
 from app.core.time import VN_TZ

@@ -16,7 +16,7 @@ from sqlalchemy.dialects import sqlite
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.sql import ClauseElement
 
-from app.clients.d1 import d1_query
+from app.clients.databases.d1 import d1_query
 from app.core.constants import D1_MAX_PARAMS
 
 _DIALECT = sqlite.dialect()

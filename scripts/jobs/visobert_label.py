@@ -31,7 +31,7 @@ from typing import Any
 from sqlalchemy import and_, func, literal_column, or_, select
 
 from app.ai.tasks.sentiment_rules import rule_sentiment, slang_positive, strip_placeholders
-from app.clients.d1 import d1_query
+from app.clients.databases.d1 import d1_query
 from app.core.config import settings
 from app.core.logging import get_logger
 from app.repositories.d1.post_filters import MIN_CONTENT_LENGTH, relevant_post

@@ -27,7 +27,7 @@ from typing import Any
 
 from sqlalchemy import delete, func, literal_column, select
 
-from app.clients.lake import lake_configured, put_object
+from app.clients.databases.lake import lake_configured, put_object
 from app.core.logging import get_logger
 from app.repositories.d1.sql import json_values
 from app.repositories.d1.tables import comments as comments_table

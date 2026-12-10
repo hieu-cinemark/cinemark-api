@@ -24,8 +24,8 @@ from typing import Any
 
 from sqlalchemy import select
 
-from app.clients.kafka import publish_crawl_request
-from app.clients.redis import REDIS_KEY_PREFIX, get_redis_client
+from app.clients.databases.redis import REDIS_KEY_PREFIX, get_redis_client
+from app.clients.utils.kafka import publish_crawl_request
 from app.core.config import settings
 from app.core.jsonutil import loads_or_none
 from app.core.logging import get_logger

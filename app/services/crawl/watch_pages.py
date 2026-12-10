@@ -22,7 +22,7 @@ from typing import Any
 
 from sqlalchemy import func, select
 
-from app.clients.redis import get_redis_client
+from app.clients.databases.redis import get_redis_client
 from app.core.config import settings
 from app.core.logging import get_logger
 from app.core.time import vn_day

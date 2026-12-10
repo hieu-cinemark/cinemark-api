@@ -35,8 +35,8 @@ import httpx
 import numpy as np
 from sqlalchemy import delete, func, select
 
-from app.clients.d1 import d1_query
-from app.clients.lake import lake_configured, put_object
+from app.clients.databases.d1 import d1_query
+from app.clients.databases.lake import lake_configured, put_object
 from app.core.logging import get_logger
 from app.repositories.d1.post_filters import relevant_post
 from app.repositories.d1.sql import d1_exec

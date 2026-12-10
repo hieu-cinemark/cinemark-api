@@ -1,7 +1,7 @@
 # Chuẩn log và lỗi
 
 Một quy tắc chung cho cinemark-api, spider-hub và Worker cinemark: **log tiếng Việt, lỗi API song ngữ (Anh + Việt), exception nội bộ tiếng Anh, cùng một cấu trúc**.
-`tests/test_logging_standard.py` (cinemark-api) và test cùng tên ở spider-hub quét mã nguồn, nên lệch chuẩn là CI đỏ.
+`tests/quality/test_logging_standard.py` (cinemark-api) và test cùng tên ở spider-hub quét mã nguồn, nên lệch chuẩn là CI đỏ.
 
 ## 1. Log (tiếng Việt)
 
@@ -56,7 +56,7 @@ raise UpstreamError(f"Google returned HTTP {status} at {label}", error_code="goo
 
 - cinemark-api: dùng cây `AppError` (`app/core/errors.py`): `NotFoundError` 404, `ValidationError` 400, `UnprocessableError` 422,
   `ConflictError` 409, `UpstreamError` 502. Mọi chỗ `raise` lỗi API **bắt buộc** có `error_code="..."` là chuỗi literal có trong
-  `ERROR_CATALOG` (`tests/test_error_catalog.py` quét AST). Không dùng `HTTPException`.
+  `ERROR_CATALOG` (`tests/core/test_error_catalog.py` quét AST). Không dùng `HTTPException`.
 - Body HTTP là JSON phẳng, giữ nguyên các trường cũ để dashboard / Worker không vỡ:
   `{"error": "<câu tiếng Anh>", "code": "not_found", "error_code": "account_not_found", "message_vi": "<câu tiếng Việt>", "params": {...}, "request_id": "..."}`.
   `error` + `code` (mã thô theo lớp lỗi, tập đóng mà dashboard dịch) KHÔNG đổi; `error_code` là mã cụ thể trong danh mục,
@@ -96,4 +96,4 @@ thay vì biến mất.
 - `print()` chỉ trong script CLI (`scripts/`); trong `app/` không dùng `print()`.
 - `logging.getLogger` chỉ để cấu hình logger của thư viện bên thứ ba (`app/services/press/google_news.py` che API key trong log của httpx).
 
-Danh sách ngoại lệ nằm ở đầu `tests/test_logging_standard.py`; thêm ngoại lệ mới phải sửa test cùng lý do.
+Danh sách ngoại lệ nằm ở đầu `tests/quality/test_logging_standard.py`; thêm ngoại lệ mới phải sửa test cùng lý do.
