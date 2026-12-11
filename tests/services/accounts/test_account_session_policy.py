@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from app.api.routes.settings import settings as routes
+from app.api.routes.settings import general as routes
 from app.core.errors import CookieRefusedError
 from app.services.accounts.cookie_quality import assess_cookie
 from app.services.accounts.user_agent import merge_user_agent

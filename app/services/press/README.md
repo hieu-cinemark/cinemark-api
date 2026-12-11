@@ -5,9 +5,9 @@ Tin báo chí về phim sau công chiếu (gộp từ các file `news_*`, `press
 | File | Vai trò |
 |---|---|
 | `google_news.py` | Gọi Google Search / News Light (SerpApi hoặc SearXNG), che key trong log; **đọc file này trước** |
-| `press_paging.py` | Phân trang kết quả báo chí cho giao diện |
-| `press_groups.py` | Chọn nhóm nguồn cho phân tích, làm giàu nguồn |
-| `press_relevance.py` | Chấm độ liên quan của bài báo với phim |
+| `paging.py` | Phân trang kết quả báo chí cho giao diện |
+| `groups.py` | Chọn nhóm nguồn cho phân tích, làm giàu nguồn |
+| `relevance.py` | Chấm độ liên quan của bài báo với phim |
 | `news_articles.py` | Tải và trích nội dung bài (trafilatura), dựng `analysis_input` |
 | `news_images.py` | Lấy ảnh đại diện bài, kiểm tra nguồn được phép |
 | `release_date_check.py` | Đối chiếu ngày chiếu của phim với TMDB (route metadata gọi), chỉ gợi ý |

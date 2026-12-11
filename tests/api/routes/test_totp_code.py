@@ -5,7 +5,7 @@ import asyncio
 import pytest
 from pyotp import TOTP
 
-from app.api.routes.settings import settings as routes
+from app.api.routes.settings import general as routes
 from app.core.errors import ValidationError
 
 SECRET = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"

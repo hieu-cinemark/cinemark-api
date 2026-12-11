@@ -8,8 +8,8 @@ from app.core.logging import get_logger
 from app.core.time import DAY_SECONDS, now_vn
 from app.services.crawl.posts import tracked_posts
 from app.services.crawl.sources import channel_profiles, priority_channels, watch_pages
-from app.services.omar import youtube_hashtag_stats
-from app.services.omar.omar_pause import get_pause as get_omar_pause
+from app.services.hashtags import youtube_hashtag_stats
+from app.services.omar.pause import get_pause as get_omar_pause
 from app.services.relevance.trend_posts import mark_showing_movies
 from app.workers.scheduler.core import KEY_PREFIX, claim, cycle_ttl, spawn
 

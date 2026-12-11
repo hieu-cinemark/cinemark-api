@@ -2,7 +2,7 @@
 
 from unittest.mock import AsyncMock
 
-from app.services.omar import omar_tiktok as ot
+from app.services.omar import tiktok as ot
 
 RAW = {"id": "v"}
 
@@ -78,7 +78,7 @@ def setup_omar_round(monkeypatch, *, api_key="key", keywords=None, usage=None, p
     monkeypatch.setattr(ot, "count_cooccur", AsyncMock())
     monkeypatch.setattr(ot, "publish_videos", publish)
     monkeypatch.setattr(ot, "fetch_hashtag_info", AsyncMock(return_value={"video_count": 10}))
-    monkeypatch.setattr(ot.omar_comments, "process_queue", AsyncMock())
+    monkeypatch.setattr(ot.comments, "process_queue", AsyncMock())
     monkeypatch.setattr(ot, "pause_after_round", pause)
     monkeypatch.setattr(ot, "_KEYWORD_GAP_SECONDS", 0.0)
     monkeypatch.setattr(ot, "_stop_requested", False)

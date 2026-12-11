@@ -1,5 +1,5 @@
 """Tab Omar trên spider-hub-dashboard: hạn mức của key, lượt đang chạy, tiến độ từng hashtag, nút Chạy ngay / Dừng
-(app/services/omar/omar_tiktok.py). Key, tổng request mỗi ngày, số request đồng thời lưu/đổi qua GET/PUT /settings/omar-api
+(app/services/omar/tiktok.py). Key, tổng request mỗi ngày, số request đồng thời lưu/đổi qua GET/PUT /settings/omar-api
 (app/api/routes/settings.py)."""
 
 from __future__ import annotations
@@ -16,7 +16,11 @@ from app.core.logging import get_logger
 from app.repositories.d1.keywords import get_enabled_keywords, get_or_create_keyword, set_keyword_enabled
 from app.schemas.omar import OmarCommentKeywordsRequest, OmarHashtagRequest
 from app.services.accounts.config_db.omar import get_omar_api_settings, omar_limits
-from app.services.omar import omar_comments, omar_fetch, omar_hashtag, omar_hashtag_stats, omar_pause, omar_tiktok
+from app.services.hashtags import hashtag as omar_hashtag
+from app.services.hashtags import tiktok_hashtag_stats
+from app.services.omar import comments as omar_comments
+from app.services.omar import fetch, pause
+from app.services.omar import tiktok as omar_tiktok
 
 logger = get_logger(__name__)
 
@@ -40,7 +44,7 @@ async def omar_status() -> dict[str, Any]:
         omar_hashtag.hashtag_progress(),
         _usage(),
         omar_tiktok.round_status_full(),
-        omar_pause.get_pause(),
+        pause.get_pause(),
         omar_comments.job_status(),
         omar_limits(),
     )
@@ -82,7 +86,7 @@ async def omar_run() -> dict[str, bool]:
     from app.workers.scheduler import trigger_omar_now
 
     # Bấm "Chạy ngay" là bỏ trạng thái dừng (vd. vừa nâng gói / đổi key) - lượt tự kiểm tra lại hạn mức.
-    await omar_pause.clear_pause()
+    await pause.clear_pause()
     started = trigger_omar_now()
     logger.info("omar_manual_run", started=started)
 
@@ -147,7 +151,7 @@ async def omar_add_hashtag(payload: OmarHashtagRequest) -> dict[str, Any]:
     # Kiểm tra trên TikTok qua Omar có lúc >12 giây (đi chung bộ giãn nhịp với lượt Omar đang chạy) - dashboard chỉ chờ
     # 15 giây. Quá EXISTS_CHECK_SECONDS thì coi như chưa biết: vẫn tạo từ khoá và cào; hashtag rỗng thì lượt cào dừng ở trang 1.
     try:
-        exists = await asyncio.wait_for(omar_fetch.hashtag_exists(tag), timeout=EXISTS_CHECK_SECONDS)
+        exists = await asyncio.wait_for(fetch.hashtag_exists(tag), timeout=EXISTS_CHECK_SECONDS)
     except TimeoutError:
         exists = None
 
@@ -172,15 +176,15 @@ async def omar_add_hashtag(payload: OmarHashtagRequest) -> dict[str, Any]:
 @router.get("/hashtags/search")
 async def omar_search_hashtags(q: str = Query(min_length=2, max_length=60)) -> dict[str, Any]:
     """Nút "Tìm hashtag liên quan" ở tab Omar: các hashtag TikTok có tên chứa `q` kèm tổng video / lượt xem, tách mục khớp
-    chính xác và các biến thể; `tracked` cho biết hashtag đã là từ khoá của một phim (omar_hashtag_stats.search)."""
-    name = omar_hashtag_stats.clean_name(q)
+    chính xác và các biến thể; `tracked` cho biết hashtag đã là từ khoá của một phim (tiktok_hashtag_stats.search)."""
+    name = tiktok_hashtag_stats.clean_name(q)
 
     if len(name) < 2:
         raise ValidationError("Invalid hashtag", error_code="hashtag_invalid")
 
     try:
         result = await asyncio.wait_for(
-            omar_hashtag_stats.search(name), timeout=omar_hashtag_stats.SEARCH_TIMEOUT_SECONDS
+            tiktok_hashtag_stats.search(name), timeout=tiktok_hashtag_stats.SEARCH_TIMEOUT_SECONDS
         )
     except TimeoutError as exc:
         raise UpstreamError("Omar did not answer the hashtag search in time", error_code="omar_search_timeout") from exc

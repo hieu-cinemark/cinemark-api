@@ -1,4 +1,4 @@
-"""Ghim hành vi enqueue_weekly_job (app/services/omar/omar_comments.py) cho đợt refactor 5.
+"""Ghim hành vi enqueue_weekly_job (app/services/omar/comments.py) cho đợt refactor 5.
 
 Từ khoá, truy vấn video, Redis giả: mỗi kịch bản ghi lại đối số truyền cho các truy vấn, trạng thái Redis sau cùng (hàng đợi,
 mốc tuần, bản ghi lượt), log và giá trị trả về, rồi so mã băm với bản chụp từ code gốc.
@@ -12,7 +12,7 @@ from datetime import UTC, datetime
 import pytest
 
 from app.core.config import settings
-from app.services.omar import omar_comments as oc
+from app.services.omar import comments as oc
 from tests.support.omar_queue import OmarQueueRedis
 from tests.support.pin_helpers import FakeLogger, digest
 

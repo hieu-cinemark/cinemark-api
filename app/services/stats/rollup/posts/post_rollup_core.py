@@ -20,7 +20,7 @@ from typing import Any
 
 from app.core.constants import SPONTANEOUS_TIERS
 from app.core.time import DAY_MS
-from app.services.ai_jobs.channels import extract_handle
+from app.services.authors.channels import extract_handle
 from app.services.stats.rollup.helper import HOUR_MS, MINUTE_MS, day_label, day_start, parse_ms
 
 CURRENT_AGE = -1

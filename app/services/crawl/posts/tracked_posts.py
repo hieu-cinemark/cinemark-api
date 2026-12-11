@@ -45,7 +45,7 @@ from app.repositories.d1.tables import (
     tracked_posts as tracked,  # bài theo dõi nhập từ sheet booking (cinemark tạo bảng)
 )
 from app.services.accounts.config_db.omar import get_omar_api_settings
-from app.services.omar.omar_budget import Pacer
+from app.services.omar.budget import Pacer
 
 logger = get_logger(__name__)
 

@@ -23,7 +23,7 @@ của nhóm chủ đề AI, không phải mục này.
 scheduler (_ai_jobs_tick, app/workers/scheduler/)
   ├─ có focus (Redis social_crawler:review_angles:focus) -> run_focus mỗi ~60 giây, chỉ phim đó, tới khi hết tokenBudget
   └─ không focus -> run_tick mỗi ~200 giây: xoay vòng phim đã qua Premiere trong 60 ngày, trần 300 lô/ngày
-        └─ analyze_next_batch(movie_id)          app/services/ai_jobs/review_angles.py
+        └─ analyze_next_batch(movie_id)          app/services/review_angles/review_angles.py
              1. _next_batch: 24 bài liên quan (FB/TikTok/Threads) đăng sau con trỏ posted_at;
                 mỗi giờ quét lại 48 giờ trước con trỏ để nhặt bài về muộn
              2. gọi Bee: prompt REVIEW_ANGLES_SYSTEM (app/ai/prompts/posts/review_angles.py)
@@ -124,7 +124,7 @@ gộp từ ≥ 2 góc thì nhờ AI đặt lại tên. Lưu bảng id cũ → id
 
 **Bước làm:**
 
-1. File mới `app/services/ai_jobs/review_angles_merge.py`.
+1. File mới `app/services/review_angles/review_angles_merge.py`.
 2. Embed bằng `app.ml.embedding.embed_texts` (e5-small, đã chuẩn hoá vector, cosine = tích vô hướng). Văn bản:
    `f"{aspect}: {name}. {description}"`.
 3. Nối cạnh khi cosine ≥ `MERGE_SIM` (bắt đầu 0,86) **và** cùng `aspect`. Riêng `tong_the` / `khuyen_xem` cho nối với
@@ -224,7 +224,7 @@ các ref cũ thì bù bằng một lượt đọc lại D1 theo id.
 
 ### 1.8 Kiểm tra trước khi bật
 
-- `pytest -q` toàn bộ (`tests/services/ai_jobs/test_ai_jobs.py` có fixture R2/Redis/D1 giả, dùng lại cho test gộp góc).
+- `pytest -q` toàn bộ (`tests/services/review_angles/test_ai_jobs.py` có fixture R2/Redis/D1 giả, dùng lại cho test gộp góc).
 - Chạy dry-run trên state thật của 2 phim (Bò Sữa Bay, Chị Chị Em Em 3), đọc tay kết quả.
 - Sao lưu `state.json` trước lần gộp thật đầu tiên:
   `wrangler r2 object get cinemark-lake/analysis/review-angles/v2/<movieId>/state.json --file backup.json --remote`.
@@ -333,7 +333,7 @@ những thứ đó.
 
 #### D. Luận điểm lan rộng (`spread.py`)
 
-Đo trên mỗi cụm B: số bài gốc, số trang/kênh (`channel_of_post` trong `app/services/ai_jobs/channels.py`), số nền
+Đo trên mỗi cụm B: số bài gốc, số trang/kênh (`channel_of_post` trong `app/services/authors/channels.py`), số nền
 tảng, thời gian lan tới 10 bài. Phần lớn là chia sẻ lại cùng một bài gốc thì ghi "một làn sóng từ nguồn chung".
 Dấu hiệu này không tự nâng trạng thái, chỉ thêm ngữ cảnh.
 
@@ -390,7 +390,7 @@ app/services/attack/
   spikes.py    A      similar.py  B      accounts.py  C      spread.py  D      claims.py  E (AI)
   verdict.py   quy tắc trạng thái
   store.py     ghi/đọc attack_signals
-app/services/ai_jobs/attack_detect.py   run_tick(): mỗi giờ, cho từng phim đang chiếu
+app/services/attack/attack_detect.py   run_tick(): mỗi giờ, cho từng phim đang chiếu
 ```
 
 - Gắn vào `ai_jobs_tick` trong `app/workers/scheduler/ai_jobs.py` như `channel_niches`

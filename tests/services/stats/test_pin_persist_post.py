@@ -14,7 +14,7 @@ import pytest
 
 from app.repositories.d1.posts import posts as posts_module
 from app.repositories.d1.sql import compile_sql
-from app.services.stats import stats_summary
+from app.services.stats import summary
 from tests.support.pin_helpers import FakeLogger, digest
 
 FIXED_NOW = datetime(2026, 12, 7, 9, 30, tzinfo=UTC)
@@ -86,7 +86,7 @@ def _run(*, draft, d1_results, configured=True, platforms=("tiktok",), call=None
     monkeypatch.setattr(posts_module, "datetime", _FrozenDatetime)
     monkeypatch.setattr(posts_module, "uuid", SimpleNamespace(uuid4=lambda: f"uuid{next(uuid_counter)}"))
     monkeypatch.setattr(posts_module, "logger", FakeLogger(events))
-    monkeypatch.setattr(stats_summary, "record_post", fake_record_post)
+    monkeypatch.setattr(summary, "record_post", fake_record_post)
 
     arguments = {
         "movie_id": "m1",

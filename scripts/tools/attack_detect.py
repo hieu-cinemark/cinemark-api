@@ -1,4 +1,4 @@
-"""Chạy tay Attack Detection (job hằng giờ nằm ở app/services/ai_jobs/attack_detect.py).
+"""Chạy tay Attack Detection (job hằng giờ nằm ở app/services/attack/attack_detect.py).
 
 Mỗi phim: tính các dấu hiệu A-E rồi ra verdict (xem docs/review-angles-va-attack.md mục 2). Chạy backfill thì ghi thêm
 data/attack_backtest/<movieId>.jsonl để thử ngưỡng.
@@ -17,8 +17,8 @@ import json
 from datetime import datetime
 
 from app.core.logging import get_logger
-from app.services.ai_jobs.attack_detect import backfill, detect, run_tick
 from app.services.attack import store
+from app.services.attack.attack_detect import backfill, detect, run_tick
 
 logger = get_logger(__name__)
 

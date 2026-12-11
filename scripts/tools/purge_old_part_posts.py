@@ -33,7 +33,7 @@ from app.repositories.d1.sql import json_values
 from app.repositories.d1.tables import comments as comments_table
 from app.repositories.d1.tables import posts as posts_table
 from app.services.relevance.cleanup import _BACKUP_TABLE_OBJECTS, _BACKUP_TABLES, _run_stmt
-from app.services.stats.stats_reconcile import subtract_deleted
+from app.services.stats.reconcile import subtract_deleted
 
 logger = get_logger(__name__)
 

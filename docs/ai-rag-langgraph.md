@@ -13,7 +13,7 @@ Tài liệu này chỉ chỗ đặt code, khung mẫu và các bẫy cần trán
 | System prompt mặc định theo task | `app/ai/prompts/defaults.py` | Task không có prompt ghi đè thì rơi về đây |
 | Embedding | `app/ml/embedding.py` | `embed_texts(list[str]) -> np.ndarray (n, 384)`, đã chuẩn hoá, model `multilingual-e5-small` |
 | Interface RAG | `app/ai/retrieval/base.py` | `Document`, `ScoredDocument`, `Embedder`, `VectorStore`, `Retriever`, `build_context` |
-| Job nền | `app/services/ai_jobs/` | Ví dụ nhiều bước: `review_angles.py` |
+| Job nền | `app/services/authors/` + `app/services/review_angles/` | Ví dụ nhiều bước: `review_angles.py` |
 
 Dữ liệu vector hiện có: file SQLite `data/comment_embeddings.sqlite` trên máy chạy job (~1,8 triệu bình luận, float16). Kho vector đã chọn: **Qdrant** (xem 1.2).
 
@@ -27,7 +27,7 @@ Chưa có: bản cài đặt `VectorStore`/`Retriever`, thư mục `graphs/`, th
 2. **Embedder**: bọc `embed_texts`. Interface `Embedder.embed` là hàm đồng bộ và trả `list[list[float]]`.
 3. **VectorStore**: cài đặt `upsert` và `search` (cả hai `async`, xem chữ ký trong `base.py`).
 4. **Retriever**: nhận câu hỏi → embed → `search` → trả `list[ScoredDocument]`.
-5. **Job nạp dữ liệu**: đọc bài/bình luận từ D1, embed, `upsert`. Đặt ở `app/services/ai_jobs/`.
+5. **Job nạp dữ liệu**: đọc bài/bình luận từ D1, embed, `upsert`. Đặt ở `app/services/authors/` + `app/services/review_angles/`.
 6. **Dùng trong task**: gọi retriever, ghép bằng `build_context`, chèn vào user prompt, gọi `runtime.call_llm`.
 
 ### 1.2 Kho vector: Qdrant
@@ -195,7 +195,7 @@ answer = await call_llm(
 - Đặt mỗi đồ thị ở `app/ai/graphs/<tên>.py` (thư mục mới, thêm `__init__.py`). Thêm `langgraph` vào `pyproject.toml`.
 - **Mọi node gọi LLM phải đi qua `runtime.call_llm` / `call_llm_json` với `task="..."`.** Không để LangGraph/LangChain tự gọi
   provider: làm vậy sẽ bỏ qua bật/tắt AI, prompt ghi đè trong `ai_settings`, retry, và số liệu chi phí ở trang Ngân sách AI.
-- Giữ node là hàm thuần nhận/trả state; phần đọc/ghi DB bọc ngoài đồ thị, ở `app/services/ai_jobs/`.
+- Giữ node là hàm thuần nhận/trả state; phần đọc/ghi DB bọc ngoài đồ thị, ở `app/services/authors/` + `app/services/review_angles/`.
 - Mỗi task mới cần: prompt trong `app/ai/prompts/`, và (nếu muốn người vận hành sửa được) khai báo trong
   `app/ai/prompts/defaults.py`.
 
@@ -264,12 +264,12 @@ trong `pyproject.toml` và đối chiếu tài liệu chính thức khi cài.
 
 ### 2.3 Chỗ nên thử đầu tiên
 
-`app/services/ai_jobs/review_angles.py` (hàm `analyze_next_batch`, khoảng 156 dòng, nhiều nhánh) là luồng nhiều bước nhất đang
+`app/services/review_angles/review_angles.py` (hàm `analyze_next_batch`, khoảng 156 dòng, nhiều nhánh) là luồng nhiều bước nhất đang
 có. Tách thành các node (chọn lô → gọi AI → kiểm tra → ghi) sẽ dễ thấy lợi ích. Giữ nguyên test cũ để so sánh kết quả.
 
 ## 3. Nối vào hệ thống
 
-1. **Job nền**: thêm hàm trong `app/services/ai_jobs/` gọi đồ thị, đăng ký vào scheduler như các job cùng thư mục.
+1. **Job nền**: thêm hàm trong `app/services/authors/` + `app/services/review_angles/` gọi đồ thị, đăng ký vào scheduler như các job cùng thư mục.
 2. **API**: thêm route ở `app/api/routes/` nếu cần gọi từ Worker/giao diện. Worker gọi cinemark-api qua `API_AUTH_KEY`
    (`X-API-Key`).
 3. **Giao diện**: nếu hiển thị kết quả, đặt hook và component ở `cinemark/apps/web/src/features/...`; Worker

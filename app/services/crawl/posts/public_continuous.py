@@ -21,7 +21,7 @@ from app.core.config import settings
 from app.core.logging import get_logger
 from app.repositories.d1.keywords import get_enabled_keywords
 from app.services.accounts.config_db.proxy_settings import crawl_setting
-from app.services.crawl.youtube_focus import prefer_hashtag_keywords
+from app.services.hashtags.youtube_focus import prefer_hashtag_keywords
 
 logger = get_logger(__name__)
 

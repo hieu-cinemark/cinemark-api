@@ -1,4 +1,4 @@
-"""Ghim hành vi run_omar_round (app/services/omar/omar_tiktok.py) cho đợt refactor 5: kết quả trả về, thống kê, log và lời gọi
+"""Ghim hành vi run_omar_round (app/services/omar/tiktok.py) cho đợt refactor 5: kết quả trả về, thống kê, log và lời gọi
 tạm dừng theo từng kịch bản (dùng lại phụ thuộc giả của tests/support/omar_round.py)."""
 
 import asyncio
@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from app.services.omar import omar_tiktok as ot
+from app.services.omar import tiktok as ot
 from tests.support.omar_round import RAW, setup_omar_round
 from tests.support.pin_helpers import FakeLogger, digest
 

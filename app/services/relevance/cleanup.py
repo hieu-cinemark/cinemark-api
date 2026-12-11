@@ -54,7 +54,7 @@ from app.services.accounts.config_db.cleanup import (
     record_cleanup_run_start,
 )
 from app.services.relevance.relevance_rules import film_context_reason
-from app.services.stats.stats_reconcile import subtract_deleted
+from app.services.stats.reconcile import subtract_deleted
 
 logger = get_logger(__name__)
 

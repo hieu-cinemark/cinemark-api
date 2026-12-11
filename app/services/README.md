@@ -5,8 +5,10 @@ Nghiệp vụ của service, gọi xuống `repositories`, `clients` và `ai`. L
 | Thư mục | Nội dung |
 |---|---|
 | `crawl/` | Lịch cào, làn Facebook, hàng đợi, bình luận, trang nguồn, bài booking |
-| `ai_jobs/` | Job AI nền: nhãn tác giả, niche kênh, Review Angles, Attack Detection hằng giờ |
-| `attack/` | Attack Detection: dấu hiệu chê dồn dập / chê giống nhau, quy tắc trạng thái, bảng `attack_signals` |
+| `authors/` | Job AI nền về tác giả và kênh: tầng tác giả, mô hình local, niche kênh, tách handle |
+| `review_angles/` | Review Angles: gom góc nhìn từ bài sau Premiere |
+| `hashtags/` | Cào hashtag theo yêu cầu, quy mô hashtag TikTok/YouTube, ưu tiên hashtag cho YouTube |
+| `attack/` | Attack Detection (kèm job hằng giờ `attack_detect.py`): dấu hiệu chê dồn dập / chê giống nhau, quy tắc trạng thái, bảng `attack_signals` |
 | `discovery/` | AI tìm thêm hashtag và câu tìm kiếm |
 | `omar/` | Cào TikTok qua Omar API |
 | `accounts/` | Tài khoản, proxy, phiên đăng nhập, sức khoẻ tài khoản |

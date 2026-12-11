@@ -16,7 +16,7 @@ logger = get_logger(__name__)
 
 # Redis khoá chung với spider-hub (cùng prefix social_crawler:). Spider: list top hashtag đi kèm sau mỗi lượt crawl
 # (constants/tiktok.py RELATED_HASHTAGS_KEY_TMPL). Omar: hash hashtag -> số video, cộng dồn qua các lượt
-# (app/services/omar/omar_tiktok.py) - giữ nguyên dấu, chữ thường.
+# (app/services/omar/tiktok.py) - giữ nguyên dấu, chữ thường.
 SPIDER_RELATED_KEY_TMPL = f"{REDIS_KEY_PREFIX}tiktok:related_hashtags:{{keyword_id}}"
 OMAR_COOCCUR_KEY_TMPL = f"{REDIS_KEY_PREFIX}omar:cooccur:{{keyword_id}}"
 # Hashtag Omar thấy đi kèm từ chừng này video trở lên mới tính là liên quan; tối đa chừng này mỗi từ khoá.
@@ -27,7 +27,7 @@ OMAR_RELATED_PER_KEYWORD = 15
 async def related_hashtags_for_keywords(keyword_ids: list[str]) -> dict[str, list[dict[str, Any]]]:
     """Hashtag TikTok xuất hiện cùng hashtag của từng từ khoá - gộp từ spider-hub (list sau mỗi lượt crawl) và Omar
     (số video cộng dồn), cùng tag (không phân biệt hoa thường) lấy count lớn hơn. Dùng chung cho chip duyệt trên
-    dashboard (stats_summary) (AI duyệt hashtag đã bỏ 17/11/2026). Thiếu Redis / key rỗng = chưa có gì."""
+    dashboard (services/stats/summary) (AI duyệt hashtag đã bỏ 17/11/2026). Thiếu Redis / key rỗng = chưa có gì."""
 
     if not keyword_ids:
         return {}
@@ -80,9 +80,9 @@ async def related_hashtags_for_keywords(keyword_ids: list[str]) -> dict[str, lis
 async def get_post_counts_by_platform() -> list[dict[str, Any]]:
     """Tổng số bài đã ingest theo nền tảng, cộng thời điểm crawl gần nhất và số ingest hôm
     nay so với hôm qua. Đọc bảng tổng hợp sẵn stats_platform_daily (xem
-    app/services/stats/stats_summary.py) - COUNT(*) toàn bộ posts qua D1 HTTP quá chậm cho
+    app/services/stats/summary.py) - COUNT(*) toàn bộ posts qua D1 HTTP quá chậm cho
     trang Overview."""
-    from app.services.stats.stats_summary import get_post_counts_by_platform as _from_summary
+    from app.services.stats.summary import get_post_counts_by_platform as _from_summary
 
     return await _from_summary()
 
@@ -90,7 +90,7 @@ async def get_post_counts_by_platform() -> list[dict[str, Any]]:
 async def get_post_timeseries(days: int) -> list[dict[str, Any]]:
     """Số bài theo ngày của từng nền tảng trong `days` ngày gần nhất - từ bảng tổng hợp
     stats_platform_daily."""
-    from app.services.stats.stats_summary import get_post_timeseries as _from_summary
+    from app.services.stats.summary import get_post_timeseries as _from_summary
 
     return await _from_summary(days)
 
@@ -98,14 +98,14 @@ async def get_post_timeseries(days: int) -> list[dict[str, Any]]:
 async def get_comment_counts_by_platform() -> list[dict[str, Any]]:
     """Tổng số comment đã ingest theo nền tảng - cùng dạng với get_post_counts_by_platform,
     từ stats_platform_daily."""
-    from app.services.stats.stats_summary import get_comment_counts_by_platform as _from_summary
+    from app.services.stats.summary import get_comment_counts_by_platform as _from_summary
 
     return await _from_summary()
 
 
 async def get_comment_timeseries(days: int) -> list[dict[str, Any]]:
     """Số comment theo ngày của từng nền tảng trong `days` ngày gần nhất."""
-    from app.services.stats.stats_summary import get_comment_timeseries as _from_summary
+    from app.services.stats.summary import get_comment_timeseries as _from_summary
 
     return await _from_summary(days)
 
@@ -113,6 +113,6 @@ async def get_comment_timeseries(days: int) -> list[dict[str, Any]]:
 async def get_keyword_volume(platform: str | None = None) -> list[dict[str, Any]]:
     """Tổng số bài/comment theo từng từ khoá tìm kiếm cộng số ingest hôm nay so với hôm qua
     - từ bảng tổng hợp stats_keyword_daily."""
-    from app.services.stats.stats_summary import get_keyword_volume as _from_summary
+    from app.services.stats.summary import get_keyword_volume as _from_summary
 
     return await _from_summary(platform)

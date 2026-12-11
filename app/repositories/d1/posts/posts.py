@@ -340,7 +340,7 @@ class PostRepository:
 
         if changed:
             await _snapshot(existing["id"], scraped_at, engagement)
-        from app.services.stats.stats_summary import record_post
+        from app.services.stats.summary import record_post
 
         await record_post(platform=platform, keyword_id=existing.get("keyword_id"), scraped_at=scraped_at, is_new=False)
 
@@ -499,7 +499,7 @@ async def _insert_new_post(
         return False
     await _snapshot(post_id, scraped_at, engagement)
     await _save_transcript(platform, external_id, draft, relevance_label, saved_fields["keyword_match"])
-    from app.services.stats.stats_summary import record_post
+    from app.services.stats.summary import record_post
 
     await record_post(platform=platform, keyword_id=keyword_id, scraped_at=scraped_at, is_new=True)
 
@@ -568,7 +568,7 @@ async def _update_existing_post(
     if changed:
         await _snapshot(post_id, scraped_at, engagement)
     await _save_transcript(platform, external_id, draft, relevance_label, saved_fields["keyword_match"])
-    from app.services.stats.stats_summary import record_post
+    from app.services.stats.summary import record_post
 
     await record_post(platform=platform, keyword_id=keyword_id, scraped_at=scraped_at, is_new=False)
 

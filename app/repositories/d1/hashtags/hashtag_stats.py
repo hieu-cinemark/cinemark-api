@@ -1,6 +1,6 @@
 """Bản chụp hằng ngày quy mô hashtag TikTok (tổng video / lượt xem do TikTok báo) trong D1 dùng chung với Cinemark Worker.
 
-Producer là cinemark-api (job hằng ngày, app/services/omar/omar_hashtag_stats.py); Worker đọc để vẽ thẻ "Quy mô TikTok" và biểu
+Producer là cinemark-api (job hằng ngày, app/services/hashtags/tiktok_hashtag_stats.py); Worker đọc để vẽ thẻ "Quy mô TikTok" và biểu
 đồ tăng trưởng ở Social Topic. Mỗi (ngày, từ khoá) một dòng; chạy lại trong ngày thì ghi đè."""
 
 from sqlalchemy import func, select

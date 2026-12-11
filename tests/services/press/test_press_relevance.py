@@ -2,7 +2,7 @@
 
 import pytest
 
-from app.services.press import press_relevance as rel
+from app.services.press import relevance as rel
 
 
 def test_aliases_cover_original_title_and_main_part():

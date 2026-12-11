@@ -1,4 +1,4 @@
-"""Omar API: lượt hashtag TikTok (app/services/omar/omar_tiktok.py) chạy liên tục khi key đúng + xếp hàng bình luận hằng ngày."""
+"""Omar API: lượt hashtag TikTok (app/services/omar/tiktok.py) chạy liên tục khi key đúng + xếp hàng bình luận hằng ngày."""
 
 from __future__ import annotations
 
@@ -6,13 +6,14 @@ from app.clients.databases.redis import get_redis_client
 from app.core.config import settings
 from app.core.logging import get_logger
 from app.core.time import now_vn
-from app.services.omar import omar_comments, omar_hashtag_stats
-from app.services.omar.omar_pause import clear_pause as clear_omar_pause
-from app.services.omar.omar_pause import get_pause as get_omar_pause
-from app.services.omar.omar_pause import pause_over as omar_pause_over
-from app.services.omar.omar_tiktok import claim_round as claim_omar_round
-from app.services.omar.omar_tiktok import is_running as omar_is_running
-from app.services.omar.omar_tiktok import run_omar_round_tracked
+from app.services.hashtags import tiktok_hashtag_stats
+from app.services.omar import comments
+from app.services.omar.pause import clear_pause as clear_omar_pause
+from app.services.omar.pause import get_pause as get_omar_pause
+from app.services.omar.pause import pause_over as omar_pause_over
+from app.services.omar.tiktok import claim_round as claim_omar_round
+from app.services.omar.tiktok import is_running as omar_is_running
+from app.services.omar.tiktok import run_omar_round_tracked
 from app.workers.scheduler.core import KEY_PREFIX, spawn
 
 logger = get_logger(__name__)
@@ -31,7 +32,7 @@ async def _enqueue_weekly_comments(week: str) -> None:
     # Chạy nền: xếp hàng bình luận tuần mất lâu hơn một tick (một truy vấn D1 mỗi hashtag) - chạy trong tick thì bị cắt và
     # chặn luôn việc mở lượt Omar (lỗi 2026-10-12).
     try:
-        await omar_comments.enqueue_weekly_job(week=week)
+        await comments.enqueue_weekly_job(week=week)
     except Exception as exc:  # noqa: BLE001 - khoá hết hạn sau 15 phút, tick sau thử lại
         logger.error("omar_comments_enqueue_failed", error=exc)
 
@@ -53,8 +54,8 @@ async def omar_tick() -> None:
     now = now_vn()
 
     try:
-        if await omar_comments.weekly_enqueue_due(now):
-            spawn(_enqueue_weekly_comments(omar_comments.iso_week(now)))
+        if await comments.weekly_enqueue_due(now):
+            spawn(_enqueue_weekly_comments(comments.iso_week(now)))
     except Exception as exc:  # noqa: BLE001 - tick sau thử lại
         logger.error("omar_comments_enqueue_failed", error=exc)
 
@@ -88,7 +89,7 @@ async def omar_tick() -> None:
 
 async def _run_hashtag_stats() -> None:
     try:
-        await omar_hashtag_stats.snapshot_all()
+        await tiktok_hashtag_stats.snapshot_all()
     except Exception as exc:  # noqa: BLE001 - bản chụp hôm nay hỏng thì ngày mai chụp lại
         logger.error("omar_hashtag_stats_job_failed", error=exc)
 
@@ -97,5 +98,5 @@ async def hashtag_stats_tick() -> None:
     """Mỗi ngày một lần (từ 06:00 giờ Việt Nam): chụp tổng video / lượt xem của các hashtag TikTok đang theo dõi cho biểu đồ
     tăng trưởng ở Social Topic. Chạy nền để không chiếm nhịp."""
 
-    if await omar_hashtag_stats.snapshot_due(now_vn()):
+    if await tiktok_hashtag_stats.snapshot_due(now_vn()):
         spawn(_run_hashtag_stats())

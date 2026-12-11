@@ -19,7 +19,7 @@ class D1Settings(BaseModel):
     cloudflare_d1_database_id: str | None = None
 
     # Hai database D1 khác của Worker cinemark (cùng tài khoản): "app" = cinemark-db (nhãn tác giả, author_ai_*), "config"
-    # = cinemark-config-db (settings). Dùng cho các job AI chuyển từ Worker sang (app/services/ai_jobs, 10/11/2026); thiếu
+    # = cinemark-config-db (settings). Dùng cho các job AI chuyển từ Worker sang (app/services/authors, app/services/review_angles, 10/11/2026); thiếu
     # thì các job đó tự bỏ qua. Lấy id trong wrangler.toml của repo cinemark.
     cloudflare_d1_app_database_id: str | None = None
     cloudflare_d1_config_database_id: str | None = None

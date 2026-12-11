@@ -7,7 +7,7 @@ import re
 import pytest
 
 from app.repositories.d1 import sql as d1_sql
-from app.services.ai_jobs import review_angles
+from app.services.review_angles import review_angles
 
 
 class FakeRedis:

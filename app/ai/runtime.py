@@ -133,7 +133,7 @@ async def call_llm_json(
 ) -> tuple[Any, str]:
     """Gọi LLM và parse JSON. Trả (dữ liệu hoặc None, nội dung thô); không raise.
 
-    Dùng cho job nền (app/services/ai_jobs): lỗi provider hay JSON hỏng đều coi là một lượt hỏng để bên gọi tự xử lý.
+    Dùng cho job nền (app/services/authors, app/services/review_angles): lỗi provider hay JSON hỏng đều coi là một lượt hỏng để bên gọi tự xử lý.
     Chạy cả khi bộ phân loại ingest đang tắt AI (force=True).
     """
 

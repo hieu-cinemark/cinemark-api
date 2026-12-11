@@ -32,7 +32,7 @@ def _run_persist(monkeypatch, platform, draft, existing):
     monkeypatch.setattr(posts_repo, "_snapshot", noop)
     monkeypatch.setattr(posts_repo, "_save_transcript", noop)
     monkeypatch.setattr(posts_repo, "registered_platforms", lambda: {platform})
-    monkeypatch.setattr("app.services.stats.stats_summary.record_post", noop)
+    monkeypatch.setattr("app.services.stats.summary.record_post", noop)
     repo = posts_repo.post_repo
     ok = asyncio.run(repo.persist_post(movie_id="m", keyword_id="k", keyword="kw", platform=platform, draft=draft))
     assert ok

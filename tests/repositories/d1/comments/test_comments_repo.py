@@ -27,7 +27,7 @@ def fake_d1(monkeypatch):
     async def fake_record_comment(**kwargs):
         calls.append(("record_comment", [], kwargs))
 
-    monkeypatch.setattr("app.services.stats.stats_summary.record_comment", fake_record_comment)
+    monkeypatch.setattr("app.services.stats.summary.record_comment", fake_record_comment)
     return calls, answers
 
 

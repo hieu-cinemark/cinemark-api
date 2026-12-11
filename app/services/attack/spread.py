@@ -5,8 +5,8 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from app.services.ai_jobs.channels import channel_of_post
 from app.services.attack.signals import Signal
+from app.services.authors.channels import channel_of_post
 
 MIN_CHANNELS, MIN_PLATFORMS = 3, 2
 COMMON_SOURCE_SHARE = 0.6

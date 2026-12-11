@@ -9,5 +9,5 @@ Route xác thực, kiểm tra đầu vào, gọi nghiệp vụ và trả phản 
 | `connectors/` | Route tích hợp phim, metadata và Omar |
 | `features/` | Tìm kiếm tư liệu và thống kê |
 | `platforms/` | Từ khóa và yêu cầu thu thập theo mạng xã hội |
-| `settings/` | Tài khoản, proxy, cấu hình AI và lịch thu thập |
+| `settings/` | `general.py` (tài khoản, proxy, lịch thu thập), `ai.py` (cấu hình AI), `cookies.py` (kiểm tra cookie), `importing.py` (nhập hàng loạt), `ops.py` (vận hành, Omar) |
 | `utils/` | Health, tác vụ và log vận hành |

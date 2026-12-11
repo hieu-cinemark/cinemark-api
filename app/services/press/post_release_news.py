@@ -16,7 +16,7 @@ from app.repositories.d1 import press_reviews
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import movies
 from app.schemas.research import GoogleNewsRequest
-from app.services.press import google_news, news_articles, press_groups, press_relevance
+from app.services.press import google_news, groups, news_articles, relevance
 
 logger = get_logger(__name__)
 INTERVAL = timedelta(days=3)
@@ -93,14 +93,14 @@ async def refresh_news(movie_id: str, *, force: bool = False) -> dict:
         if (
             not force
             and old
-            and old["data"].get("groups_version") == press_groups.GROUPS_VERSION
+            and old["data"].get("groups_version") == groups.GROUPS_VERSION
             and datetime.fromisoformat(old["nextRefreshAt"]) > now()
         ):
             if old["data"].get("extraction_version") != 1:
                 previous_id = old["snapshotId"]
                 old["data"]["analysis_sources"] = old["data"].get("analysis_sources", [])[: news_articles.MAX_ARTICLES]
                 await news_articles.enrich(old["data"]["analysis_sources"])
-                press_groups.sync_enriched(old["data"])
+                groups.sync_enriched(old["data"])
                 old["data"]["analysis_input"] = news_articles.analysis_input(
                     movie["title"], old["data"]["analysis_sources"]
                 )
@@ -119,7 +119,7 @@ async def refresh_news(movie_id: str, *, force: bool = False) -> dict:
             )
         # Giãn retry khi quota/mạng lỗi, không gọi lại ở mỗi nhịp scheduler.
         await cache.set(PREFIX + movie_id + ":retry", "1", ex=3600)
-        name = press_relevance.search_title(movie["title"])
+        name = relevance.search_title(movie["title"])
         query = f'phim "{name}" đánh giá'
         news_query = f'phim "{name}" review'
         # Chưa cấu hình nguồn kết quả web (SearXNG / key SerpApi) thì chỉ có phần tin báo (Google News RSS).
@@ -130,12 +130,12 @@ async def refresh_news(movie_id: str, *, force: bool = False) -> dict:
             google_news.search(GoogleNewsRequest(q=news_query, no_cache=force)),
         )
         data["collection_queries"] = [query, news_query]
-        since = press_relevance.published_since(movie.get("released_at"))
+        since = relevance.published_since(movie.get("released_at"))
         data["relevance_since"] = since
         await _keep_this_movie(movie["title"], news_query, data, press, since)
-        press_groups.select_groups(data, press)
+        groups.select_groups(data, press)
         await news_articles.enrich(data["analysis_sources"])
-        press_groups.sync_enriched(data)
+        groups.sync_enriched(data)
         data["analysis_input"] = news_articles.analysis_input(movie["title"], data["analysis_sources"])
         data["extraction_version"] = 1
         snapshot = now()
@@ -161,9 +161,9 @@ async def refresh_news(movie_id: str, *, force: bool = False) -> dict:
 
 
 async def _keep_this_movie(title: str, news_query: str, data: dict, press: dict, since: str | None = None) -> None:
-    """Bỏ bài về phim khác (press_relevance). Còn ít tin đúng phim thì lật thêm trang tin (RSS miễn phí) cho đủ."""
-    news_items = press_groups.flatten(press.get("news_results", []))
-    aliases = press_relevance.title_aliases(title)
+    """Bỏ bài về phim khác (relevance). Còn ít tin đúng phim thì lật thêm trang tin (RSS miễn phí) cho đủ."""
+    news_items = groups.flatten(press.get("news_results", []))
+    aliases = relevance.title_aliases(title)
     next_start = google_news.RSS_PAGE_SIZE
     pagination = press.get("serpapi_pagination")
 
@@ -171,15 +171,15 @@ async def _keep_this_movie(title: str, news_query: str, data: dict, press: dict,
         settings.google_news_provider == "rss"
         and pagination
         and next_start <= google_news.RSS_PAGE_SIZE * EXTRA_NEWS_PAGES
-        and sum(press_relevance.headline_matches(item, aliases) for item in news_items) < MIN_NEWS_ON_TOPIC
+        and sum(relevance.headline_matches(item, aliases) for item in news_items) < MIN_NEWS_ON_TOPIC
     ):
         page = await google_news.search(GoogleNewsRequest(q=news_query, start=next_start))
-        news_items += press_groups.flatten(page.get("news_results", []))
+        news_items += groups.flatten(page.get("news_results", []))
         pagination = page.get("serpapi_pagination")
         next_start += google_news.RSS_PAGE_SIZE
-    press["news_results"] = await press_relevance.keep_relevant(title, news_items, since=since)
-    data["organic_results"] = await press_relevance.keep_relevant(
-        title, press_groups.flatten(data.get("organic_results", [])), since=since
+    press["news_results"] = await relevance.keep_relevant(title, news_items, since=since)
+    data["organic_results"] = await relevance.keep_relevant(
+        title, groups.flatten(data.get("organic_results", [])), since=since
     )
     # top_stories của SerpApi không lọc được riêng; bỏ để không lẫn phim khác.
     data.pop("top_stories", None)

@@ -50,7 +50,7 @@ def _setup(monkeypatch, redis, keywords):
         return switch["on"] if name == "youtube_continuous" else False
 
     monkeypatch.setattr(pc, "crawl_setting", setting)
-    monkeypatch.setattr("app.services.crawl.youtube_focus.crawl_setting", setting)
+    monkeypatch.setattr("app.services.hashtags.youtube_focus.crawl_setting", setting)
     monkeypatch.setattr(pc.settings, "youtube_continuous_batch", 2)
     monkeypatch.setattr(pc.settings, "youtube_continuous_min_gap_hours", 3)
     published.switch = switch

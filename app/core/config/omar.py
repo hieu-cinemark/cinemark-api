@@ -13,7 +13,7 @@ class OmarSettings(BaseModel):
     # trong .env. Base URL ghi đè được trong .env khi cần.
     omar_api_base_url: str = "https://dev.omar-thing.site/api/v1"
 
-    # Lượt cào hashtag TikTok mỗi giờ (app/services/omar/omar_tiktok.py), ở phút này của mỗi giờ (lệch lượt comment ở
+    # Lượt cào hashtag TikTok mỗi giờ (app/services/omar/tiktok.py), ở phút này của mỗi giờ (lệch lượt comment ở
     # phút 5). Mỗi hashtag cào tới hết, con trỏ lưu trong Redis. Ngân sách: phần còn lại của hạn mức ngày của gói (GET /usage)
     # trừ omar_daily_reserve để chừa cho chạy tay, trần omar_requests_per_hour (0 = không trần riêng). Hashtag đã cào hết
     # được cào lại từ đầu sau omar_recrawl_days ngày (mặc định 1 từ 19/11/2026: mỗi ngày, ưu tiên cùng hashtag đang cào). Giới hạn mỗi phút theo gói (Lite 10, Basic 40, Pro 70, Premium+ 150,
@@ -27,11 +27,11 @@ class OmarSettings(BaseModel):
     # Số request Omar chạy song song (mỗi worker một hashtag); nhịp bắt đầu vẫn rải theo giới hạn mỗi phút của gói.
     omar_concurrency: int = 8
 
-    # Video Omar đã gửi lên raw_posts trong chừng này giờ thì không gửi lại (0 = luôn gửi) - xem omar_seen.claim_unseen.
+    # Video Omar đã gửi lên raw_posts trong chừng này giờ thì không gửi lại (0 = luôn gửi) - xem seen.claim_unseen.
     omar_republish_hours: float = 48
     omar_recrawl_days: int = 1
 
-    # Bình luận TikTok qua Omar (app/services/omar/omar_comments.py): mỗi ngày (omar_comments_cadence="daily") hoặc mỗi tuần
+    # Bình luận TikTok qua Omar (app/services/omar/comments.py): mỗi ngày (omar_comments_cadence="daily") hoặc mỗi tuần
     # vào thứ omar_comments_weekday (0 = thứ Hai), lúc omar_comments_time giờ VN, mỗi hashtag lấy omar_comments_top_per_hashtag
     # video đăng trong 7 ngày qua, tương tác cao nhất, cào HẾT bình luận (kèm trả lời nếu omar_comments_replies). Hàng đợi chạy
     # song song với phần hashtag của mỗi lượt Omar. Chạy mỗi ngày thì chỉ lấy video Omar chưa cào, hoặc đã cào nhưng

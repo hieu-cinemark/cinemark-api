@@ -2,7 +2,7 @@
 
 Nhãn: author_classifications (database D1 "app"), `fan` gộp vào `outsider`, BỎ nhãn do chính mô hình áp (model =
 local:author_tier) để lần train sau không học lại cái sai của mình. Nhãn không ghi nền tảng áp cho mọi nền tảng có handle đó.
-Đặc trưng: app/services/ai_jobs/author_model.group_authors - đúng hàm job gắn nhãn hằng ngày dùng.
+Đặc trưng: app/services/authors/author_model.group_authors - đúng hàm job gắn nhãn hằng ngày dùng.
 
 Chỉ đọc D1 (theo trang, có nghỉ). Ghi data/author_tiers/dataset.jsonl (tác giả có nhãn) và unlabeled.jsonl.
 
@@ -18,7 +18,7 @@ from collections import Counter
 from pathlib import Path
 
 from app.core.logging import get_logger
-from app.services.ai_jobs.author_model import group_authors, load_labels, load_posts, load_profiles
+from app.services.authors.author_model import group_authors, load_labels, load_posts, load_profiles
 
 logger = get_logger(__name__)
 

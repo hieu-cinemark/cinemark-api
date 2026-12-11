@@ -70,7 +70,7 @@ def _existing(**counts):
 async def _update(fake: _FakeD1, **counts) -> bool:
     with (
         patch.object(d1_sql, "d1_query", fake),
-        patch("app.services.stats.stats_summary.record_post", AsyncMock()),
+        patch("app.services.stats.summary.record_post", AsyncMock()),
     ):
         return await posts_repo.post_repo.update_post_engagement("facebook", "e1", **counts)
 

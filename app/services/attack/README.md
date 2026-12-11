@@ -27,7 +27,7 @@ cùng dữ liệu luôn ra cùng kết quả, giải thích được với nhà 
 comments (D1) --nhịp 10 phút--> movie_comment_hourly (repositories/d1/comments/comment_hourly.py)
                                            |                               comment_embeddings.sqlite (timer cinemark-embed)
                                            v                                          |
-   ai_jobs/attack_detect.detect() --data.py đọc--> spikes.py (A: chê dồn dập)  +  similar.py (B: chê giống nhau)
+   attack_detect.detect() --data.py đọc--> spikes.py (A: chê dồn dập)  +  similar.py (B: chê giống nhau)
                                            |
                                            v
                        verdict.decide() --> store.save() --> bảng D1 attack_signals --> Worker cinemark --> tab Attack Detection
@@ -42,7 +42,7 @@ trùng khoảng giờ). Độ tin cậy (`high|medium|low`) theo độ phủ d�
 - **Chỉnh ngưỡng**: hằng số đầu `spikes.py` / `similar.py` / `verdict.py`. Chưa thử trên dữ liệu cũ (Bước 4 trong tài liệu) nên ngưỡng
   hiện là đề xuất; chỉnh xong phải cập nhật test `tests/services/attack/test_attack.py`.
 - **Thêm dấu hiệu mới** (đã có A-E; làm theo cách C/D/E trong `accounts.py`, `spread.py`, `claims.py`): file mới trả `Signal` (`signals.py`), thêm vào danh
-  sách trong `ai_jobs/attack_detect.detect`, thêm câu giải thích trong `verdict._reason`, và kiểu `AttackSignal` bên Worker
+  sách trong `attack_detect.detect`, thêm câu giải thích trong `verdict._reason`, và kiểu `AttackSignal` bên Worker
   (`cinemark/packages/contracts/src/types/attackDetection.ts`).
 - **Đổi cột `attack_signals`**: sửa `store.py` VÀ `cinemark/apps/api/src/services/socialTopic/attack.ts` - deploy cinemark-api trước, Worker sau.
 

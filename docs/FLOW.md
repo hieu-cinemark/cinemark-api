@@ -52,7 +52,7 @@ khía cạnh, giai đoạn khán giả KHÔNG gán lúc ingest mà bởi các l�
 
 | Loại | Ở đâu | Chạy bằng |
 |---|---|---|
-| Job AI gọi LLM (Bee): nhãn tác giả, niche kênh, Review Angles | `app/services/ai_jobs/` | nhịp `ai_jobs` trong scheduler |
+| Job AI gọi LLM (Bee): nhãn tác giả, niche kênh, Review Angles | `app/services/authors/` + `app/services/review_angles/` | nhịp `ai_jobs` trong scheduler |
 | Gắn nhãn bằng model ViSoBERT tại chỗ (cảm xúc, khía cạnh, giai đoạn) | `scripts/jobs/*_label.py` | timer systemd `cinemark-visobert`, `cinemark-aspects` |
 | Embedding bình luận (e5) | `scripts/jobs/embed_comments.py` | timer `cinemark-embed` |
 | Gom nhóm bình luận + đặt tên + tổng kết (Social Topic) | `scripts/jobs/topic_clusters.py` | timer `cinemark-clusters` (03:30) |
@@ -69,7 +69,7 @@ vào `max_tokens`, nên client tự cộng thêm hạn mức khi provider có `r
 1. `app/workers/ingest_consumer/main.py` `handle_post` (thấy cả chuỗi lọc/ghi) -> `app/services/crawl/queue/platforms.py`.
 2. `app/workers/scheduler/__init__.py` (`TICKS`) -> README thư mục đó.
 3. `app/repositories/d1/README.md` + `tables.py` (các bảng) -> `sql.py` (cách gọi D1).
-4. Một job AI tiêu biểu: `app/services/ai_jobs/review_angles.py` + `app/ai/tasks/posts/review_angles.py` + `app/ai/prompts/posts/review_angles.py`.
+4. Một job AI tiêu biểu: `app/services/review_angles/review_angles.py` + `app/ai/tasks/posts/review_angles.py` + `app/ai/prompts/posts/review_angles.py`.
 5. `app/api/routes/` khi cần biết dashboard gọi gì.
 
 ## 5. Quy ước dữ liệu (D1)
@@ -90,7 +90,7 @@ vào `max_tokens`, nên client tự cộng thêm hạn mức khi provider có `r
 | Muốn | Làm |
 |---|---|
 | Thêm nhịp lịch | `async def x_tick()` + một dòng trong `TICKS` (README `scheduler/`) |
-| Thêm job AI | file trong `app/services/ai_jobs/` (logic) + `app/ai/prompts/` (prompt) + `app/ai/tasks/` (parse, hàm thuần); gọi `call_llm_json`; gắn vào `ai_jobs_tick` |
+| Thêm job AI | file trong `app/services/authors/` + `app/services/review_angles/` (logic) + `app/ai/prompts/` (prompt) + `app/ai/tasks/` (parse, hàm thuần); gọi `call_llm_json`; gắn vào `ai_jobs_tick` |
 | Thêm bảng D1 | Khai ở Drizzle + migration của cinemark, chạy `python -m scripts.tools.gen_d1_tables`, thêm alias vào `app/repositories/d1/tables.py` (Python không CREATE/ALTER); test bằng SQLite trong bộ nhớ (mẫu `tests/repositories/d1/test_comment_hourly.py`) |
 | Thêm cài đặt chỉnh từ dashboard | Chỉ `ProxySettings` trong `app/schemas/settings.py` (khoá + mặc định + giới hạn) + form dashboard. Khi khởi động, cinemark-api ghi khoá mới vào dòng `proxy_settings`; spider-hub đọc bằng `get_setting("khoá")`, ở đây đọc bằng `await crawl_setting("khoá")`. Deploy cinemark-api TRƯỚC spider-hub |
 | Thêm nền tảng | mapper bài/bình luận trong `app/services/crawl/queue/platforms.py` + job bên spider-hub |

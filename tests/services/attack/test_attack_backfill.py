@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime, timedelta
 
-from app.services.ai_jobs.attack_detect import backfill_points
+from app.services.attack.attack_detect import backfill_points
 
 T0 = datetime(2026, 11, 1, tzinfo=UTC)
 STEP = timedelta(hours=6)

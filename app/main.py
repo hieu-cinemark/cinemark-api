@@ -23,10 +23,10 @@ from app.api.routes.platforms.facebook import router as facebook_router
 from app.api.routes.platforms.threads import router as threads_router
 from app.api.routes.platforms.tiktok import router as tiktok_router
 from app.api.routes.platforms.youtube import router as youtube_router
-from app.api.routes.settings.settings import router as settings_router
-from app.api.routes.settings.settings_ai import router as settings_ai_router
-from app.api.routes.settings.settings_import import router as settings_import_router
-from app.api.routes.settings.settings_ops import router as settings_ops_router
+from app.api.routes.settings.ai import router as settings_ai_router
+from app.api.routes.settings.general import router as settings_router
+from app.api.routes.settings.importing import router as settings_import_router
+from app.api.routes.settings.ops import router as settings_ops_router
 from app.api.routes.utils.health import router as health_router
 from app.api.routes.utils.jobs import router as jobs_router
 from app.api.routes.utils.logs import router as logs_router

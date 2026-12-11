@@ -2,8 +2,8 @@ import asyncio
 import json
 import time
 
-from app.services.stats import stats_cache as stats_routes
-from app.services.stats import stats_reconcile
+from app.services.stats import cache as stats_routes
+from app.services.stats import reconcile
 
 
 class _FakeRedis:
@@ -71,8 +71,8 @@ def test_reconcile_recent_days_overwrites_without_deleting(monkeypatch):
         executed.append((sql, params))
         return []
 
-    monkeypatch.setattr(stats_reconcile, "run_stats_query", fake_q)
-    assert asyncio.run(stats_reconcile.reconcile_recent_days(2))
+    monkeypatch.setattr(reconcile, "run_stats_query", fake_q)
+    assert asyncio.run(reconcile.reconcile_recent_days(2))
     assert len(executed) == 4
     assert not any("DELETE" in sql for sql, _ in executed)
     assert all("DO UPDATE SET" in sql and "+ excluded" not in sql for sql, _ in executed)
@@ -86,6 +86,6 @@ def test_reconcile_stops_on_failed_step(monkeypatch):
     async def no_alert(*args, **kwargs):
         return None
 
-    monkeypatch.setattr(stats_reconcile, "run_stats_query", failing_q)
-    monkeypatch.setattr(stats_reconcile, "note_rollup_failure", no_alert)  # báo lỗi rollup ghi Redis - không chạm thật
-    assert asyncio.run(stats_reconcile.reconcile_recent_days(2)) is False
+    monkeypatch.setattr(reconcile, "run_stats_query", failing_q)
+    monkeypatch.setattr(reconcile, "note_rollup_failure", no_alert)  # báo lỗi rollup ghi Redis - không chạm thật
+    assert asyncio.run(reconcile.reconcile_recent_days(2)) is False

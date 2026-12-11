@@ -6,7 +6,7 @@ from fastapi import APIRouter, Query
 
 from app.clients.connectors import google as google_free
 from app.schemas.research import GoogleNewsRequest
-from app.services.press import google_news, post_release_news, press_paging
+from app.services.press import google_news, paging, post_release_news
 
 router = APIRouter(prefix="/research", tags=["research"])
 
@@ -93,4 +93,4 @@ async def more_movie_news(movie_id: str, page: int = 2, max_pages: int = 6, sour
     `source_offset` là số bài đã giao ở lượt trước để số nguồn không bị lặp.
     """
 
-    return await press_paging.more_pages(movie_id, page=page, max_pages=max_pages, source_offset=source_offset)
+    return await paging.more_pages(movie_id, page=page, max_pages=max_pages, source_offset=source_offset)

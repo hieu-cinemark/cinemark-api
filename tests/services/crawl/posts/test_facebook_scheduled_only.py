@@ -134,7 +134,7 @@ def test_facebook_slot_crawls_without_nurture_even_with_old_flags_enabled(monkey
 
 
 def test_nurture_all_only_queues_threads(monkeypatch):
-    from app.api.routes.settings import settings as routes
+    from app.api.routes.settings import general as routes
 
     publish = AsyncMock(return_value=True)
     monkeypatch.setattr(routes, "publish_nurture_request", publish)
@@ -144,7 +144,7 @@ def test_nurture_all_only_queues_threads(monkeypatch):
 
 
 def test_nurture_cannot_target_a_facebook_account(monkeypatch):
-    from app.api.routes.settings import settings as routes
+    from app.api.routes.settings import general as routes
 
     monkeypatch.setattr(routes.accounts_db, "get_account", AsyncMock(return_value={"id": 1, "platform": "facebook"}))
     publish = AsyncMock()
@@ -155,7 +155,7 @@ def test_nurture_cannot_target_a_facebook_account(monkeypatch):
 
 
 def test_saving_facebook_schedule_discards_old_nurture_flags(monkeypatch):
-    from app.api.routes.settings import settings as routes
+    from app.api.routes.settings import general as routes
 
     save = AsyncMock(
         return_value={

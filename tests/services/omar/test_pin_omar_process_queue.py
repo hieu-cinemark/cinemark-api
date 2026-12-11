@@ -1,4 +1,4 @@
-"""Ghim hành vi process_queue (app/services/omar/omar_comments.py) cho đợt refactor 5.
+"""Ghim hành vi process_queue (app/services/omar/comments.py) cho đợt refactor 5.
 
 Omar API, Kafka, Redis, D1 giả: mỗi kịch bản ghi lại theo thứ tự lời gọi API (đường dẫn + tham số), lần gửi Kafka, câu SQL ghi
 posts, trạng thái Redis cuối, số liệu `stats`, log và ngoại lệ, rồi so mã băm với bản chụp từ code gốc.
@@ -13,8 +13,8 @@ import pytest
 
 from app.clients.connectors.omar import OmarStop
 from app.core.config import settings
-from app.services.omar import omar_comments as oc
-from app.services.omar.omar_budget import Budget
+from app.services.omar import comments as oc
+from app.services.omar.budget import Budget
 from tests.support.omar_queue import OmarQueueRedis
 from tests.support.pin_helpers import FakeLogger, digest
 

@@ -6,7 +6,7 @@ import asyncio
 from sqlalchemy import create_engine, insert, select
 
 from app.repositories.d1.tables import channel_profiles as cp
-from app.services.ai_jobs import channel_niches
+from app.services.authors import channel_niches
 from app.services.crawl.sources import channel_profiles
 
 

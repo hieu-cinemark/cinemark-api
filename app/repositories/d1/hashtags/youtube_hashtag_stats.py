@@ -1,7 +1,7 @@
 """Bản chụp hằng ngày quy mô hashtag YouTube (tổng video / số kênh do trang hashtag YouTube báo) trong D1 dùng chung với
 Cinemark Worker.
 
-Producer là cinemark-api (job hằng ngày, app/services/omar/youtube_hashtag_stats.py); Worker đọc cho thẻ "Quy mô trên nền tảng" ở
+Producer là cinemark-api (job hằng ngày, app/services/hashtags/youtube_hashtag_stats.py); Worker đọc cho thẻ "Quy mô trên nền tảng" ở
 Social Topic. Hashtag là các từ khoá TikTok dạng "#..." của phim (YouTube không có danh sách hashtag riêng), nên keyword_id
 trỏ tới từ khoá TikTok đó. Mỗi (ngày, từ khoá) một dòng; chạy lại trong ngày thì ghi đè."""
 

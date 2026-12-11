@@ -3,9 +3,9 @@ import json
 from datetime import UTC, datetime, timedelta
 
 from app.core.config import settings
-from app.services.omar import omar_hashtag as oh
-from app.services.omar import omar_pause as pause_mod
-from app.services.omar import omar_tiktok as ot
+from app.services.hashtags import hashtag as oh
+from app.services.omar import pause as pause_mod
+from app.services.omar import tiktok as ot
 
 
 class _FakeRedis:

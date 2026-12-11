@@ -30,8 +30,8 @@ from app.repositories.d1.tables import movies as movies_table
 from app.services.crawl.posts.comment_planner import run_comment_round
 from app.services.crawl.queue.platforms import COMMENT_CRAWL_PLATFORMS
 from app.services.discovery.query_discovery import run_query_discovery
-from app.services.omar.omar_hashtag_stats import snapshot_all as snapshot_tiktok_hashtags
-from app.services.omar.youtube_hashtag_stats import snapshot_all as snapshot_youtube_hashtags
+from app.services.hashtags.tiktok_hashtag_stats import snapshot_all as snapshot_tiktok_hashtags
+from app.services.hashtags.youtube_hashtag_stats import snapshot_all as snapshot_youtube_hashtags
 from app.services.ops.health_checks import check_account_health, check_volume_anomaly
 from app.services.relevance.cleanup import purge_irrelevant_posts, resolve_cleanup_settings, run_purge
 from app.services.relevance.trend_posts import mark_movie, showing_movies

@@ -11,12 +11,12 @@ khung code, test, cách kiểm tra. Làm theo thứ tự trong mục 0.3.
 
 | Việc | Repo | File chính |
 |---|---|---|
-| Job đọc bài + gom góc (ghi R2) | cinemark-api | `app/services/ai_jobs/review_angles.py` |
+| Job đọc bài + gom góc (ghi R2) | cinemark-api | `app/services/review_angles/review_angles.py` |
 | Worker đọc góc (R2 → API) | cinemark | `apps/api/src/services/reviewAngles/filmReviewAngles.ts`, route `apps/api/src/routes/reviewAngles.ts` |
 | Kiểu dữ liệu góc | cinemark | `packages/contracts/src/types/filmReviewAngles.ts` |
 | Giao diện góc | cinemark | `apps/web/src/features/social-topic/components/ReviewAngles.tsx`, `review-angles/AngleList.tsx`, `AngleRow.tsx` |
 | Lịch đo (mốc đo) | cinemark | `apps/api/src/services/socialTopic/measurePlan.ts` (`loadMeasurePlan`, `measurementSlots`) |
-| Job Attack Detection (mỗi giờ) | cinemark-api | `app/services/ai_jobs/attack_detect.py` |
+| Job Attack Detection (mỗi giờ) | cinemark-api | `app/services/attack/attack_detect.py` |
 | Các dấu hiệu | cinemark-api | `app/services/attack/{data,spikes,similar,verdict,store,signals}.py` |
 | Worker đọc Attack | cinemark | `apps/api/src/services/socialTopic/attack.ts` |
 | Kiểu dữ liệu Attack | cinemark | `packages/contracts/src/types/attackDetection.ts` |
@@ -65,7 +65,7 @@ import argparse, asyncio
 from sqlalchemy import select
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import posts
-from app.services.ai_jobs.review_angles import read_json, write_json, angles_dir, _active_movies
+from app.services.review_angles.review_angles import read_json, write_json, angles_dir, _active_movies
 
 
 async def fix(movie_id: str, dry_run: bool) -> tuple[int, int]:
@@ -364,7 +364,7 @@ Cho 5 cụm B lớn nhất (`clusters[:5]`), dùng `member_ids` để lấy lạ
 | Số đo | Cách tính |
 |---|---|
 | `posts` | số `post_id` khác nhau |
-| `channels` | số kênh khác nhau: `channel_of_post({"url": row["post_url"], "platform": row["platform"], "author": row["post_author"]})` (`app/services/ai_jobs/channels.py`); `None` thì dùng `post_id` làm kênh |
+| `channels` | số kênh khác nhau: `channel_of_post({"url": row["post_url"], "platform": row["platform"], "author": row["post_author"]})` (`app/services/authors/channels.py`); `None` thì dùng `post_id` làm kênh |
 | `platforms` | số nền tảng |
 | `minutes_to_10_posts` | từ bình luận đầu tiên của cụm tới lúc cụm xuất hiện ở bài thứ 10 (lần đầu ở mỗi bài, sắp theo giờ); < 10 bài thì `None` |
 | `top_post_share` | số bình luận dưới bài nhiều nhất / cỡ cụm |

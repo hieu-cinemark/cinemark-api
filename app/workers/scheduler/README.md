@@ -10,7 +10,7 @@ lỗi hay treo của một nhịp chỉ được log, không chặn nhịp sau. 
 | File | Việc nó làm |
 |---|---|
 | `main.py` | Điểm vào của service: seed lịch mặc định, bật `start()` / `stop()` của bộ lập lịch + bộ lấy mẫu ops, xử lý tín hiệu tắt. |
-| `ai_jobs.py` | Job AI nền (app/services/ai_jobs): gắn nhãn tác giả mỗi 2 phút, niche kênh mỗi giờ, Review Angles mỗi ~3 phút (mỗi phút khi đang ưu tiên một phim). |
+| `ai_jobs.py` | Job AI nền (app/services/authors, app/services/review_angles): gắn nhãn tác giả mỗi 2 phút, niche kênh mỗi giờ, Review Angles mỗi ~3 phút (mỗi phút khi đang ưu tiên một phim). |
 | `attack.py` | Nhịp của Attack Detection (docs/review-angles-va-attack.md mục 2 và 4). |
 | `cleanup.py` | Dọn bài không liên quan mỗi ngày (app/services/relevance/cleanup.py) + nút "chạy ngay" trên dashboard. |
 | `comments.py` | Lượt cào bình luận mỗi giờ (bảng `comment_crawl_schedules`, app/services/crawl/posts/comment_planner.py). |
@@ -19,7 +19,7 @@ lỗi hay treo của một nhịp chỉ được log, không chặn nhịp sau. 
 | `discovery.py` | AI tự thêm nguồn cào mỗi ngày một lần ở settings.hashtag_discovery_time: hashtag TikTok, câu tìm Facebook/Threads, trang nguồn gợi ý (app/services/discovery/*, app/services/crawl/sources/source_pages.py). |
 | `ops.py` | Việc vận hành: cảnh báo Telegram, sức khoẻ tài khoản, đối soát thống kê, report theo lịch, đồng bộ cấu hình AI sang D1. |
 | `refresh.py` | Làm mới định kỳ bài và kênh: bài hưởng ứng trend, page phim đang chiếu, bài booking đang theo dõi, follower kênh. |
-| `omar.py` | Omar API: lượt hashtag TikTok chạy liên tục khi key đúng (app/services/omar/omar_tiktok.py) + xếp hàng bình luận hằng ngày |
+| `omar.py` | Omar API: lượt hashtag TikTok chạy liên tục khi key đúng (app/services/omar/tiktok.py) + xếp hàng bình luận hằng ngày |
 
 ## Luồng
 

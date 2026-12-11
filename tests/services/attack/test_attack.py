@@ -311,7 +311,7 @@ def test_manual_event_makes_a_nearby_spike_not_strong():
 
 
 def test_backtest_file_is_one_compact_line_per_point(tmp_path):
-    from app.services.ai_jobs.attack_detect import append_backtest
+    from app.services.attack.attack_detect import append_backtest
 
     result = {
         "movie_id": "m1",

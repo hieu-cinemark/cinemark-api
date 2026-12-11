@@ -1,4 +1,4 @@
-"""Job AI nền (app/services/ai_jobs): gắn nhãn tác giả mỗi 2 phút, niche kênh mỗi giờ, Review Angles mỗi ~3 phút (mỗi phút khi
+"""Job AI nền (app/services/authors, app/services/review_angles): gắn nhãn tác giả mỗi 2 phút, niche kênh mỗi giờ, Review Angles mỗi ~3 phút (mỗi phút khi
 đang ưu tiên một phim). Mỗi job chạy nền, không chồng lượt."""
 
 from __future__ import annotations
@@ -8,7 +8,8 @@ import time
 from app.clients.databases.redis import get_redis_client
 from app.core.config import settings
 from app.core.logging import get_logger
-from app.services.ai_jobs import author_classify, channel_niches, review_angles
+from app.services.authors import author_classify, channel_niches
+from app.services.review_angles import review_angles
 from app.workers.scheduler.core import claim, spawn
 
 logger = get_logger(__name__)

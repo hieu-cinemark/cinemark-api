@@ -248,7 +248,7 @@ def test_google_client_pin(monkeypatch):
 
 def _freeze_review_angles_clock(monkeypatch):
     """Cố định đồng hồ của review_angles (datetime.now và time.time) để mốc head/lateScanAt không đổi giữa các lần chạy."""
-    from app.services.ai_jobs import review_angles
+    from app.services.review_angles import review_angles
 
     class FrozenDatetime(datetime):
         @classmethod
@@ -271,7 +271,7 @@ def _clean_state(lake_files):
 
 
 async def test_review_angles_two_batches_pin(review_angles_world, monkeypatch):  # noqa: F811
-    from app.services.ai_jobs import review_angles
+    from app.services.review_angles import review_angles
 
     _redis, lake, calls = review_angles_world
     _freeze_review_angles_clock(monkeypatch)
@@ -299,7 +299,7 @@ async def test_review_angles_two_batches_pin(review_angles_world, monkeypatch): 
 
 
 async def test_review_angles_cache_hit_pin(review_angles_world, monkeypatch):  # noqa: F811
-    from app.services.ai_jobs import review_angles
+    from app.services.review_angles import review_angles
 
     _redis, lake, calls = review_angles_world
     _freeze_review_angles_clock(monkeypatch)
@@ -312,7 +312,7 @@ async def test_review_angles_cache_hit_pin(review_angles_world, monkeypatch):  #
 
 async def test_omar_comments_pin(monkeypatch):
     from app.core.config import settings
-    from app.services.omar import omar_comments as oc
+    from app.services.omar import comments as oc
 
     redis = OmarQueueRedis()
     sql_log = []
@@ -432,7 +432,7 @@ async def test_omar_tiktok_plan_pin(monkeypatch):
     from unittest.mock import AsyncMock
 
     from app.core.config import settings
-    from app.services.omar import omar_tiktok as ot
+    from app.services.omar import tiktok as ot
 
     now = datetime(2026, 12, 7, 3, 0, tzinfo=UTC)
     monkeypatch.setattr(settings, "omar_recrawl_days", 1)
@@ -533,7 +533,7 @@ class _SeenRedis:
 
 async def test_omar_seen_pin(monkeypatch):
     from app.core.config import settings
-    from app.services.omar import omar_seen
+    from app.services.omar import seen as omar_seen
 
     redis = _SeenRedis(results=[1, 1, 0, 1, 0, 0])
     monkeypatch.setattr(omar_seen, "get_redis_client", lambda: redis)
@@ -567,7 +567,8 @@ async def test_omar_publish_and_progress_pin(monkeypatch):
     from unittest.mock import AsyncMock
 
     from app.clients.connectors.omar import _first_url, map_video
-    from app.services.omar import omar_fetch, omar_hashtag
+    from app.services.hashtags import hashtag as omar_hashtag
+    from app.services.omar import fetch
 
     sent = []
 
@@ -584,11 +585,11 @@ async def test_omar_publish_and_progress_pin(monkeypatch):
         brand_new.update(ids)
         return {"v1", "v2"}
 
-    monkeypatch.setattr(omar_fetch, "publish_raw_post", fake_publish)
-    monkeypatch.setattr(omar_fetch, "forget_seen", fake_forget)
-    monkeypatch.setattr(omar_fetch, "claim_unseen", fake_claim)
+    monkeypatch.setattr(fetch, "publish_raw_post", fake_publish)
+    monkeypatch.setattr(fetch, "forget_seen", fake_forget)
+    monkeypatch.setattr(fetch, "claim_unseen", fake_claim)
     stats = {"published": 1}
-    await omar_fetch.publish_videos([{"video_id": "v1"}, {"video_id": "v2"}, {"video_id": "v3"}], "k1", stats)
+    await fetch.publish_videos([{"video_id": "v1"}, {"video_id": "v2"}, {"video_id": "v3"}], "k1", stats)
     assert stats == {"published": 2, "skipped_seen": 1} and sent == ["tiktok:v1", "tiktok:v2"] and forgotten == ["v2"]
 
     assert _first_url({"url_list": [1, "ftp://x", "http://a", "https://b"]}) == "http://a"

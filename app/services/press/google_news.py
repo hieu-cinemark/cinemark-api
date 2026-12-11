@@ -1,5 +1,5 @@
 """Tìm tin Google cho "Góc nhìn sau công chiếu", giữ dạng kết quả của SerpApi (news_results / organic_results,
-serpapi_pagination) để press_groups / press_paging không phải đổi.
+serpapi_pagination) để groups / paging không phải đổi.
 
 - search (Google News): mặc định Google News RSS miễn phí (app/clients/google.py, settings.google_news_provider="rss"),
   10 bài mỗi trang, link đã giải về bài gốc; "serpapi" = Google News Light qua SerpApi như cũ.
@@ -105,7 +105,7 @@ SEARXNG_MAX_PAGE = 10
 async def search_searxng(payload: GoogleNewsRequest) -> dict[str, Any]:
     """Một trang kết quả web từ SearXNG tự host (GET /search?format=json), đổi sang dạng organic_results của SerpApi.
     payload.start (bội số của 10, như SerpApi) -> pageno. SearXNG gộp nhiều công cụ nên một trang có thể hơn 10 kết quả;
-    các trang chồng nhau thì press_paging bỏ trùng theo link."""
+    các trang chồng nhau thì paging bỏ trùng theo link."""
     base = (settings.searxng_url or "").strip().rstrip("/")
 
     if not base:

@@ -1,6 +1,6 @@
 import asyncio
 
-from app.services.omar import omar_tiktok as ot
+from app.services.omar import tiktok as ot
 
 
 def test_round_robin_interleaves_items():

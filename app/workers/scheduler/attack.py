@@ -4,7 +4,7 @@
   movie_comment_hourly (dấu hiệu A - chê dồn dập). Đếm theo giờ đăng nên bình luận về muộn vẫn vào đúng giờ của nó; khoảng
   ngắn để câu tổng hợp chỉ chạm vài giờ bình luận qua index comments(posted_at).
 - attack_detect_tick: mỗi giờ (từ phút ATTACK_DETECT_FROM_MINUTE, sau timer embedding cinemark-embed lúc phút 0) chạy
-  app/services/ai_jobs/attack_detect.run_tick cho mọi phim đang chiếu, chạy nền (một lượt có thể mất vài phút).
+  app/services/attack/attack_detect.run_tick cho mọi phim đang chiếu, chạy nền (một lượt có thể mất vài phút).
 """
 
 from __future__ import annotations
@@ -38,7 +38,7 @@ async def attack_detect_tick() -> None:
 
     if not await claim("attack_detect", ATTACK_DETECT_EVERY_SECONDS - 120):
         return
-    from app.services.ai_jobs.attack_detect import run_tick
+    from app.services.attack.attack_detect import run_tick
 
     async def job() -> None:
         try:

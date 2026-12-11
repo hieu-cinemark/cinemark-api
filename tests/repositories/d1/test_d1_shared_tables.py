@@ -9,7 +9,7 @@ import pytest
 from app.repositories.d1 import generated_tables
 from app.repositories.d1 import tables as shared_tables
 from app.repositories.d1.sql import compile_sql
-from app.services.ai_jobs import author_classify
+from app.services.authors import author_classify
 from app.services.crawl.posts import comment_value
 from app.services.crawl.sources import priority_channels
 from app.services.ops import ai_runtime_sync

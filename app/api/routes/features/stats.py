@@ -1,7 +1,7 @@
 """Thống kê chỉ đọc cho dashboard spider-hub: số bài và comment đã thu thập theo nền
 tảng, và xu hướng theo ngày. Bản thân bài/comment đi qua repository riêng
 (app/repositories/d1/{posts,comments}.py); mọi thứ khác ở đây chỉ chuyển tiếp sang
-stats_summary.py (app/services/stats/), vốn đọc các bảng tổng hợp theo ngày thay
+summary.py (app/services/stats/), vốn đọc các bảng tổng hợp theo ngày thay
 vì GROUP BY trên toàn bảng `posts` / `comments` của D1."""
 
 from __future__ import annotations
@@ -35,9 +35,9 @@ from app.schemas.stats import (
     PostPage,
     TimeseriesPoint,
 )
+from app.services.stats.cache import cached_rows
+from app.services.stats.hourly import get_hourly_counts, get_ingest_funnel
 from app.services.stats.rollup.movie_series import movie_totals
-from app.services.stats.stats_cache import cached_rows
-from app.services.stats.stats_hourly import get_hourly_counts, get_ingest_funnel
 
 router = APIRouter(prefix="/stats", tags=["stats"])
 logger = get_logger(__name__)
@@ -59,7 +59,7 @@ async def timeseries_stats(days: int = Query(default=14, ge=1, le=90)) -> list[T
 
 @router.get("/hourly", response_model=list[HourlyPoint])
 async def hourly_stats(hours: int = Query(default=24, ge=1, le=72)) -> list[HourlyPoint]:
-    # Bộ đếm Redis (xem stats_hourly.get_hourly_counts), không đụng tới D1.
+    # Bộ đếm Redis (xem hourly.get_hourly_counts), không đụng tới D1.
     rows = await get_hourly_counts(hours)
 
     return [HourlyPoint(**row) for row in rows]
@@ -67,7 +67,7 @@ async def hourly_stats(hours: int = Query(default=24, ge=1, le=72)) -> list[Hour
 
 @router.get("/ingest-funnel", response_model=list[IngestFunnel])
 async def ingest_funnel(hours: int = Query(default=24, ge=1, le=72)) -> list[IngestFunnel]:
-    # Nhận về -> mới / cập nhật / bị loại theo lý do (Redis, xem stats_summary).
+    # Nhận về -> mới / cập nhật / bị loại theo lý do (Redis, xem summary).
     return [IngestFunnel(**row) for row in await get_ingest_funnel(hours)]
 
 

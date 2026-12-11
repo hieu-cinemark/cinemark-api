@@ -2,7 +2,7 @@
 
 import asyncio
 
-from app.services.omar import omar_budget, omar_tiktok
+from app.services.omar import budget, tiktok
 
 _real_sleep = asyncio.sleep
 
@@ -11,9 +11,9 @@ def _gap_after_two_waits(monkeypatch, plan: int, cap: int) -> float:
     async def fake_cap() -> int:
         return cap
 
-    monkeypatch.setattr(omar_budget, "omar_requests_cap", fake_cap)
-    monkeypatch.setattr(omar_tiktok.asyncio, "sleep", lambda _s: _real_sleep(0))
-    pacer = omar_budget.Pacer(plan)
+    monkeypatch.setattr(budget, "omar_requests_cap", fake_cap)
+    monkeypatch.setattr(tiktok.asyncio, "sleep", lambda _s: _real_sleep(0))
+    pacer = budget.Pacer(plan)
 
     async def run() -> float:
         await pacer.wait()
@@ -39,10 +39,10 @@ def test_cap_change_applies_within_a_running_round(monkeypatch):
     async def fake_cap() -> int:
         return next(caps)
 
-    monkeypatch.setattr(omar_budget, "omar_requests_cap", fake_cap)
-    monkeypatch.setattr(omar_budget, "_CAP_REFRESH_SECONDS", 0.0)
-    monkeypatch.setattr(omar_tiktok.asyncio, "sleep", lambda _s: _real_sleep(0))
-    pacer = omar_budget.Pacer(150)
+    monkeypatch.setattr(budget, "omar_requests_cap", fake_cap)
+    monkeypatch.setattr(budget, "_CAP_REFRESH_SECONDS", 0.0)
+    monkeypatch.setattr(tiktok.asyncio, "sleep", lambda _s: _real_sleep(0))
+    pacer = budget.Pacer(150)
 
     async def run() -> float:
         await pacer.wait()
@@ -55,22 +55,22 @@ def test_cap_change_applies_within_a_running_round(monkeypatch):
 
 def test_plan_budget_follows_the_plan_when_no_user_cap():
     day = {"limit": 3000, "used": 500, "remaining": 2500, "resets_in": 3600}
-    assert omar_tiktok.plan_budget(day, daily_cap=0, reserve=50, hour_cap=550) == (2450, 3600)
+    assert tiktok.plan_budget(day, daily_cap=0, reserve=50, hour_cap=550) == (2450, 3600)
 
 
 def test_plan_budget_user_daily_cap_lower_than_plan_wins():
     day = {"limit": 3000, "used": 500, "remaining": 2500, "resets_in": 3600}
     # Đặt 1.000 request/ngày, hôm nay đã dùng 500: còn 500, trừ 50 chừa chạy tay.
-    assert omar_tiktok.plan_budget(day, daily_cap=1000, reserve=50, hour_cap=550) == (450, 3600)
+    assert tiktok.plan_budget(day, daily_cap=1000, reserve=50, hour_cap=550) == (450, 3600)
     # Đã dùng quá số tự đặt thì không còn ngân sách (lượt tạm dừng tới lúc reset).
-    assert omar_tiktok.plan_budget({**day, "used": 1200}, daily_cap=1000, reserve=50, hour_cap=550)[0] == 0
+    assert tiktok.plan_budget({**day, "used": 1200}, daily_cap=1000, reserve=50, hour_cap=550)[0] == 0
 
 
 def test_plan_budget_user_cap_above_plan_is_ignored():
     day = {"limit": 3000, "used": 2900, "remaining": 100, "resets_in": 60}
-    assert omar_tiktok.plan_budget(day, daily_cap=100_000, reserve=50, hour_cap=550) == (50, 60)
+    assert tiktok.plan_budget(day, daily_cap=100_000, reserve=50, hour_cap=550) == (50, 60)
 
 
 def test_plan_budget_without_usage_is_a_quarter_of_the_hourly_cap():
-    assert omar_tiktok.plan_budget({}, daily_cap=0, reserve=50, hour_cap=550) == (137, None)
-    assert omar_tiktok.plan_budget({}, daily_cap=100, reserve=50, hour_cap=550) == (100, None)
+    assert tiktok.plan_budget({}, daily_cap=0, reserve=50, hour_cap=550) == (137, None)
+    assert tiktok.plan_budget({}, daily_cap=100, reserve=50, hour_cap=550) == (100, None)

@@ -236,7 +236,7 @@ async def _fire(alert: Alert) -> bool:
 
 async def _omar_alerts(now: datetime) -> list[Alert]:
     from app.services.accounts.config_db.omar import get_omar_api_settings
-    from app.services.omar import omar_tiktok
+    from app.services.omar import tiktok as omar_tiktok
 
     alerts: list[Alert] = []
     error = omar_error_alert(omar_tiktok.round_status(), now)

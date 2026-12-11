@@ -5,7 +5,7 @@ import asyncio
 import json
 from unittest.mock import AsyncMock
 
-from app.services.omar import omar_tiktok as ot
+from app.services.omar import tiktok as ot
 from tests.support.omar_round import RAW, FakeRedis, setup_omar_round
 
 

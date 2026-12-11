@@ -269,7 +269,7 @@ class CommentRepository:
         if written is None:
             return False
         parent = await d1_exec(select(posts.c.keyword_id).where(posts.c.id == post_id))
-        from app.services.stats.stats_summary import record_comment
+        from app.services.stats.summary import record_comment
 
         await record_comment(
             platform=platform,
