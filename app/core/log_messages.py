@@ -109,6 +109,7 @@ MESSAGES: dict[str, str] = {
     "priority_channels_processed": "Đã xử lý kênh ưu tiên",
     "threads_channels_auto_added": "Đã tự thêm kênh Threads",
     "threads_channels_queued": "Đã xếp hàng đọc kênh Threads",
+    "threads_channels_write_failed": "Ghi lô cập nhật kênh Threads thất bại",
     "threads_profiles_collected": "Đã thu hồ sơ Threads",
     "threads_profiles_enqueue_failed": "Xếp hàng lấy hồ sơ Threads thất bại",
     "threads_profiles_enqueued": "Đã xếp hàng lấy hồ sơ Threads",

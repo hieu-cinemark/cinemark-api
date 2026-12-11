@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import time
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -78,15 +79,18 @@ def world(monkeypatch):
     async def fake_exec(stmt, **_):
         return [dict(r) for r in rows]
 
-    async def fake_set(source_id, *, quiet=False, **values):
-        updates.append((source_id, values))
+    async def fake_set(column, values):
+        for source_id, value in values.items():
+            updates.append((source_id, {column: value}))
+
+        return True
 
     async def noop(*a, **k):
         return None
 
     monkeypatch.setattr(threads_channels, "get_redis_client", lambda: redis)
     monkeypatch.setattr(threads_channels, "d1_exec", fake_exec)
-    monkeypatch.setattr(threads_channels, "set_source", fake_set)
+    monkeypatch.setattr(threads_channels, "_set_column_batch", fake_set)
     monkeypatch.setattr(threads_channels, "enqueue_published", noop)
     monkeypatch.setattr(threads_channels.settings, "threads_channels_enabled", True)
 
@@ -108,6 +112,8 @@ def test_fill_queues_due_channels_with_narrow_window(world):
     assert all(r["type"] == "threads_channel" and r["keyword_id"] is None for r in requests)
     # Lần đọc trước của @b có bài mới -> quiet_runs về 0.
     assert ("b", {"quiet_runs": 0}) in updates
+    assert ("a", {"last_queued_at": NOW.isoformat()}) in updates
+    assert ("b", {"last_queued_at": NOW.isoformat()}) in updates
 
 
 def test_continuous_mode_reads_oldest_channel_after_due_ones(world, monkeypatch):
@@ -138,3 +144,103 @@ def test_full_queue_adds_nothing(world, monkeypatch):
     redis, _ = world
     redis.list = ["x"] * 4
     assert asyncio.run(threads_channels.fill_queue(NOW)) == 0
+
+
+def test_fill_queue_keeps_order_and_limits_per_tick(world, monkeypatch):
+    redis, _ = world
+    rows = []
+
+    for i in range(30):
+        rows.append(
+            {
+                "id": f"s{i:02d}",
+                "url": f"https://www.threads.com/@u{i:02d}",
+                "movie_id": None,
+                "last_queued_at": f"2026-11-01T00:{i:02d}:00+00:00",
+                "quiet_runs": 0,
+            }
+        )
+
+    async def fake_exec(stmt, **_):
+        return [dict(r) for r in rows]
+
+    async def big_target(name):
+        return {"threads_channels_queue_target": 100, "threads_channels_continuous": False}[name]
+
+    monkeypatch.setattr(threads_channels, "d1_exec", fake_exec)
+    monkeypatch.setattr(threads_channels, "crawl_setting", big_target)
+    assert asyncio.run(threads_channels.fill_queue(NOW)) == threads_channels.MAX_QUEUE_PER_TICK
+    pages = [json.loads(raw)["page_url"] for raw in reversed(redis.list)]  # lpush: đảo lại thành thứ tự xếp
+    assert pages == [f"https://www.threads.com/@u{i:02d}" for i in range(threads_channels.MAX_QUEUE_PER_TICK)]
+
+
+def test_tick_with_slow_d1_stays_within_budget(monkeypatch):
+    """320 kênh, mỗi lần gọi D1 trễ 0.3 s, Redis trễ 0.01 s: nhịp phải xong dưới 10 s và ít lần gọi D1."""
+    delay = 0.3
+    calls = {"d1": 0, "keyword": 0}
+    channels = []
+
+    for i in range(320):
+        channels.append(
+            {
+                "id": f"s{i}",
+                "url": f"https://www.threads.com/@u{i}",
+                "movie_id": f"m{i % 10}" if i % 2 == 0 else None,
+                "last_queued_at": None,
+                "quiet_runs": 0,
+                "page_id": None,
+            }
+        )
+    last = {}
+
+    for i in range(20):  # 20 kênh có lần đọc trước không bài mới -> cần tăng quiet_runs
+        last[f"https://www.threads.com/@u{i}"] = {"status": "ok", "new": 0}
+
+    class SlowRedis(FakeRedis):
+        async def get(self, key):
+            await asyncio.sleep(0.01)
+
+            return await super().get(key)
+
+    async def slow_exec(stmt, **_):
+        calls["d1"] += 1
+        await asyncio.sleep(delay)
+        text = str(stmt)
+
+        if text.startswith("SELECT source_pages") or "FROM source_pages" in text:
+            return [dict(c) for c in channels]
+
+        if "FROM movies" in text:
+            return [{"id": f"m{i}", "title": f"Phim {i}"} for i in range(10)]
+
+        return [{}]
+
+    async def slow_keyword(movie_id, platform, title):
+        calls["keyword"] += 1
+        calls["d1"] += 2
+        await asyncio.sleep(delay * 2)
+
+        return {"id": f"kw_{movie_id}"}
+
+    async def noop(*a, **k):
+        return None
+
+    async def target(name):
+        return {"threads_channels_queue_target": 20, "threads_channels_continuous": False}[name]
+
+    monkeypatch.setattr(threads_channels, "get_redis_client", lambda: SlowRedis(last=last))
+    monkeypatch.setattr(threads_channels, "d1_exec", slow_exec)
+    monkeypatch.setattr(threads_channels, "get_or_create_keyword", slow_keyword)
+    monkeypatch.setattr(threads_channels, "enqueue_published", noop)
+    monkeypatch.setattr(threads_channels.settings, "threads_channels_enabled", True)
+    monkeypatch.setattr(threads_channels, "crawl_setting", target)
+
+    started = time.monotonic()
+    queued = asyncio.run(threads_channels.fill_queue(NOW))
+    elapsed = time.monotonic() - started
+
+    assert queued == 20
+    assert elapsed < 10
+    assert calls["keyword"] <= 10  # mỗi phim 1 lần dù nhiều kênh
+    # Cũ: 1 + 20 UPDATE + 20 x (1 tên + 2 từ khoá + 1 last_queued_at) ~ 100 lần. Mới: danh sách + quiet_runs + tên + last_queued_at + từ khoá.
+    assert calls["d1"] <= 3 + 3 * calls["keyword"] + 1
