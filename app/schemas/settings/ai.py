@@ -11,6 +11,8 @@ class AiPromptOut(BaseModel):
     task: str
     system_prompt: str
     default_system_prompt: str
+    # True khi prompt đang dùng là bản tuỳ chỉnh đã lưu (khác default hiện tại); client cũ bỏ qua field này.
+    is_custom: bool = False
 
 
 class AiSettingsOut(BaseModel):

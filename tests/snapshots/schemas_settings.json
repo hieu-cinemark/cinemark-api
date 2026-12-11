@@ -526,6 +526,11 @@
         "default_system_prompt": {
           "title": "Default System Prompt",
           "type": "string"
+        },
+        "is_custom": {
+          "default": false,
+          "title": "Is Custom",
+          "type": "boolean"
         }
       },
       "required": [
@@ -665,6 +670,11 @@
             "default_system_prompt": {
               "title": "Default System Prompt",
               "type": "string"
+            },
+            "is_custom": {
+              "default": false,
+              "title": "Is Custom",
+              "type": "boolean"
             }
           },
           "required": [

@@ -23,6 +23,25 @@ logger = get_logger(__name__)
 router = APIRouter(prefix="/settings", tags=["settings"])
 
 
+def prompts_to_store(prompts: dict[str, str], defaults: dict[str, str], allowed: set[str]) -> dict[str, str]:
+    """Chỉ giữ prompt tuỳ chỉnh: bỏ task lạ, prompt rỗng và prompt trùng nguyên văn (sau strip) với default hiện tại.
+    Nhờ vậy khi đổi default trong code thì task chưa tuỳ chỉnh dùng ngay bản mới thay vì bản cũ đã bị đóng băng trong DB."""
+    result: dict[str, str] = {}
+
+    for task, value in prompts.items():
+        if task not in allowed or not isinstance(value, str):
+            continue
+
+        if not value.strip():
+            continue
+
+        if value.strip() == defaults.get(task, "").strip():
+            continue
+        result[task] = value
+
+    return result
+
+
 async def _ai_settings_out(row: dict) -> AiSettingsOut:
     from app.ai.prompts.defaults import AI_PROMPT_TASKS, default_system_prompts
     from app.ai.providers.client import active_provider_key
@@ -35,12 +54,14 @@ async def _ai_settings_out(row: dict) -> AiSettingsOut:
 
     for task in AI_PROMPT_TASKS:
         default = defaults.get(task, "")
-        current = str(stored.get(task) or "").strip() or default
+        saved = str(stored.get(task) or "").strip()
+        current = saved or default
         prompts.append(
             {
                 "task": task,
                 "system_prompt": current,
                 "default_system_prompt": default,
+                "is_custom": bool(saved) and saved != default.strip(),
             }
         )
 
@@ -64,12 +85,11 @@ async def get_ai_settings() -> AiSettingsOut:
 
 @router.put("/ai", response_model=AiSettingsOut)
 async def set_ai_settings(payload: AiSettingsUpdate) -> AiSettingsOut:
-    """Công tắc bật/tắt AI cho các bộ phân loại lúc ingest và prompt theo từng task. Nhà cung cấp và model chọn ở /ai/providers."""
-    from app.ai.prompts.defaults import AI_PROMPT_TASKS
+    """Công tắc bật/tắt AI cho các bộ phân loại lúc ingest và prompt theo từng task (chỉ lưu prompt khác default hiện tại). Nhà cung cấp và model chọn ở /ai/providers."""
+    from app.ai.prompts.defaults import AI_PROMPT_TASKS, default_system_prompts
     from app.ai.runtime import invalidate_ai_runtime_cache
 
-    allowed = set(AI_PROMPT_TASKS)
-    prompts = {key: value for key, value in payload.prompts.items() if key in allowed and isinstance(value, str)}
+    prompts = prompts_to_store(payload.prompts, default_system_prompts(), set(AI_PROMPT_TASKS))
     row = await ai_config_db.upsert_ai_settings(enabled=payload.enabled, prompts=prompts)
     invalidate_ai_runtime_cache()
     logger.info("ai_settings_updated", enabled=payload.enabled, prompt_tasks=sorted(prompts))
