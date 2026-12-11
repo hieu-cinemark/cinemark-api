@@ -3,8 +3,10 @@ lúc import. Mọi module khác đọc cấu hình qua `settings`, không gọi 
 `os.getenv(...)`, để chỉ có đúng một chỗ biết service này cần những biến môi trường
 nào.
 
-Package này tách theo mảng (mỗi file một mixin): core (log/CORS/auth), ops (Telegram, cảnh báo, scheduler), infra (Kafka,
-Redis, Qdrant, R2, file log), d1 (Cloudflare D1), ai, relevance (phim tên thông dụng), crawl, omar, search, media.
+Package này tách thành hai nhóm (mỗi file một mixin, ghép ở model.py):
+- infra/: server (log/CORS/auth), services (Kafka, Redis, Qdrant, R2, file log), d1 (Cloudflare D1), ops (Telegram,
+  cảnh báo, scheduler).
+- features/: ai, relevance (phim tên thông dụng), crawl, omar, search, media.
 Đường dẫn import cũ `from app.core.config import settings` giữ nguyên."""
 
 from __future__ import annotations

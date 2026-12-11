@@ -6,17 +6,17 @@ from functools import lru_cache
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from app.core.config.ai import AiSettings
-from app.core.config.core import CoreSettings
-from app.core.config.crawl import CrawlSettings
-from app.core.config.d1 import D1Settings
-from app.core.config.infra import InfraSettings
-from app.core.config.media import MediaSettings
-from app.core.config.omar import OmarSettings
-from app.core.config.ops import OpsSettings
+from app.core.config.features.ai import AiSettings
+from app.core.config.features.crawl import CrawlSettings
+from app.core.config.features.media import MediaSettings
+from app.core.config.features.omar import OmarSettings
+from app.core.config.features.relevance import RelevanceSettings
+from app.core.config.features.search import SearchSettings
+from app.core.config.infra.d1 import D1Settings
+from app.core.config.infra.ops import OpsSettings
+from app.core.config.infra.server import CoreSettings
+from app.core.config.infra.services import InfraSettings
 from app.core.config.paths import _REPO_ROOT
-from app.core.config.relevance import RelevanceSettings
-from app.core.config.search import SearchSettings
 
 
 class Settings(
