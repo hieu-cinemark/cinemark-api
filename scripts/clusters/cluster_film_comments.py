@@ -22,7 +22,7 @@ from typing import Any
 import numpy as np
 from sqlalchemy import case, func, select
 
-from app.ai.tasks.sentiment_rules import rule_sentiment, strip_placeholders
+from app.ai.tasks.comments.sentiment_rules import rule_sentiment, strip_placeholders
 from app.core.logging import get_logger
 from app.ml.clustering import kmeans
 from app.ml.embedding import embed_texts

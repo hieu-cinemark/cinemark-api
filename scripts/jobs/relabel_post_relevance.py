@@ -1,6 +1,6 @@
 """Gán lại nhãn độ liên quan (luật trước, ca khó mới gọi model quyết định của Bee - openai/gpt-6-luna-decisions) cho các bài đã vào D1 mà AI chưa kết luận (relevance_confidence IS NULL): lúc
 AI tắt, lỗi/504, vượt hạn mức ngày, hoặc khi ingest chạy với AI_INGEST_RELEVANCE=false (ingest không chờ AI).
-Cùng bộ gom lô (app/ai/tasks/post_relevance.py) và cùng logic chốt nhãn (relevance_rules.resolve_relevance) như
+Cùng bộ gom lô (app/ai/tasks/posts/post_relevance.py) và cùng logic chốt nhãn (relevance_rules.resolve_relevance) như
 ingest consumer - khác duy nhất: bài AI gán "not_related" được ẨN (relevance_label='not_related', keyword_match=0)
 thay vì xoá, nên một nhãn sai vẫn sửa lại được.
 
@@ -26,7 +26,7 @@ from typing import Any
 
 from sqlalchemy import func, select, update
 
-from app.ai.tasks.post_relevance import classify_post_relevance
+from app.ai.tasks.posts.post_relevance import classify_post_relevance
 from app.core.config import settings
 from app.core.logging import get_logger
 from app.repositories.d1.post_filters import MIN_CONTENT_LENGTH

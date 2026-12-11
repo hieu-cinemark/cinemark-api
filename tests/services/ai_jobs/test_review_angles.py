@@ -1,7 +1,7 @@
 import asyncio
 from datetime import UTC, datetime
 
-from app.ai.tasks.review_angles import parse_batch, verbatim_quote
+from app.ai.tasks.posts.review_angles import parse_batch, verbatim_quote
 from app.services.ai_jobs import review_angles as ra
 
 NOW = datetime(2026, 11, 16, 8, 0, tzinfo=UTC)
@@ -191,7 +191,7 @@ ANGLES = [
 
 
 def test_merge_keeps_biggest_id_and_dedupes_refs():
-    from app.ai.tasks.review_angles import merge_groups
+    from app.ai.tasks.posts.review_angles import merge_groups
 
     raw = {"groups": [{"name": "Kịch bản cuốn hút", "description": "Khen kịch bản", "ids": ["k1", "k2", "lạ", "d1"]}]}
     merged = merge_groups(ANGLES, "kich_ban", raw)
@@ -204,7 +204,7 @@ def test_merge_keeps_biggest_id_and_dedupes_refs():
 
 
 def test_parse_stances_keeps_valid_items_only():
-    from app.ai.tasks.review_angles import parse_stances
+    from app.ai.tasks.posts.review_angles import parse_stances
 
     raw = {
         "stances": [

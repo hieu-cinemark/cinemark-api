@@ -1,6 +1,6 @@
 import pytest
 
-from app.ai.tasks.sentiment_rules import is_tag_or_icon, rule_sentiment
+from app.ai.tasks.comments.sentiment_rules import is_tag_or_icon, rule_sentiment
 
 
 @pytest.mark.parametrize(

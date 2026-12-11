@@ -64,7 +64,7 @@ def contains_keyword(content: str | None, keyword: str | None) -> bool:
     """Kiểm tra keyword_match theo chuỗi con chính xác. Để public (không chỉ là phương án
     dự phòng riêng của persist_post) để chỗ gọi - xem handle_post trong
     app/workers/ingest_consumer/main.py - có thể kiểm tra lối khớp rẻ/miễn phí này trước
-    và chỉ tốn một lời gọi AI (xem app/ai/tasks/post_relevance.py) cho những bài nó
+    và chỉ tốn một lời gọi AI (xem app/ai/tasks/posts/post_relevance.py) cho những bài nó
     thực sự bỏ sót, thay vì phân loại mọi bài bất kể kiểm tra miễn phí đã khớp hay chưa."""
 
     if not content or not keyword:

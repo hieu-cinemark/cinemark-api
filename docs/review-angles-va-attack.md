@@ -26,9 +26,9 @@ scheduler (_ai_jobs_tick, app/workers/scheduler/)
         └─ analyze_next_batch(movie_id)          app/services/ai_jobs/review_angles.py
              1. _next_batch: 24 bài liên quan (FB/TikTok/Threads) đăng sau con trỏ posted_at;
                 mỗi giờ quét lại 48 giờ trước con trỏ để nhặt bài về muộn
-             2. gọi Bee: prompt REVIEW_ANGLES_SYSTEM (app/ai/prompts/review_angles.py)
+             2. gọi Bee: prompt REVIEW_ANGLES_SYSTEM (app/ai/prompts/posts/review_angles.py)
                 + catalog = MỌI góc đã có (id, name, aspect)
-             3. parse_batch (app/ai/tasks/review_angles.py): kiểm quote nguyên văn, postId có thật, mỗi bài ≤ 2 góc
+             3. parse_batch (app/ai/tasks/posts/review_angles.py): kiểm quote nguyên văn, postId có thật, mỗi bài ≤ 2 góc
              4. gộp vào state: góc trùng id thì thêm refs, góc mới thì append
              5. ghi R2
 Worker cinemark (apps/api/src/services/reviewAngles/*, routes/reviewAngles.ts) chỉ ĐỌC state.json

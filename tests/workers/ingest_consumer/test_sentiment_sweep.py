@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from app.ai.tasks.sentiment import CommentLabel
+from app.ai.tasks.comments.sentiment import CommentLabel
 from app.repositories.d1 import sql as d1_sql
 from app.workers.ingest_consumer import sentiment_sweep
 

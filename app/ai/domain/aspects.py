@@ -1,6 +1,6 @@
 """Bộ khía cạnh và giai đoạn khán giả cố định gán cho từng bình luận.
 
-Dùng chung cho bộ phân loại (`app.ai.tasks.sentiment`), phần tổng hợp report và script đo độ chính xác. Bộ cố định cho
+Dùng chung cho bộ phân loại (`app.ai.tasks.comments.sentiment`), phần tổng hợp report và script đo độ chính xác. Bộ cố định cho
 phép so % khen/chê giữa các phim và theo thời gian; chỉ thêm key mới, không đổi tên key cũ vì key đã nằm trong dữ liệu.
 
 Nhãn tiếng Việt khớp nguồn TypeScript (cinemark packages/contracts/src/lib/aspects.ts) qua aspects_snapshot.json; xem

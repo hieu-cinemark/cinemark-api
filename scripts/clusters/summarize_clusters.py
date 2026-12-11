@@ -18,7 +18,7 @@ import json
 from typing import Any
 
 from app.ai.runtime import call_llm, parse_json_response
-from app.ai.tasks.sentiment_rules import slang_positive
+from app.ai.tasks.comments.sentiment_rules import slang_positive
 from app.core.jsonutil import read_json_file
 from app.core.logging import get_logger
 from scripts.clusters.cluster_film_comments import OUT_DIR

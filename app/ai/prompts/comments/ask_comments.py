@@ -1,4 +1,4 @@
-# app/ai/prompts/ask_comments.py
+# app/ai/prompts/comments/ask_comments.py
 ASK_COMMENTS_SYSTEM_PROMPT = """
 Bạn là trợ lý phân tích phản ứng của khán giả về phim từ bình luận mạng xã hội tiếng Việt.
 

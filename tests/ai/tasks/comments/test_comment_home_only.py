@@ -2,7 +2,7 @@
 
 import asyncio
 
-from app.ai.tasks import sentiment
+from app.ai.tasks.comments import sentiment
 from app.core.config import settings
 
 

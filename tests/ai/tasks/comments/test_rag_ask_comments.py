@@ -15,7 +15,7 @@ from app.ai.retrieval import factory, qdrant_store
 from app.ai.retrieval.base import Document, ScoredDocument
 from app.ai.retrieval.qdrant_store import QdrantVectorStore
 from app.ai.retrieval.retriever import VectorRetriever
-from app.ai.tasks import ask_comments as task
+from app.ai.tasks.comments import ask_comments as task
 from app.api.routes.ai import rag as rag_route
 from app.core.errors import UpstreamError, register_exception_handlers
 from app.ml.embedding import DIM

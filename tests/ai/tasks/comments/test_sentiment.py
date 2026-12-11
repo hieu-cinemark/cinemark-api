@@ -1,4 +1,4 @@
-"""Kiểm tra bộ phân loại AI theo lô của app/ai/tasks/sentiment.py và hợp đồng
+"""Kiểm tra bộ phân loại AI theo lô của app/ai/tasks/comments/sentiment.py và hợp đồng
 fail-open của nó: classify_sentiments không bao giờ được raise - AI sập, câu trả lời
 sai định dạng hoặc thiếu, hay comment quá ngắn đều chỉ trả về None cho các comment bị
 ảnh hưởng."""
@@ -11,8 +11,8 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from app.ai.tasks import sentiment
-from app.ai.tasks.sentiment import classify_comments
+from app.ai.tasks.comments import sentiment
+from app.ai.tasks.comments.sentiment import classify_comments
 
 
 async def classify_sentiments(messages):
@@ -45,8 +45,8 @@ def _reply(*labels: str) -> str:
 def _ai(reply: str | Exception):
     call = AsyncMock(side_effect=reply) if isinstance(reply, Exception) else AsyncMock(return_value=reply)
     return (
-        patch("app.ai.tasks.sentiment.call_llm", call),
-        patch("app.ai.tasks.sentiment.ai_is_enabled", AsyncMock(return_value=True)),
+        patch("app.ai.tasks.comments.sentiment.call_llm", call),
+        patch("app.ai.tasks.comments.sentiment.ai_is_enabled", AsyncMock(return_value=True)),
     )
 
 
@@ -73,8 +73,8 @@ async def test_splits_into_batches_of_batch_size() -> None:
 
     with (
         patch.object(sentiment, "BATCH_SIZE", 3),
-        patch("app.ai.tasks.sentiment.call_llm", fake_call_ai),
-        patch("app.ai.tasks.sentiment.ai_is_enabled", AsyncMock(return_value=True)),
+        patch("app.ai.tasks.comments.sentiment.call_llm", fake_call_ai),
+        patch("app.ai.tasks.comments.sentiment.ai_is_enabled", AsyncMock(return_value=True)),
     ):
         result = await classify_sentiments([f"{LONG} {n}" for n in range(7)])
     assert len(calls) == 3  # 3 + 3 + 1
@@ -89,8 +89,8 @@ async def test_partial_reply_leaves_missing_as_none() -> None:
 
 async def test_ai_switched_off_returns_none_without_calling() -> None:
     with (
-        patch("app.ai.tasks.sentiment.call_llm", AsyncMock()) as mock_call,
-        patch("app.ai.tasks.sentiment.ai_is_enabled", AsyncMock(return_value=False)),
+        patch("app.ai.tasks.comments.sentiment.call_llm", AsyncMock()) as mock_call,
+        patch("app.ai.tasks.comments.sentiment.ai_is_enabled", AsyncMock(return_value=False)),
     ):
         assert await classify_sentiments([LONG]) == [None]
     mock_call.assert_not_awaited()

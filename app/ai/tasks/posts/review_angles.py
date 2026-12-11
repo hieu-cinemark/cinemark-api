@@ -12,7 +12,7 @@ import re
 from typing import Any
 
 from app.ai.domain.aspects import REVIEW_ASPECTS
-from app.ai.prompts.review_angles import STANCES
+from app.ai.prompts.posts.review_angles import STANCES
 from app.core.text import fold_vietnamese
 
 

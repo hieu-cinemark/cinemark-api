@@ -21,7 +21,7 @@ from aiokafka.errors import KafkaError
 from redis.exceptions import RedisError
 from sqlalchemy import select
 
-from app.ai.tasks.post_relevance import classify_post_relevance
+from app.ai.tasks.posts.post_relevance import classify_post_relevance
 from app.clients.databases.d1 import D1Unavailable, d1_strict
 from app.clients.databases.redis import REDIS_KEY_PREFIX, get_redis_client
 from app.clients.utils.kafka import (

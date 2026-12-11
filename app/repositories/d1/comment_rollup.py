@@ -16,7 +16,7 @@ chạy các câu của một database gần như lần lượt, nên request c�
 movie_comment_daily_v2 (02/12/2026) là bảng cho tab Phim Việt Ranking, bảng cũ vẫn ghi song song trong giai đoạn chuyển tiếp:
 - loại bình luận của bài hưởng ứng trend (posts.trend_post = 1);
 - staged = 1 khi bình luận đã có giai đoạn khán giả THẬT. ViSoBERT ghi audience_stage = 'khac' làm placeholder và luật ghi
-  'hong'/'khac' (app/ai/tasks/sentiment.py) nên không tính; stage_label.py gán nhãn thật và đặt stage_source ('model'/'rule');
+  'hong'/'khac' (app/ai/tasks/comments/sentiment.py) nên không tính; stage_label.py gán nhãn thật và đặt stage_source ('model'/'rule');
   nhãn LLM (sentiment_source khác 'rule'/'visobert', kể cả NULL và 'jev' cũ) có giai đoạn do LLM chọn nên tính là thật;
 - seen_lag = số ngày VN từ ngày đăng tới ngày first_seen_at (>= 0, NULL -> 0), làm tròn LÊN tới phần tử SEEN_AGES giống
   post rollup của cinemark (postRollupCore.ts: số bài như hệ thống thấy lúc hết ngày đăng + seen_age). Số bình luận hệ thống

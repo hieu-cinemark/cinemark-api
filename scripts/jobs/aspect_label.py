@@ -30,7 +30,7 @@ from typing import Any
 
 from sqlalchemy import and_, func, or_, select, text
 
-from app.ai.tasks.sentiment_rules import rule_sentiment, slang_positive, with_parent_context
+from app.ai.tasks.comments.sentiment_rules import rule_sentiment, slang_positive, with_parent_context
 from app.clients.databases.d1 import d1_query
 from app.core.jsonutil import read_json_file
 from app.core.logging import get_logger

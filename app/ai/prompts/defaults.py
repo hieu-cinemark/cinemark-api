@@ -6,12 +6,12 @@ system message trống.
 
 from __future__ import annotations
 
-from app.ai.prompts.ask_comments import ASK_COMMENTS_SYSTEM_PROMPT
 from app.ai.prompts.assistant_chat import ASSISTANT_CHAT_SYSTEM_PROMPT
-from app.ai.prompts.post_relevance import POST_RELEVANCE_SYSTEM_PROMPT
-from app.ai.prompts.relevance import SYSTEM_PROMPT as RELEVANCE_SYSTEM_PROMPT
+from app.ai.prompts.comments.ask_comments import ASK_COMMENTS_SYSTEM_PROMPT
+from app.ai.prompts.comments.sentiment import SENTIMENT_SYSTEM_PROMPT
+from app.ai.prompts.posts.post_relevance import POST_RELEVANCE_SYSTEM_PROMPT
+from app.ai.prompts.posts.relevance import SYSTEM_PROMPT as RELEVANCE_SYSTEM_PROMPT
 from app.ai.prompts.report import NARRATIVE_SYSTEM_PROMPT, TOPICS_SYSTEM_PROMPT
-from app.ai.prompts.sentiment import SENTIMENT_SYSTEM_PROMPT
 
 _DIAGNOSIS_PROMPT = """
 Bạn là trợ lý chẩn đoán sự cố cho một hệ thống tự động thu thập dữ liệu mạng xã hội

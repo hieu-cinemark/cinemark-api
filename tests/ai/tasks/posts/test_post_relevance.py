@@ -1,4 +1,4 @@
-"""app/ai/tasks/post_relevance.py với AI và Redis được thay bằng bản giả."""
+"""app/ai/tasks/posts/post_relevance.py với AI và Redis được thay bằng bản giả."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ import re
 
 import pytest
 
-from app.ai.tasks import post_relevance
+from app.ai.tasks.posts import post_relevance
 from app.core.config import settings
 
 MOVIE = {"title": "Án Mạng Karaoke", "director": "X", "cast": "A, B", "released_at": "2026-10-02"}

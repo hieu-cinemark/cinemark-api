@@ -13,7 +13,7 @@ from typing import Any
 from sqlalchemy import func, literal, select, true
 from sqlalchemy.dialects.sqlite import insert
 
-from app.ai.prompts.channel_niches import CHANNEL_NICHES_SYSTEM, DEFAULT_NICHES
+from app.ai.prompts.authors.channel_niches import CHANNEL_NICHES_SYSTEM, DEFAULT_NICHES
 from app.ai.runtime import call_llm_json
 from app.core.jsonutil import loads_or_none
 from app.core.logging import get_logger

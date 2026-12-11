@@ -110,7 +110,7 @@ class PostRepository:
         tương tác cao nhất trước (xem ENGAGEMENT_SCORE_SQL) - ví dụ keyword_id +
         sort="engagement" + limit=100 là màn hình "top 100 bài của từ khoá này" trên
         dashboard. Màn hình đó đòi relevance_label='related' (đặt lúc ingest, xem
-        app/ai/tasks/post_relevance.py) VÀ kiểm tra độc lập của movie_hashtag_present -
+        app/ai/tasks/posts/post_relevance.py) VÀ kiểm tra độc lập của movie_hashtag_present -
         riêng relevance_label không phải ý kiến thứ hai như vẻ ngoài: persist_post lưu
         keyword_match như bản sao y nguyên phán quyết của AI mỗi khi AI thực sự được gọi (xem
         docstring của nó), nên chỉ dựa vào relevance_label thực chất là tin AI một lần, không
@@ -377,7 +377,7 @@ class PostRepository:
         (xem app/services/crawl/platforms.py) - hàm này không tự biết trường nào riêng của nền
         tảng nào.
 
-        `ai_relevant`, khi có (xem app/ai/tasks/post_relevance.py), là phán quyết "related"
+        `ai_relevant`, khi có (xem app/ai/tasks/posts/post_relevance.py), là phán quyết "related"
         của AI và được dùng cho keyword_match thay cho kiểm tra chuỗi con chính xác
         contains_keyword bên dưới - chỗ gọi truyền None để quay về kiểm tra chuỗi con (AI
         không chắc, đang tắt, vượt hạn mức ngày, hoặc lời gọi thất bại) thay vì chặn việc

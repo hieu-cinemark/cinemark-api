@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from app.ai.tasks import sentiment
+from app.ai.tasks.comments import sentiment
 from app.ml import visobert
 
 MESSAGES: list[str | None] = ["Phim hay quá trời luôn mọi người ơi", "Không biết nữa, để xem đã rồi tính"]

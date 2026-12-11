@@ -40,7 +40,7 @@ class AiSettings(BaseModel):
     # Service giữ 2; script backfill (scripts/ml/*.py --concurrency) nâng lên trong tiến trình của nó.
     ai_provider_concurrency: int = 2
 
-    # AI phân loại độ liên quan của bài lúc ingest (app/ai/tasks/post_relevance.py): tối đa chừng này bài mỗi ngày UTC (mỗi bài
+    # AI phân loại độ liên quan của bài lúc ingest (app/ai/tasks/posts/post_relevance.py): tối đa chừng này bài mỗi ngày UTC (mỗi bài
     # khoảng 330 token khi gom lô). Vượt hạn mức thì bài chỉ còn quy tắc dự phòng (relevance_rules.has_film_context). 0 = tắt.
     ai_post_relevance_daily_cap: int = 30000
 

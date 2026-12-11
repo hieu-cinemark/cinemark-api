@@ -12,9 +12,14 @@ from typing import Any, NotRequired, TypedDict
 from app.ai.domain.aspects import aspect_prompt_lines, parse_aspects, parse_stage, stage_prompt_lines
 from app.ai.domain.cinema_visit import cinema_visit_aspect
 from app.ai.domain.movie_context import movie_context_block
-from app.ai.prompts.sentiment import SENTIMENT_DATA_PROMPT, SENTIMENT_SYSTEM_PROMPT
+from app.ai.prompts.comments.sentiment import SENTIMENT_DATA_PROMPT, SENTIMENT_SYSTEM_PROMPT
 from app.ai.runtime import ai_is_enabled, call_llm, parse_json_response
-from app.ai.tasks.sentiment_rules import cached_comment_labels, is_tag_or_icon, remember_comment_labels, rule_sentiment
+from app.ai.tasks.comments.sentiment_rules import (
+    cached_comment_labels,
+    is_tag_or_icon,
+    remember_comment_labels,
+    rule_sentiment,
+)
 from app.core.config import settings
 from app.core.logging import get_logger
 from app.core.time import today_vn

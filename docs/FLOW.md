@@ -69,7 +69,7 @@ vào `max_tokens`, nên client tự cộng thêm hạn mức khi provider có `r
 1. `app/workers/ingest_consumer/main.py` `handle_post` (thấy cả chuỗi lọc/ghi) -> `app/services/crawl/platforms.py`.
 2. `app/workers/scheduler/__init__.py` (`TICKS`) -> README thư mục đó.
 3. `app/repositories/d1/README.md` + `tables.py` (các bảng) -> `sql.py` (cách gọi D1).
-4. Một job AI tiêu biểu: `app/services/ai_jobs/review_angles.py` + `app/ai/tasks/review_angles.py` + `app/ai/prompts/review_angles.py`.
+4. Một job AI tiêu biểu: `app/services/ai_jobs/review_angles.py` + `app/ai/tasks/posts/review_angles.py` + `app/ai/prompts/posts/review_angles.py`.
 5. `app/api/routes/` khi cần biết dashboard gọi gì.
 
 ## 5. Quy ước dữ liệu (D1)

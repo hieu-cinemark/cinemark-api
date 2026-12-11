@@ -16,7 +16,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.dialects.sqlite import insert
 
-from app.ai.prompts.author_tiers import AUTHOR_TIERS_SYSTEM
+from app.ai.prompts.authors.author_tiers import AUTHOR_TIERS_SYSTEM
 from app.ai.runtime import call_llm_json
 from app.core.constants import AUTHOR_TIERS as TIERS
 from app.core.logging import get_logger

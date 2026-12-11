@@ -35,7 +35,7 @@ from sqlalchemy import func, select
 
 from app.ai.domain.accuracy import compute_metrics, parse_human_aspects, parse_human_sentiment, parse_human_yes_no
 from app.ai.domain.aspects import ASPECTS
-from app.ai.tasks.sentiment_rules import rule_sentiment
+from app.ai.tasks.comments.sentiment_rules import rule_sentiment
 from app.core.logging import get_logger
 from app.repositories.d1.post_filters import relevant_post
 from app.repositories.d1.sql import d1_exec

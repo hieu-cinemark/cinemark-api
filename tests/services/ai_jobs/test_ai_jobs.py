@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from app.ai.tasks import review_angles as tasks
+from app.ai.tasks.posts import review_angles as tasks
 from app.services.ai_jobs import review_angles
 from app.services.ai_jobs.channels import channel_of_post, channel_url, extract_handle
 from tests.support.review_angles import review_angles_world  # noqa: F401 - fixture pytest

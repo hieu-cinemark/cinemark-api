@@ -30,9 +30,9 @@ from botocore.exceptions import ClientError
 from sqlalchemy import func, literal_column, select
 
 from app.ai.domain.aspects import REVIEW_ASPECTS
-from app.ai.prompts.review_angles import REVIEW_ANGLES_SYSTEM
+from app.ai.prompts.posts.review_angles import REVIEW_ANGLES_SYSTEM
 from app.ai.runtime import call_llm_json
-from app.ai.tasks.review_angles import angle_id_of, has_text, js_json, parse_batch
+from app.ai.tasks.posts.review_angles import angle_id_of, has_text, js_json, parse_batch
 from app.clients.databases import lake
 from app.clients.databases.redis import REDIS_KEY_PREFIX, get_redis_client
 from app.core.config import settings

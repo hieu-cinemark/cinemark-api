@@ -7,7 +7,7 @@ import re
 from collections.abc import Sequence
 from typing import Any
 
-from app.ai.prompts.ask_comments import ASK_COMMENTS_SYSTEM_PROMPT
+from app.ai.prompts.comments.ask_comments import ASK_COMMENTS_SYSTEM_PROMPT
 from app.ai.retrieval.base import ScoredDocument, build_context
 from app.ai.retrieval.factory import get_retriever
 from app.ai.runtime import call_llm

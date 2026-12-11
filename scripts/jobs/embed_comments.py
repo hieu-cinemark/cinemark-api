@@ -24,7 +24,7 @@ from typing import Any
 import numpy as np
 from sqlalchemy import and_, literal, select
 
-from app.ai.tasks.sentiment_rules import rule_sentiment, with_parent_context
+from app.ai.tasks.comments.sentiment_rules import rule_sentiment, with_parent_context
 from app.core.logging import get_logger
 from app.ml.embedding import embed_texts
 from app.repositories.d1.sql import d1_exec, d1_query

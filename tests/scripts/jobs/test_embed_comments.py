@@ -1,6 +1,6 @@
 import pytest
 
-from app.ai.tasks.sentiment_rules import with_parent_context
+from app.ai.tasks.comments.sentiment_rules import with_parent_context
 
 # numpy nằm trong requirements-ml.txt, CI không cài.
 pytest.importorskip("numpy")

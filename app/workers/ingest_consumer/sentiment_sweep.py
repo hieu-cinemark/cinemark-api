@@ -2,7 +2,7 @@
 
 handle_comment lưu comment với sentiment NULL; vòng lặp này cứ mỗi
 SWEEP_INTERVAL_SECONDS lại lấy các comment gần đây chưa phân loại và phân loại theo
-lô qua AI (app/ai/tasks/sentiment.py), để một comment có nhãn trong vòng một hai
+lô qua AI (app/ai/tasks/comments/sentiment.py), để một comment có nhãn trong vòng một hai
 phút thay vì làm nghẽn việc ingest Kafka bằng mỗi comment một lời gọi LLM.
 
 Lời gọi AI chạy từng lô một, nên lượt quét không bao giờ chiếm quá một chỗ trong
@@ -28,7 +28,7 @@ from typing import Any
 from sqlalchemy import func, select, update
 
 from app.ai.domain.aspects import clamp_stage, watched_from
-from app.ai.tasks.sentiment import BATCH_SIZE, CommentLabel, classify_comments
+from app.ai.tasks.comments.sentiment import BATCH_SIZE, CommentLabel, classify_comments
 from app.clients.databases.d1 import d1_query
 from app.clients.databases.redis import REDIS_KEY_PREFIX, get_redis_client
 from app.core.logging import get_logger
