@@ -26,7 +26,7 @@ from app.clients.databases.redis import get_redis_client
 from app.core.config import settings
 from app.core.logging import get_logger
 from app.core.time import vn_day
-from app.repositories.d1.keywords import get_or_create_keyword
+from app.repositories.d1.movies.keywords import get_or_create_keyword
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import movie_measure_settings, movies
 from app.services.crawl.queue.task_queue import enqueue_published

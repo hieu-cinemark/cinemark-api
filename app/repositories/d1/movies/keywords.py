@@ -17,7 +17,7 @@ from app.repositories.d1.tables import keywords, movies
 
 logger = get_logger(__name__)
 
-from app.repositories.d1.movies import KEYWORD_JOIN, KEYWORD_ROW, MOVIE_CONTEXT_FIELDS
+from app.repositories.d1.movies.movies import KEYWORD_JOIN, KEYWORD_ROW, MOVIE_CONTEXT_FIELDS
 
 
 async def get_or_create_keyword(movie_id: str, platform: str, keyword: str) -> dict[str, Any] | None:

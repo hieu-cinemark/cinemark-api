@@ -7,16 +7,12 @@ SQL trên D1 `cinemark-scraper`.
 | `posts/` | Bài viết: `posts.py` (bảng posts + post_engagement_snapshots), `post_filters.py`, `post_matching.py`, `post_raw.py`, `post_rollup.py` (movie_post_daily), `transcripts.py` (post_transcripts) |
 | `comments/` | Bình luận: `comments.py`, `comment_hourly.py` (theo giờ cho Attack Detection), `comment_rollup.py` (movie_comment_daily) |
 | `hashtags/` | Bản chụp quy mô hashtag: `hashtag_stats.py` (TikTok), `youtube_hashtag_stats.py` |
+| `movies/` | Phim và số liệu theo phim: `movies.py` (danh sách, tạo, sửa, tắt, slug), `keywords.py` (từ khoá theo dõi), `overview.py` (số liệu tổng quan dashboard, hashtag đi kèm), `watched_stage.py` (mốc "có thể đã xem phim" bằng SQL) |
+| `reports/` | `report_data.py` (dữ liệu báo cáo Social Topic), `press_reviews.py` (tin báo chí sau công chiếu) |
+| `authors/` | `author_reputation.py`: uy tín tác giả, danh sách tác giả đáng tin cho luật hashtag |
 | `sql.py` | `compile_sql`, `d1_exec`, `d1_insert_many`, `json_values` |
 | `tables.py` | tên bảng dùng chung, mỗi tên trỏ tới Table trong `generated_tables.py` |
 | `generated_tables.py` | FILE SINH TỰ ĐỘNG: mọi bảng của 3 database D1 với đầy đủ cột (đừng sửa tay) |
-| `overview.py` | Số liệu tổng quan cho dashboard (đếm bài/bình luận theo nền tảng, chuỗi theo ngày) và hashtag đi kèm của từ khoá TikTok. |
-| `movies.py` | Phim: danh sách, tạo, sửa, tắt (bảng movies của D1 scraper) và slug. |
-| `keywords.py` | Từ khoá theo dõi (bảng keywords): tạo, bật/tắt, đọc theo nền tảng/phim. |
-| `report_data.py` | Dữ liệu cho báo cáo Social Topic: mẫu bình luận/bài, thống kê khía cạnh, đếm cảm xúc và ghi báo cáo. |
-| `press_reviews.py` | Tin báo chí sau công chiếu |
-| `author_reputation.py` | Uy tín tác giả: bảng author_reputation (cinemark-api dựng) và danh sách tác giả đáng tin cho luật hashtag. |
-| `watched_stage.py` | Mốc "có thể đã xem phim" bằng SQL, dùng cho cả bài lẫn bình luận |
 | `media_faces.py` | Bảng gom mặt ở database "app" |
 
 Lưu ý: D1 tính tiền và giới hạn theo số dòng đọc. Đọc theo phim nên đi qua index `(movie_id, posted_at)` hoặc chia lô

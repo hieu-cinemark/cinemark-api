@@ -1,6 +1,6 @@
 from sqlalchemy import select
 
-from app.repositories.d1.press_reviews import press
+from app.repositories.d1.reports.press_reviews import press
 from app.repositories.d1.sql import compile_sql
 
 

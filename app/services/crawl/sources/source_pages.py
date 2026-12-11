@@ -37,7 +37,7 @@ from app.core.config import settings
 from app.core.errors import NotFoundError, ValidationError
 from app.core.logging import get_logger
 from app.core.time import DAY_SECONDS
-from app.repositories.d1.keywords import get_or_create_keyword
+from app.repositories.d1.movies.keywords import get_or_create_keyword
 from app.repositories.d1.posts.post_filters import relevant_post
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import movies, source_pages

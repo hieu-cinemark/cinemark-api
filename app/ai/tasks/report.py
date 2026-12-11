@@ -24,7 +24,7 @@ from app.ai.prompts.report import (
 from app.ai.providers.client import active_provider_key
 from app.ai.runtime import call_llm, parse_json_response
 from app.core.logging import get_logger
-from app.repositories.d1.report_data import REPORT_POST_TEXT_CHARS
+from app.repositories.d1.reports.report_data import REPORT_POST_TEXT_CHARS
 
 logger = get_logger(__name__)
 

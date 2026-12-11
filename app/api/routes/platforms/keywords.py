@@ -11,7 +11,7 @@ from fastapi import APIRouter
 from sqlalchemy import select
 
 from app.core.errors import NotFoundError, UpstreamError, ValidationError
-from app.repositories.d1.keywords import get_or_create_keyword, list_keywords, set_keyword_enabled
+from app.repositories.d1.movies.keywords import get_or_create_keyword, list_keywords, set_keyword_enabled
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import movies
 from app.schemas.scraper import KeywordCreateRequest, KeywordEnabledUpdate, KeywordOut

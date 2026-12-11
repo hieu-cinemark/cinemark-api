@@ -16,7 +16,7 @@ from app.clients.databases.redis import get_redis_client
 from app.core.logging import get_logger
 from app.core.time import VN_TZ
 from app.repositories.d1.hashtags import youtube_hashtag_stats
-from app.repositories.d1.keywords import get_enabled_keywords
+from app.repositories.d1.movies.keywords import get_enabled_keywords
 from app.services.hashtags.tiktok_hashtag_stats import clean_name
 
 logger = get_logger(__name__)

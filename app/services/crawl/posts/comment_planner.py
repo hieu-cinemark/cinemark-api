@@ -27,7 +27,7 @@ from app.clients.databases.redis import REDIS_KEY_PREFIX, get_redis_client
 from app.clients.utils.kafka import publish_comments_crawl_request
 from app.core.logging import get_logger
 from app.core.text import fold_vietnamese
-from app.repositories.d1.author_reputation import reputable_authors
+from app.repositories.d1.authors.author_reputation import reputable_authors
 from app.repositories.d1.posts.post_filters import relevant_post
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import movies, posts

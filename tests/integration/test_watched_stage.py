@@ -9,9 +9,9 @@ from datetime import UTC, datetime
 import pytest
 
 from app.ai.domain.aspects import clamp_stage, watched_from
-from app.repositories.d1 import report_data
 from app.repositories.d1 import sql as d1_sql
-from app.repositories.d1.watched_stage import clamped_stage_sql
+from app.repositories.d1.movies.watched_stage import clamped_stage_sql
+from app.repositories.d1.reports import report_data
 from app.workers.ingest_consumer import sentiment_sweep
 
 

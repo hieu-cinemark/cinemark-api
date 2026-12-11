@@ -1,6 +1,6 @@
-from app.repositories.d1 import keywords as keyword_repo
 from app.repositories.d1 import sql
 from app.repositories.d1.hashtags import youtube_hashtag_stats
+from app.repositories.d1.movies import keywords as keyword_repo
 from app.workers.scheduler import crawl_slots
 
 

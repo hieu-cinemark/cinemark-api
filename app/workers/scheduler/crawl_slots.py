@@ -20,7 +20,7 @@ from app.core.constants import META_PLATFORMS
 from app.core.constants import SCHEDULED_NURTURE_PLATFORMS as NURTURE_PLATFORMS
 from app.core.logging import get_logger
 from app.core.time import DAY_SECONDS, now_vn
-from app.repositories.d1.keywords import get_enabled_keywords
+from app.repositories.d1.movies.keywords import get_enabled_keywords
 from app.schemas.settings import parse_run_times
 from app.services.accounts.config_db.schedules import list_crawl_schedules, mark_crawl_schedule_triggered
 from app.services.crawl.posts.keyword_yield import plan_crawl as plan_keyword_crawl
@@ -202,7 +202,7 @@ async def ensure_youtube_keywords() -> int:
     from sqlalchemy import select
 
     from app.repositories.d1.hashtags import youtube_hashtag_stats
-    from app.repositories.d1.keywords import get_or_create_keyword
+    from app.repositories.d1.movies.keywords import get_or_create_keyword
     from app.repositories.d1.sql import d1_exec
     from app.repositories.d1.tables import keywords as keywords_table
     from app.repositories.d1.tables import movies as movies_table

@@ -32,7 +32,7 @@ from datetime import UTC, date, datetime, timedelta
 from sqlalchemy import func, select
 
 from app.core.logging import get_logger
-from app.repositories.d1.movies import list_movies
+from app.repositories.d1.movies.movies import list_movies
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import comment_cluster_topics
 from app.repositories.d1.tables import movies as movies_table

@@ -13,7 +13,7 @@ from collections import Counter
 from unittest.mock import AsyncMock, patch
 
 from app.ai.tasks.report import build_topics_payload, restore_ids
-from app.repositories.d1.report_data import (
+from app.repositories.d1.reports.report_data import (
     CHANNEL_MIN_POSTS,
     MIN_COMMENTS_FOR_REPORT,
     REPORT_COMMENTS_PER_POST,
@@ -280,7 +280,7 @@ async def test_report_sample_is_random_audience_first_and_caps_each_post() -> No
 
     with (
         patch("app.repositories.d1.sql.d1_query", fake_query),
-        patch("app.repositories.d1.report_data.reputable_authors", AsyncMock(return_value=set())),
+        patch("app.repositories.d1.reports.report_data.reputable_authors", AsyncMock(return_value=set())),
     ):
         sample = await get_report_sample_for_movie("movie_1")
         again = await get_report_sample_for_movie("movie_1")
@@ -347,7 +347,7 @@ async def test_aspect_stats_counts_all_tagged_comments_with_min_n_and_trend() ->
 
     with (
         patch("app.repositories.d1.sql.d1_query", fake_query),
-        patch("app.repositories.d1.report_data.reputable_authors", AsyncMock(return_value=set())),
+        patch("app.repositories.d1.reports.report_data.reputable_authors", AsyncMock(return_value=set())),
     ):
         stats = await get_movie_aspect_stats("movie_1")
 

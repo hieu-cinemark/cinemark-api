@@ -90,7 +90,7 @@ def test_account_groups_pin():
 
 
 def test_report_data_pure_helpers_pin():
-    from app.repositories.d1 import report_data
+    from app.repositories.d1.reports import report_data
 
     by_sentiment = {}
     for sentiment, size in (("positive", 30), ("negative", 17), ("neutral", 8), ("mixed", 1)):
@@ -105,7 +105,7 @@ def test_report_data_pure_helpers_pin():
 
 
 def test_report_data_quotes_pin():
-    from app.repositories.d1 import report_data
+    from app.repositories.d1.reports import report_data
 
     posts = {
         "p1": {"post_url": "u1", "post_content": "c1", "post_author": "a1", "platform": "facebook"},

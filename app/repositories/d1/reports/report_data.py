@@ -23,7 +23,7 @@ from app.ai.tasks.comments.sentiment_rules import rule_sentiment
 from app.clients.databases.d1 import _configured
 from app.core.jsonutil import loads_or_none
 from app.core.logging import get_logger
-from app.repositories.d1.author_reputation import reputable_authors
+from app.repositories.d1.authors.author_reputation import reputable_authors
 from app.repositories.d1.posts.post_filters import MIN_CONTENT_LENGTH, relevant_post
 from app.repositories.d1.posts.post_matching import movie_hashtag_present
 from app.repositories.d1.sql import d1_exec

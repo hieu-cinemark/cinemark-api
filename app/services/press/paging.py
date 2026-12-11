@@ -9,7 +9,7 @@ import asyncio
 
 from app.core.errors import AppError, NotFoundError, UpstreamError
 from app.core.logging import get_logger
-from app.repositories.d1 import press_reviews
+from app.repositories.d1.reports import press_reviews
 from app.schemas.research import GoogleNewsRequest
 from app.services.press import google_news, groups, relevance
 

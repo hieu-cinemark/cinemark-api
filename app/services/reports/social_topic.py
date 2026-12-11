@@ -28,8 +28,8 @@ from sqlalchemy import select
 from app.ai.providers.client import load_provider
 from app.ai.tasks.report import generate_narrative, generate_topics_and_verbatims
 from app.core.logging import get_logger
-from app.repositories.d1.movies import MOVIE_CONTEXT_FIELDS
-from app.repositories.d1.report_data import (
+from app.repositories.d1.movies.movies import MOVIE_CONTEXT_FIELDS
+from app.repositories.d1.reports.report_data import (
     MIN_COMMENTS_FOR_REPORT,
     get_movie_aspect_stats,
     get_movie_sentiment_counts,

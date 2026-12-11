@@ -111,7 +111,7 @@ async def publish_crawl_request(
     người dùng nếu Kafka sập (ví dụ vẫn trả 202 vì nhiệm vụ của endpoint kích hoạt chỉ
     là yêu cầu, không bảo đảm giao tới nơi, hoặc hiện một cảnh báo - xem
     app/api/routes/platform_scraper.py). keyword_id là keywords.id của D1 (xem
-    app/repositories/d1/keywords.py) - truyền qua nguyên vẹn để message raw_posts mà lượt crawl này
+    app/repositories/d1/movies/keywords.py) - truyền qua nguyên vẹn để message raw_posts mà lượt crawl này
     sinh ra mang một id mà ingest consumer có thể tra ngược thẳng về D1.
 
     clear_stop=True chỉ dành cho lần bấm Chạy của người vận hành. run_id ổn định (lượt theo lịch thử lại) để spider-hub bỏ
@@ -201,7 +201,7 @@ async def publish_crawl_request(
 
 async def _match_terms_for_keyword(keyword_id: str) -> list[str]:
     """Tên phim của từ khoá (và phần trước dấu ":" nếu tên có phụ đề, vd. "Thám Tử Kiên") - cho bộ lọc lạc đề của spider."""
-    from app.repositories.d1.keywords import movie_of_keyword
+    from app.repositories.d1.movies.keywords import movie_of_keyword
 
     try:
         movie = await movie_of_keyword(keyword_id)
@@ -226,7 +226,7 @@ async def _movie_context_for_keyword(keyword_id: str) -> str | None:
     """Khối thông tin phim (app/ai/domain/movie_context.py) của phim sở hữu từ khoá này, hoặc None khi không tra được -
     thiếu nó thì spider vẫn chạy, chỉ là AI chấm hashtag kém hơn."""
     from app.ai.domain.movie_context import movie_context_block
-    from app.repositories.d1.keywords import movie_of_keyword
+    from app.repositories.d1.movies.keywords import movie_of_keyword
 
     try:
         movie = await movie_of_keyword(keyword_id)

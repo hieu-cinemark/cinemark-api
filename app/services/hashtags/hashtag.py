@@ -16,7 +16,7 @@ from app.core.config import settings
 from app.core.jsonutil import loads_or_none
 from app.core.logging import get_logger
 from app.repositories.d1.hashtags import hashtag_stats
-from app.repositories.d1.keywords import get_enabled_keywords
+from app.repositories.d1.movies.keywords import get_enabled_keywords
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import movies
 from app.services.accounts.config_db.omar import get_omar_api_settings

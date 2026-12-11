@@ -38,7 +38,7 @@ from app.clients.utils.kafka import publish_raw_post
 from app.core.config import settings
 from app.core.logging import get_logger
 from app.core.time import today_vn
-from app.repositories.d1.keywords import get_or_create_keyword
+from app.repositories.d1.movies.keywords import get_or_create_keyword
 from app.repositories.d1.sql import d1_exec, json_values
 from app.repositories.d1.tables import movies, posts
 from app.repositories.d1.tables import (

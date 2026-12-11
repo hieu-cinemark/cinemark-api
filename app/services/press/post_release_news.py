@@ -12,7 +12,7 @@ from app.core.config import settings
 from app.core.errors import ConflictError, NotFoundError, UpstreamError, ValidationError
 from app.core.logging import get_logger
 from app.core.time import VN_TZ
-from app.repositories.d1 import press_reviews
+from app.repositories.d1.reports import press_reviews
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import movies
 from app.schemas.research import GoogleNewsRequest

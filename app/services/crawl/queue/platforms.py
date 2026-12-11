@@ -7,7 +7,7 @@ Thêm một nền tảng mới ở đây nghĩa là:
 1. Thêm mapper của nó bên dưới (payload Kafka thô -> PostDraft).
 2. Bảo đảm crawl_request_consumer.py của spider-hub có mục SPIDER_BY_PLATFORM tương
    ứng, nếu không các lượt crawl được kích hoạt cho nó sẽ âm thầm biến mất (xem
-   docstring get_keyword trong app/repositories/d1/keywords.py).
+   docstring get_keyword trong app/repositories/d1/movies/keywords.py).
 3. Thêm router của nó (app/api/routes/<platform>.py, cùng dạng với facebook.py) và
    đăng ký trong app/main.py.
 Không chỗ nào khác trong service này - app/repositories/d1/posts/posts.py,

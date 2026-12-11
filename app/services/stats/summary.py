@@ -132,7 +132,7 @@ async def get_comment_timeseries(days: int) -> list[dict[str, Any]]:
 
 async def get_keyword_volume(platform: str | None = None) -> list[dict[str, Any]]:
     """Cùng dạng response với phép join toàn bảng cũ, lấy dữ liệu từ bảng tổng hợp theo ngày."""
-    from app.repositories.d1.overview import related_hashtags_for_keywords
+    from app.repositories.d1.movies.overview import related_hashtags_for_keywords
     from app.repositories.d1.tables import keywords, movies
 
     kd = keyword_daily.c

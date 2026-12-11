@@ -31,7 +31,7 @@ from app.services.crawl.queue.platforms import PostDraft, registered_platforms
 
 logger = get_logger(__name__)
 
-from app.repositories.d1.author_reputation import reputable_authors
+from app.repositories.d1.authors.author_reputation import reputable_authors
 from app.repositories.d1.posts.post_filters import (
     ENGAGEMENT_FIELDS,
     MIN_CONTENT_LENGTH,

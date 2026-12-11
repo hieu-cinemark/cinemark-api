@@ -14,7 +14,7 @@ from fastapi import APIRouter, Query
 from app.core.errors import ValidationError
 from app.core.logging import get_logger
 from app.repositories.d1.comments.comments import comment_repo
-from app.repositories.d1.overview import (
+from app.repositories.d1.movies.overview import (
     get_comment_counts_by_platform,
     get_comment_timeseries,
     get_keyword_volume,

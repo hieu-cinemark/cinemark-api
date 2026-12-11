@@ -11,7 +11,7 @@ chạy các câu của một database gần như lần lượt, nên request c�
 - chỉ bình luận thuộc bài liên quan (RELEVANT_POST_SQL, cùng điều kiện RELEVANT_POST_FILTER của cinemark);
 - stage = audience_stage ('' khi chưa gán), sentiment ('' khi chưa chấm), meaningful = sentiment_source khác 'rule'
   (MEANINGFUL_COMMENT_FILTER của cinemark); bảng khía cạnh chỉ đếm bình luận meaningful;
-- stage 'da_xem' của bình luận đăng trước mốc có thể đã xem của phim (app/repositories/d1/watched_stage.py) ghi thành 'khac'.
+- stage 'da_xem' của bình luận đăng trước mốc có thể đã xem của phim (app/repositories/d1/movies/watched_stage.py) ghi thành 'khac'.
 
 movie_comment_daily_v2 (02/12/2026) là bảng cho tab Phim Việt Ranking, bảng cũ vẫn ghi song song trong giai đoạn chuyển tiếp:
 - loại bình luận của bài hưởng ứng trend (posts.trend_post = 1);
@@ -39,8 +39,8 @@ import uuid
 from app.clients.databases.d1 import d1_query
 from app.core.logging import get_logger
 from app.core.time import add_days
+from app.repositories.d1.movies.watched_stage import clamped_stage_sql
 from app.repositories.d1.posts.post_filters import RELEVANT_POST_SQL
-from app.repositories.d1.watched_stage import clamped_stage_sql
 
 logger = get_logger(__name__)
 

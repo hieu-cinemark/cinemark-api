@@ -19,7 +19,7 @@ from app.clients.utils import crawl_queues as queues
 from app.clients.utils.kafka import publish_crawl_request
 from app.core.config import settings
 from app.core.logging import get_logger
-from app.repositories.d1.keywords import get_enabled_keywords
+from app.repositories.d1.movies.keywords import get_enabled_keywords
 from app.services.accounts.config_db.proxy_settings import crawl_setting
 from app.services.hashtags.youtube_focus import prefer_hashtag_keywords
 

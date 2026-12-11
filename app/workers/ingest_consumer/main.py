@@ -34,8 +34,8 @@ from app.clients.utils.telegram import send_telegram_message
 from app.core.config import settings
 from app.core.logging import enable_file_logging, get_logger
 from app.repositories.d1.comments.comments import comment_repo
-from app.repositories.d1.keywords import add_keyword, get_keyword
-from app.repositories.d1.movies import MOVIE_CONTEXT_FIELDS
+from app.repositories.d1.movies.keywords import add_keyword, get_keyword
+from app.repositories.d1.movies.movies import MOVIE_CONTEXT_FIELDS
 from app.repositories.d1.posts.post_matching import contains_keyword
 from app.repositories.d1.posts.posts import post_repo
 from app.repositories.d1.posts.transcripts import transcript_has_film_context
