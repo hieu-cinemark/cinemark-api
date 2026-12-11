@@ -11,7 +11,7 @@ của một nhịp không chặn các nhịp sau. Việc nặng được chạy 
 | discovery.py | AI tự thêm hashtag / câu tìm / trang nguồn |
 | omar.py | Omar TikTok (hashtag liên tục + bình luận) |
 | refresh.py | Bài trend, page phim đang chiếu, bài booking, follower kênh |
-| ops.py | Cảnh báo, sức khoẻ tài khoản, đối soát thống kê, report theo lịch, đồng bộ AI sang D1 |
+| ops.py | Cảnh báo, sức khoẻ tài khoản, đối soát thống kê, report theo lịch, hàng đợi report bấm tay (`report_jobs`), đồng bộ AI sang D1 |
 | ai_jobs.py | Job AI nền (tác giả, niche kênh, Review Angles) |
 | attack.py | Đếm chê theo giờ (10 phút) và Attack Detection (hằng giờ) |
 """
@@ -97,6 +97,7 @@ TICKS: list[tuple[str, Callable[[], Awaitable[None]], bool]] = [
     ("ai_jobs", ai_jobs.ai_jobs_tick, False),
     ("ai_runtime", ops.ai_runtime_tick, False),
     ("report_schedule", ops.report_schedule_tick, False),
+    ("report_jobs", ops.report_jobs_tick, False),
     ("news", _news_tick, False),
     ("stats_reconcile", ops.stats_reconcile_tick, False),
     ("post_rollup", ops.post_rollup_tick, False),

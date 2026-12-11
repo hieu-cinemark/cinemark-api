@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from types import SimpleNamespace
 from typing import Any
 
+import httpx
 import openai
 from openai import OpenAI
 
@@ -205,7 +206,11 @@ def client_for(cfg: ProviderConfig) -> OpenAI:
     client = _openai_clients.get(cache_key)
 
     if client is None:
-        client = OpenAI(base_url=cfg.openai_base_url, api_key=cfg.api_key)
+        client = OpenAI(
+            base_url=cfg.openai_base_url,
+            api_key=cfg.api_key,
+            timeout=httpx.Timeout(settings.ai_request_timeout_seconds, connect=5.0),
+        )
         _openai_clients[cache_key] = client
 
     return client

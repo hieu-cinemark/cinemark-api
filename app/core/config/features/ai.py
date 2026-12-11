@@ -40,6 +40,10 @@ class AiSettings(BaseModel):
     # Service giữ 2; script backfill (scripts/ml/*.py --concurrency) nâng lên trong tiến trình của nó.
     ai_provider_concurrency: int = 2
 
+    # Timeout (giây) cho MỖI request của OpenAI client tới nhà cung cấp AI (app/ai/providers/client.py). Mặc định 600 = giá trị
+    # mặc định của SDK, nên hành vi không đổi (timeout kết nối vẫn 5 giây như SDK); giảm xuống nếu muốn lỗi gateway treo hiện ra sớm hơn.
+    ai_request_timeout_seconds: float = 600.0
+
     # AI phân loại độ liên quan của bài lúc ingest (app/ai/tasks/posts/post_relevance.py): tối đa chừng này bài mỗi ngày UTC (mỗi bài
     # khoảng 330 token khi gom lô). Vượt hạn mức thì bài chỉ còn quy tắc dự phòng (relevance_rules.has_film_context). 0 = tắt.
     ai_post_relevance_daily_cap: int = 30000

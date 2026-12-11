@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import json
 from collections.abc import Callable
+from contextvars import ContextVar
 from typing import Any
 
 from app.ai.domain.movie_context import movie_context_block
@@ -27,6 +28,26 @@ from app.core.logging import get_logger
 from app.repositories.d1.reports.report_data import REPORT_POST_TEXT_CHARS
 
 logger = get_logger(__name__)
+
+# Lỗi cuối cùng của nhà cung cấp AI (chuỗi ngắn), để job nền báo lỗi thật (vd. 403) thay vì chỉ "topics_failed".
+# ContextVar giữ một dict dùng chung: các task con của asyncio.gather thừa hưởng cùng tham chiếu nên ghi được vào đó, còn
+# lượt report khác (report_schedule trong cùng tiến trình scheduler) không có dict này thì không ghi/đọc lẫn.
+_provider_error_holder: ContextVar[dict[str, str] | None] = ContextVar("report_provider_error_holder", default=None)
+
+
+def begin_provider_error_capture() -> None:
+    """Bắt đầu một lượt ghi lỗi mới trong context hiện tại (gọi ở đầu job nền)."""
+
+    _provider_error_holder.set({"error": ""})
+
+
+def get_last_provider_error() -> str:
+    holder = _provider_error_holder.get()
+
+    if holder is None:
+        return ""
+
+    return holder["error"]
 
 
 async def _generate[T](
@@ -52,6 +73,10 @@ async def _generate[T](
             last_error = exc
             logger.warning("report_provider_failed", task=task, attempt=attempt + 1, error=exc)
     assert last_error is not None
+    holder = _provider_error_holder.get()
+
+    if holder is not None:
+        holder["error"] = f"{type(last_error).__name__}: {last_error}"
     raise last_error
 
 

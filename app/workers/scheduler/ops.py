@@ -26,6 +26,9 @@ _STATS_RECONCILE_FULL_SLOT = 4
 # Lưu ở dashboard thì đã chép ngay; vòng này bắt cả thay đổi sửa thẳng trên D1.
 AI_RUNTIME_SYNC_SECONDS = 600
 REPORT_SCHEDULE_CHECK_SECONDS = 600
+# Khoá runner của hàng đợi report: ngắn hơn POLL_INTERVAL_SECONDS để mỗi vòng lặp đều lấy được, nhưng hai scheduler chạy
+# song song không cùng lấy job một lúc.
+REPORT_JOBS_CLAIM_SECONDS = 25
 _report_schedule_running = False
 
 
@@ -111,6 +114,28 @@ async def report_schedule_tick() -> None:
     if await claim("report_schedule", REPORT_SCHEDULE_CHECK_SECONDS, now_vn().isoformat()):
         _report_schedule_running = True
         spawn(_run_report_schedule())
+
+
+async def _run_report_job(movie_id: str, run_id: str) -> None:
+    from app.services.reports.report_queue import run_report_job
+
+    await run_report_job(movie_id, run_id)
+
+
+async def report_jobs_tick() -> None:
+    """Chạy job tạo report bấm tay từ hàng đợi Redis (app/services/reports/report_queue.py), tối đa một job mỗi lúc.
+
+    Nhịp chỉ lấy job rồi chạy nền (`spawn`) vì một lượt tạo report mất cỡ 13 phút, vượt timeout của nhịp."""
+    from app.services.reports.report_queue import take_next_job
+
+    if not await claim("report_jobs_runner", REPORT_JOBS_CLAIM_SECONDS):
+        return
+
+    taken = await take_next_job()
+
+    if taken is not None:
+        movie_id, run_id = taken
+        spawn(_run_report_job(movie_id, run_id))
 
 
 async def ai_runtime_tick() -> None:

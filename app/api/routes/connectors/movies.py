@@ -78,14 +78,10 @@ async def delete(movie_id: str) -> dict[str, bool]:
 
 @router.post("/{movie_id}/generate-report")
 async def generate_report(movie_id: str) -> dict[str, str]:
-    """Nút "Tạo report" bấm tay (xem MoviesTable của spider-hub-dashboard) - chạy đúng
-    logic theo từng phim như lượt quét hằng ngày của
-    scripts/jobs/social_topic_reports.py, cho một phim, khi cần. Đưa vào hàng đợi và
-    trả về ngay (xem app.services.reports.report_queue) thay vì chạy hai lời gọi Bee tuần
-    tự ngay trong request handler - đã xác nhận thực tế riêng lời gọi gom topic có thể
-    mất hơn 2 phút, và trong lúc đó dashboard từng khoá luôn nút "Tạo report" của MỌI
-    phim khác. GET .../generate-report là cách dashboard hỏi định kỳ kết quả
-    queued/running/done/failed."""
+    """Nút "Tạo report" bấm tay (xem MoviesTable của spider-hub-dashboard) - chạy đúng logic theo từng phim như lượt quét
+    hằng ngày của scripts/jobs/social_topic_reports.py, cho một phim, khi cần. Chỉ xếp job vào hàng đợi Redis rồi trả về
+    ngay (xem app.services.reports.report_queue); tiến trình scheduler mới là nơi chạy, nên restart API không mất job.
+    GET .../generate-report là cách dashboard hỏi định kỳ kết quả queued/running/done/failed."""
     movie = await get_movie_for_report(movie_id)
 
     if movie is None:
@@ -97,10 +93,8 @@ async def generate_report(movie_id: str) -> dict[str, str]:
 
 @router.get("/{movie_id}/generate-report")
 async def get_generate_report_status(movie_id: str) -> dict[str, str | None]:
-    """Dashboard gọi định kỳ sau khi POST ở trên - xem docstring của report_queue để biết
-    vì sao cái này nằm trong bộ nhớ (một worker uvicorn) thay vì dùng Redis như
-    crawl_jobs.py làm cho các job của spider-hub."""
-    job = get_report_job(movie_id)
+    """Dashboard gọi định kỳ sau khi POST ở trên; trạng thái đọc từ Redis (key report_job:<movie_id>)."""
+    job = await get_report_job(movie_id)
 
     if job is None:
         return {"status": "not_found", "error": None}
@@ -108,8 +102,12 @@ async def get_generate_report_status(movie_id: str) -> dict[str, str | None]:
     error = None
 
     if status == "failed":
-        if job.get("error") == "insufficient_data":
+        raw_error = job.get("error") or ""
+
+        if raw_error == "insufficient_data":
             error = f"Chưa đủ bình luận đã phân loại cảm xúc để tạo report (cần tối thiểu {MIN_COMMENTS_FOR_REPORT})."
+        elif raw_error:
+            error = f"Không tạo được report: {raw_error}"
         else:
             error = "Không tạo được report - thử lại sau."
 

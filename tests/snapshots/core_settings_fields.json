@@ -304,6 +304,14 @@
       "alias": null,
       "validation_alias": "None"
     },
+    "ai_request_timeout_seconds": {
+      "annotation": "<class 'float'>",
+      "default": "600.0",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
     "ai_post_relevance_daily_cap": {
       "annotation": "<class 'int'>",
       "default": "30000",

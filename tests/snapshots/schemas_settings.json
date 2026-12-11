@@ -2256,6 +2256,13 @@
           "title": "Youtube Lanes",
           "type": "integer"
         },
+        "tiktok_lanes": {
+          "default": 0,
+          "maximum": 64,
+          "minimum": 0,
+          "title": "Tiktok Lanes",
+          "type": "integer"
+        },
         "public_pages_workers": {
           "default": 0,
           "maximum": 32,
@@ -2891,6 +2898,13 @@
               "maximum": 64,
               "minimum": 0,
               "title": "Youtube Lanes",
+              "type": "integer"
+            },
+            "tiktok_lanes": {
+              "default": 0,
+              "maximum": 64,
+              "minimum": 0,
+              "title": "Tiktok Lanes",
               "type": "integer"
             },
             "public_pages_workers": {
