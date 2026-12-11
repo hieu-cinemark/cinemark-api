@@ -1,4 +1,4 @@
-"""scripts/jobs/check_account_health.py - bản cron tương ứng với nút "Check" bấm tay trên
+"""app/services/ops/health_checks.py (check_account_health) - bản cron tương ứng với nút "Check" bấm tay trên
 dashboard. Hành vi đáng khoá lại bằng test không phải "nó có gọi
 evaluate_account_health không" (quá hiển nhiên) mà là hợp đồng cảnh báo một lần:
 Telegram chỉ được báo khi chuyển sang warning/disabled, không bao giờ ở mỗi chu kỳ mà

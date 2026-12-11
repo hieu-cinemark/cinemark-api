@@ -8,7 +8,7 @@ scheduler (app/services/crawl/scheduler/, _health_checks_tick) gọi:
     "thành công" nhưng response đổi dạng nên trích ra ít/nhiều hẳn (không có exception nào để cảnh báo khác thấy).
     Ngày = ngày UTC của stats_platform_daily (date('now') trên D1), nên chỉ chạy gần cuối ngày UTC.
 
-CLI chạy tay: python -m scripts.jobs.check_account_health / python -m scripts.jobs.check_volume_anomaly."""
+CLI chạy tay: python -m scripts.tools.run_now account_health / python -m scripts.tools.run_now volume_anomaly."""
 
 from __future__ import annotations
 

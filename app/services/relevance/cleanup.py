@@ -95,7 +95,7 @@ _ELIGIBLE_UNCERTAIN_SQL = (
     "< strftime('%Y-%m-%dT%H:%M:%S', 'now', :grace)"
 )
 
-# Dùng chung giữa scheduler của API và scripts/tools/purge_irrelevant_posts.py, để một lượt
+# Dùng chung giữa scheduler của API và scripts/tools/run_now.py (job purge), để một lượt
 # chạy tay không chạy chồng lên lượt theo lịch ở tiến trình khác.
 _LOCK_KEY = "cinemark_api:cleanup:irrelevant_posts:lock"
 # Bài trước, rồi các bảng con (xoá theo thứ tự ngược lại: con trước bài).

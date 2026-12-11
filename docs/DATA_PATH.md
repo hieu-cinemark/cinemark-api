@@ -116,7 +116,7 @@ Sai một chỗ thì không có lỗi to, việc chỉ đứng yên. Có test đ
 | Có bài nhưng không hiện ở web | C: nhãn `uncertain` (ẩn)? → D: thống kê theo ngày đã dựng chưa → E: cache KV (bấm "Làm mới") |
 | Có bài nhưng thiếu cảm xúc/khía cạnh | D: timer `cinemark-visobert` / `cinemark-aspects` có chạy (`systemctl list-timers`), thư mục `models/` có đủ |
 | Nhóm bình luận cũ | D: `cinemark-embed` rồi `cinemark-clusters` (03:30), cần embedding mới của phim |
-| Thẻ "Quy mô TikTok" trống | D: `tiktok_hashtag_stats` có dòng cho phim; chạy `python -m scripts.jobs.snapshot_hashtag_stats`; Omar có đang tạm dừng vì hạn mức |
+| Thẻ "Quy mô TikTok" trống | D: `tiktok_hashtag_stats` có dòng cho phim; chạy `python -m scripts.tools.run_now hashtag_stats`; Omar có đang tạm dừng vì hạn mức |
 | Cào chậm hoặc dừng ở một tài khoản | `account_events` của tài khoản đó, `proxy_lease`, hạn mức giờ/ngày ở dashboard |
 | Việc xếp hàng mà đứng yên | Khoá Redis có khớp hai bên không (mục 5); `...:processing` còn việc dở sau restart |
 
