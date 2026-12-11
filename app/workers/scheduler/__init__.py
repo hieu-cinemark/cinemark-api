@@ -23,9 +23,11 @@ from collections.abc import Awaitable, Callable
 
 from app.core.logging import get_logger
 from app.core.time import now_vn
-from app.services.crawl import crawl_lanes, public_continuous, threads_channels
-from app.services.crawl.comment_planner import apply_comment_completions
-from app.services.crawl.source_pages import fill_public_pages_queue
+from app.services.crawl.posts import public_continuous
+from app.services.crawl.posts.comment_planner import apply_comment_completions
+from app.services.crawl.queue import crawl_lanes
+from app.services.crawl.sources import threads_channels
+from app.services.crawl.sources.source_pages import fill_public_pages_queue
 from app.workers.scheduler import (
     ai_jobs,
     attack,

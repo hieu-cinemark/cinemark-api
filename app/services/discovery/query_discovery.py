@@ -36,7 +36,7 @@ from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import keywords as keywords_table
 from app.repositories.d1.tables import movies as movies_table
 from app.repositories.d1.tables import posts
-from app.services.crawl.keyword_yield import keyword_yields
+from app.services.crawl.posts.keyword_yield import keyword_yields
 from app.services.discovery.decisions import (
     ALL_KEYWORDS,
     ENABLED_MOVIES,
@@ -99,7 +99,7 @@ MAX_GENERATED = 6
 MAX_GENERATE_PER_RUN = 6
 SAMPLE_POSTS = 15
 SAMPLE_DAYS = 14
-# Câu AI đã thêm mà tỉ lệ bài liên quan dưới mức này (đủ mẫu) thì tắt - xem app/services/crawl/keyword_yield.py.
+# Câu AI đã thêm mà tỉ lệ bài liên quan dưới mức này (đủ mẫu) thì tắt - xem app/services/crawl/posts/keyword_yield.py.
 PRUNE_BELOW_RATIO = 0.20
 PRUNE_MIN_SAMPLE = 50
 

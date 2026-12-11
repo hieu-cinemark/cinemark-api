@@ -24,7 +24,7 @@ from app.schemas.scraper import ImportCookiesRequest, RestoreSessionRequest, Tok
 from app.services.accounts.config_db.d1_accounts import get_account
 from app.services.accounts.platform_token import account_key as _account_key
 from app.services.accounts.platform_token import get_token_status
-from app.services.crawl import refresh_tracker
+from app.services.crawl.queue import refresh_tracker
 
 logger = get_logger(__name__)
 

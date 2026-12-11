@@ -49,7 +49,7 @@ async def process_pending() -> dict[str, int]:
 
         if not rows:
             return {"pending": 0}
-        from app.services.crawl import channel_profiles
+        from app.services.crawl.sources import channel_profiles
 
         by_platform: dict[str, list[str]] = {}
 

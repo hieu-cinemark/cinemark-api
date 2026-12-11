@@ -7,7 +7,7 @@ from sqlalchemy import create_engine, insert, select
 
 from app.repositories.d1.tables import channel_profiles as cp
 from app.services.ai_jobs import channel_niches
-from app.services.crawl import channel_profiles
+from app.services.crawl.sources import channel_profiles
 
 
 def _engine():

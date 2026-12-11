@@ -13,8 +13,8 @@ from app.clients.databases import d1
 from app.clients.databases.redis import REDIS_KEY_PREFIX
 from app.clients.utils import kafka
 from app.repositories.d1 import sql as d1_sql
-from app.services.crawl import comment_planner as cp
-from app.services.crawl import crawl_jobs
+from app.services.crawl.posts import comment_planner as cp
+from app.services.crawl.queue import crawl_jobs
 from app.workers.scheduler import crawl_slots as scheduler
 
 NOW = datetime(2026, 11, 2, 12, 0, tzinfo=UTC)

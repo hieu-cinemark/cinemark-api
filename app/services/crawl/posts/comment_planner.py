@@ -32,7 +32,7 @@ from app.repositories.d1.posts.post_filters import relevant_post
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import movies, posts
 from app.services.accounts.config_db.proxy_settings import crawl_setting
-from app.services.crawl.comment_value import judge_new_posts, load_scores
+from app.services.crawl.posts.comment_value import judge_new_posts, load_scores
 
 logger = get_logger(__name__)
 

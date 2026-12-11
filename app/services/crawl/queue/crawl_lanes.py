@@ -223,8 +223,8 @@ _threads_busy_logged: str | None = None
 async def _threads_busy() -> bool:
     """Threads có job đang chạy hoặc đang chờ trong hàng (task_queue). Lỗi đọc -> coi như rảnh (không chặn đào)."""
     global _threads_busy_logged
-    from app.services.crawl.crawl_jobs import get_running_jobs
-    from app.services.crawl.task_queue import list_pending
+    from app.services.crawl.queue.crawl_jobs import get_running_jobs
+    from app.services.crawl.queue.task_queue import list_pending
 
     try:
         running = await get_running_jobs("threads")

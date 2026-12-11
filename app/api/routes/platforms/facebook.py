@@ -22,7 +22,7 @@ from app.api.routes.auth.token_refresh import build_token_refresh_routes
 from app.api.routes.platforms.keywords import build_keyword_routes
 from app.api.routes.platforms.platform_scraper import build_comments_run_route, build_run_route
 from app.schemas.scraper import SourcePageCreate, SourcePageUpdate
-from app.services.crawl import source_pages
+from app.services.crawl.sources import source_pages
 
 router = APIRouter(prefix="/facebook", tags=["facebook"])
 build_run_route(router, "facebook")
@@ -30,7 +30,7 @@ build_keyword_routes(router, "facebook")
 build_token_refresh_routes(router, "facebook")
 build_comments_run_route(router, "facebook")
 
-# Trang nguồn (cào theo nguồn, app/services/crawl/source_pages.py)
+# Trang nguồn (cào theo nguồn, app/services/crawl/sources/source_pages.py)
 
 
 @router.get("/sources")

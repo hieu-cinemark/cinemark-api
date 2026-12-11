@@ -22,7 +22,7 @@ from typing import Any
 from app.clients.databases.redis import REDIS_KEY_PREFIX, get_redis_client
 from app.core.jsonutil import loads_or_none
 from app.core.logging import get_logger
-from app.services.crawl.task_queue import PLATFORMS, list_history, list_pending
+from app.services.crawl.queue.task_queue import PLATFORMS, list_history, list_pending
 
 SAMPLES_KEY = f"{REDIS_KEY_PREFIX}ops_metrics_samples"
 logger = get_logger(__name__)
@@ -53,7 +53,7 @@ def _load_averages() -> tuple[float, float, float]:
 
 
 async def _queue_counts() -> tuple[int, int]:
-    from app.services.crawl.crawl_jobs import get_running_jobs, is_platform_draining
+    from app.services.crawl.queue.crawl_jobs import get_running_jobs, is_platform_draining
 
     running = 0
     queued = 0

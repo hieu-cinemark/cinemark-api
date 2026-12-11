@@ -8,7 +8,7 @@ import pytest
 
 from app.core.time import VN_TZ
 from app.repositories.d1 import sql as d1_sql
-from app.services.crawl import tracked_posts
+from app.services.crawl.posts import tracked_posts
 from app.workers.scheduler import core, crawl_slots
 
 

@@ -25,8 +25,8 @@ from aiokafka.errors import KafkaError, MessageSizeTooLargeError
 
 from app.core.config import settings
 from app.core.logging import get_logger
-from app.services.crawl.crawl_jobs import clear_drain
-from app.services.crawl.task_queue import enqueue_published
+from app.services.crawl.queue.crawl_jobs import clear_drain
+from app.services.crawl.queue.task_queue import enqueue_published
 
 logger = get_logger(__name__)
 
@@ -135,7 +135,7 @@ async def publish_crawl_request(
         await clear_drain(platform)
     # Cho crawl_request_consumer.py của spider-hub theo dõi đúng tiến trình con này
     # (crawl_job:<platform> trong Redis) để nút Dừng trên dashboard (xem
-    # app/services/crawl/crawl_jobs.py) có cái để huỷ - xem docstring của module đó để biết đầy
+    # app/services/crawl/queue/crawl_jobs.py) có cái để huỷ - xem docstring của module đó để biết đầy
     # đủ cơ chế.
     value: dict[str, Any] = {
         "platform": platform,
@@ -157,7 +157,7 @@ async def publish_crawl_request(
 
         if recent_post:
             value["recent_post"] = True
-        # Lane theo lịch (app/services/crawl/crawl_lanes.py): spider-hub tính request vào phần hạn mức tương ứng và, với "deep",
+        # Lane theo lịch (app/services/crawl/queue/crawl_lanes.py): spider-hub tính request vào phần hạn mức tương ứng và, với "deep",
         # tự chọn khoảng ngày theo con trỏ đào của từ khoá (mốc sàn tính từ released_at).
         if lane:
             value["lane"] = lane
@@ -392,7 +392,7 @@ async def publish_nurture_request(
 
 async def publish_threads_profiles_request(max_profiles: int) -> bool:
     """Xếp hàng type=profiles (Threads) để crawl_request_consumer của spider-hub chạy worker hồ sơ kênh
-    (spiders/threads/features/profiles/) trên hàng đợi handle đã SADD vào Redis - xem app/services/crawl/channel_profiles.py.
+    (spiders/threads/features/profiles/) trên hàng đợi handle đã SADD vào Redis - xem app/services/crawl/sources/channel_profiles.py.
     bypass_drain=False: nút Dừng của Threads bỏ được lượt này; handle vẫn nằm trong hàng đợi cho lượt sau."""
 
     return await publish_action_request(

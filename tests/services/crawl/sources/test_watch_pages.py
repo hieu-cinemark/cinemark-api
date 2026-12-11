@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 from unittest.mock import AsyncMock
 
 from app.repositories.d1 import sql as d1_sql
-from app.services.crawl import watch_pages
+from app.services.crawl.sources import watch_pages
 
 NOON_VN = datetime(2026, 11, 5, 5, 0, tzinfo=UTC)
 MIDNIGHT_VN = datetime(2026, 11, 5, 17, 30, tzinfo=UTC)

@@ -1,8 +1,8 @@
 """YouTube (13/11/2026): mapper bài/bình luận và đăng ký nền tảng."""
 
 from app.clients.utils.kafka import CONSUMER_GROUPS
-from app.services.crawl import platforms
-from app.services.crawl.task_queue import PLATFORMS
+from app.services.crawl.queue import platforms
+from app.services.crawl.queue.task_queue import PLATFORMS
 
 
 def test_youtube_post_mapper():
@@ -51,7 +51,7 @@ def test_youtube_comment_mapper_and_registration():
 def test_youtube_comment_refresh_rule():
     from datetime import UTC, datetime, timedelta
 
-    from app.services.crawl.comment_planner import youtube_due
+    from app.services.crawl.posts.comment_planner import youtube_due
 
     now = datetime(2026, 11, 13, tzinfo=UTC)
     iso = lambda delta: (now - delta).isoformat()

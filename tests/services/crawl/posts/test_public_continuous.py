@@ -1,7 +1,7 @@
 import asyncio
 from datetime import UTC, datetime
 
-from app.services.crawl import public_continuous as pc
+from app.services.crawl.posts import public_continuous as pc
 
 NOW = datetime(2026, 11, 16, 8, 0, tzinfo=UTC)
 

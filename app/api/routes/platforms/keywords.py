@@ -15,8 +15,8 @@ from app.repositories.d1.keywords import get_or_create_keyword, list_keywords, s
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import movies
 from app.schemas.scraper import KeywordCreateRequest, KeywordEnabledUpdate, KeywordOut
-from app.services.crawl.keyword_yield import PLATFORMS as YIELD_PLATFORMS
-from app.services.crawl.keyword_yield import keyword_yields, paused_keywords
+from app.services.crawl.posts.keyword_yield import PLATFORMS as YIELD_PLATFORMS
+from app.services.crawl.posts.keyword_yield import keyword_yields, paused_keywords
 
 
 def build_keyword_routes(router: APIRouter, platform: str) -> None:
@@ -69,7 +69,7 @@ def build_keyword_routes(router: APIRouter, platform: str) -> None:
 
     @router.get("/keywords/yield")
     async def keyword_yield() -> dict:
-        """Hiệu quả từng từ khoá 14 ngày qua (app/services/crawl/keyword_yield.py) + từ khoá bị tự tắt vì toàn ra rác."""
+        """Hiệu quả từng từ khoá 14 ngày qua (app/services/crawl/posts/keyword_yield.py) + từ khoá bị tự tắt vì toàn ra rác."""
         yields = await keyword_yields(platform)
         rows = await d1_exec(
             select(keywords.c.id, keywords.c.keyword, keywords.c.enabled, movies.c.title.label("movie_title"))

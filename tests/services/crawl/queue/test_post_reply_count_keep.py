@@ -1,7 +1,7 @@
 import asyncio
 
 from app.repositories.d1.posts import posts as posts_repo
-from app.services.crawl import platforms
+from app.services.crawl.queue import platforms
 
 
 def test_youtube_mapper_comment_count():

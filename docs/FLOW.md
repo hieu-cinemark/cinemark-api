@@ -38,7 +38,7 @@ spider-hub --Kafka raw_posts / raw_comments--> workers/ingest_consumer/main.py
 ```
 
 `handle_post` (bài):
-1. **Mapper** theo nền tảng (`app/services/crawl/platforms.py`) đổi payload thô thành `PostDraft` chuẩn.
+1. **Mapper** theo nền tảng (`app/services/crawl/queue/platforms.py`) đổi payload thô thành `PostDraft` chuẩn.
 2. Tìm từ khoá/phim của bài; nhánh riêng cho bài theo dõi (booking) và bài từ trang nguồn.
 3. **Cổng liên quan**: bài phải nêu tên phim/từ khoá (`relevance_rules`); bài nêu phim khác thì chuyển sang phim đó (`_reroute_to_other_film`).
 4. **Quyết định** nhãn `related / not_related / uncertain` (`resolve_relevance`; AI chỉ khi bật `AI_INGEST_RELEVANCE`). Phim "chặt" (YouTube...)
@@ -66,7 +66,7 @@ vào `max_tokens`, nên client tự cộng thêm hạn mức khi provider có `r
 
 ## 4. Đọc code theo thứ tự nào
 
-1. `app/workers/ingest_consumer/main.py` `handle_post` (thấy cả chuỗi lọc/ghi) -> `app/services/crawl/platforms.py`.
+1. `app/workers/ingest_consumer/main.py` `handle_post` (thấy cả chuỗi lọc/ghi) -> `app/services/crawl/queue/platforms.py`.
 2. `app/workers/scheduler/__init__.py` (`TICKS`) -> README thư mục đó.
 3. `app/repositories/d1/README.md` + `tables.py` (các bảng) -> `sql.py` (cách gọi D1).
 4. Một job AI tiêu biểu: `app/services/ai_jobs/review_angles.py` + `app/ai/tasks/posts/review_angles.py` + `app/ai/prompts/posts/review_angles.py`.
@@ -93,7 +93,7 @@ vào `max_tokens`, nên client tự cộng thêm hạn mức khi provider có `r
 | Thêm job AI | file trong `app/services/ai_jobs/` (logic) + `app/ai/prompts/` (prompt) + `app/ai/tasks/` (parse, hàm thuần); gọi `call_llm_json`; gắn vào `ai_jobs_tick` |
 | Thêm bảng D1 | Khai ở Drizzle + migration của cinemark, chạy `python -m scripts.tools.gen_d1_tables`, thêm alias vào `app/repositories/d1/tables.py` (Python không CREATE/ALTER); test bằng SQLite trong bộ nhớ (mẫu `tests/repositories/d1/test_comment_hourly.py`) |
 | Thêm cài đặt chỉnh từ dashboard | Chỉ `ProxySettings` trong `app/schemas/settings.py` (khoá + mặc định + giới hạn) + form dashboard. Khi khởi động, cinemark-api ghi khoá mới vào dòng `proxy_settings`; spider-hub đọc bằng `get_setting("khoá")`, ở đây đọc bằng `await crawl_setting("khoá")`. Deploy cinemark-api TRƯỚC spider-hub |
-| Thêm nền tảng | mapper bài/bình luận trong `app/services/crawl/platforms.py` + job bên spider-hub |
+| Thêm nền tảng | mapper bài/bình luận trong `app/services/crawl/queue/platforms.py` + job bên spider-hub |
 | Đổi luật liên quan | `app/services/relevance/relevance_rules.py` (hàm thuần, có test riêng); chạy lại nhãn bài cũ bằng script trong `scripts/tools/` |
 | Thêm route cho dashboard | `app/api/routes/<tên>.py` + đăng ký trong `app/main.py` |
 | Thêm timer nặng | cặp `.service` + `.timer` + `install_<tên>.sh` trong `deploy/systemd/` (mẫu `cinemark-aspects.*`) |

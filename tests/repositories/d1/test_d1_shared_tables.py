@@ -10,7 +10,8 @@ from app.repositories.d1 import generated_tables
 from app.repositories.d1 import tables as shared_tables
 from app.repositories.d1.sql import compile_sql
 from app.services.ai_jobs import author_classify
-from app.services.crawl import comment_value, priority_channels
+from app.services.crawl.posts import comment_value
+from app.services.crawl.sources import priority_channels
 from app.services.ops import ai_runtime_sync
 from app.services.reports import report_schedule
 from tests.support.paths import REPO_ROOT
@@ -134,7 +135,7 @@ def test_priority_channels_marks_crawled_rows(monkeypatch):
     async def fake_refresh(handles):
         return 1
 
-    monkeypatch.setattr("app.services.crawl.channel_profiles.refresh_tiktok_handles", fake_refresh)
+    monkeypatch.setattr("app.services.crawl.sources.channel_profiles.refresh_tiktok_handles", fake_refresh)
     assert asyncio.run(priority_channels.process_pending()) == {"processed": 1}
     sql, params, _ = fake.calls[1]
     assert sql.startswith("UPDATE priority_channels SET crawled_at=?, result=?")

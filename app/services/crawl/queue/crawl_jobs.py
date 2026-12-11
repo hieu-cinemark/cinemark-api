@@ -14,7 +14,7 @@ from typing import Any
 from app.clients.databases.redis import REDIS_KEY_PREFIX, get_redis_client
 from app.core.jsonutil import loads_or_none
 from app.core.time import DAY_SECONDS
-from app.services.crawl.task_queue import clear_pending, remove_pending
+from app.services.crawl.queue.task_queue import clear_pending, remove_pending
 
 # Cờ dừng còn hiệu lực trong bao lâu - phủ trường hợp consumer của spider-hub tạm sập/
 # chậm nhận ra cờ, mà không để một cờ cũ nằm đó mãi nếu nó không bao giờ nhận ra. Lớn

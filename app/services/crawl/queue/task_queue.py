@@ -135,7 +135,7 @@ async def list_history(limit: int = 100) -> list[dict[str, Any]]:
 
 
 async def snapshot() -> dict[str, list[dict[str, Any]]]:
-    from app.services.crawl.crawl_jobs import get_running_jobs, is_platform_draining
+    from app.services.crawl.queue.crawl_jobs import get_running_jobs, is_platform_draining
 
     running: list[dict[str, Any]] = []
     queued: list[dict[str, Any]] = []

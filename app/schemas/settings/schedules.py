@@ -81,5 +81,5 @@ class CommentScheduleUpdate(BaseModel):
     run_time: str = Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
     enabled: bool = True
     # Từ số bài NÓNG mỗi phim được theo dõi comment mỗi giờ (3-30); run_time là giờ chạy lượt mẫu
-    # phân tầng (và 12 tiếng sau) - xem app/services/crawl/comment_planner.py.
+    # phân tầng (và 12 tiếng sau) - xem app/services/crawl/posts/comment_planner.py.
     top_n: int = Field(default=15, ge=1, le=500)

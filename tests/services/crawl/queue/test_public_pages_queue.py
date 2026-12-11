@@ -10,7 +10,7 @@ import pytest
 
 from app.core.time import VN_TZ
 from app.repositories.d1 import sql as d1_sql
-from app.services.crawl import source_pages as sp
+from app.services.crawl.sources import source_pages as sp
 from app.workers.scheduler import comments as scheduler
 
 NOW = datetime(2026, 11, 3, 8, 0, tzinfo=UTC)
@@ -180,7 +180,7 @@ def test_queued_page_is_listed_on_the_queue_page(env):
 
 
 def test_queue_label_and_search_first_ordering(monkeypatch):
-    from app.services.crawl import crawl_jobs, task_queue
+    from app.services.crawl.queue import crawl_jobs, task_queue
 
     assert task_queue.task_label({"type": "public_page", "page_url": "https://www.facebook.com/x"}).endswith("/x")
     pending = {
@@ -201,7 +201,7 @@ def test_queue_label_and_search_first_ordering(monkeypatch):
 
 
 def test_only_facebook_scans_for_running_keys_and_uses_a_large_count():
-    from app.services.crawl import crawl_jobs
+    from app.services.crawl.queue import crawl_jobs
 
     calls = []
 

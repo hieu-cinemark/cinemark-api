@@ -80,7 +80,7 @@ class ProxySettings(BaseModel):
     threads_channels_queue_target: int = Field(default=8, ge=0, le=200)
     youtube_comments_per_round: int = Field(default=1000, ge=0, le=10000)
     # Bỏ qua cào bình luận tự động của bài có ít hơn chừng này bình luận (18/11/2026) - mọi lượt tự động: bộ lập lịch bình luận
-    # Facebook/Threads/TikTok (app/services/crawl/comment_planner.py), YouTube, hàng đợi bình luận Omar. 0 = tắt (vẫn cần >= 1).
+    # Facebook/Threads/TikTok (app/services/crawl/posts/comment_planner.py), YouTube, hàng đợi bình luận Omar. 0 = tắt (vẫn cần >= 1).
     # Nút cào tay một bài cụ thể không bị chặn.
     comments_min_count: int = Field(default=10, ge=0, le=100000)
     # Mô hình phân loại tầng tác giả chạy local (app/services/ai_jobs/author_model.py, 18/11/2026): chỉ tự áp nhãn có xác suất >=

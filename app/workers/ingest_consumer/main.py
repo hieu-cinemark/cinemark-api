@@ -42,8 +42,8 @@ from app.repositories.d1.posts.transcripts import transcript_has_film_context
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import keywords
 from app.repositories.d1.tables import movies as movies_table
-from app.services.crawl.platforms import get_comment_mapper, get_post_mapper
-from app.services.crawl.tracked_posts import tracked_keyword_for
+from app.services.crawl.posts.tracked_posts import tracked_keyword_for
+from app.services.crawl.queue.platforms import get_comment_mapper, get_post_mapper
 from app.services.relevance.relevance_rules import (
     common_phrase_reason,
     find_film,
@@ -94,7 +94,7 @@ DROP_ALERT_THRESHOLD = 10
 DROP_COUNTER_TTL_SECONDS = 3600
 
 _DROP_ALERT_TEXT = {
-    "mapper": "unregistered platform mapper (see app/services/crawl/platforms.py)",
+    "mapper": "unregistered platform mapper (see app/services/crawl/queue/platforms.py)",
     "missing_keyword_id": "posts arriving with no keyword_id (producer bug?)",
     "unknown_keyword_id": "posts referencing an unknown/disabled keyword_id",
     "dead_letter": "messages moved to ingest_dead_letters after retries (scripts/tools/replay_ingest_dead_letters.py)",
@@ -320,7 +320,7 @@ async def _apply_metrics(platform: str, post_id: Any, payload: dict[str, Any]) -
 
 
 async def _attach_tracked_keyword(platform: str, payload: dict[str, Any]) -> dict[str, Any]:
-    """Bài booking đang theo dõi (app/services/crawl/tracked_posts.py): ép gán vào phim, lưu như bài trang nguồn của phim.
+    """Bài booking đang theo dõi (app/services/crawl/posts/tracked_posts.py): ép gán vào phim, lưu như bài trang nguồn của phim.
     Trả về payload đã gắn keyword_id + source=tracked, hoặc payload nguyên bản khi bài không thuộc danh sách theo dõi."""
 
     if payload.get("source") == "tracked":

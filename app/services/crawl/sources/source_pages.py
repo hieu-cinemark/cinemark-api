@@ -44,7 +44,7 @@ from app.repositories.d1.tables import movies, source_pages
 from app.repositories.d1.tables import posts as posts_table
 from app.repositories.d1.tables import source_page_decisions as decisions
 from app.services.accounts.config_db.proxy_settings import crawl_setting
-from app.services.crawl.task_queue import enqueue_published
+from app.services.crawl.queue.task_queue import enqueue_published
 from app.services.relevance.text_rules import normalize_title
 
 logger = get_logger(__name__)
@@ -383,7 +383,7 @@ async def run_source(source_id: str) -> bool:
         raise NotFoundError("Source page not found", error_code="source_page_not_found")
 
     if source.get("platform") == "threads":
-        from app.services.crawl.threads_channels import queue_channel
+        from app.services.crawl.sources.threads_channels import queue_channel
 
         return await queue_channel(source, datetime.now(tz=UTC))
     # "Chạy ngay": xếp thẳng vào hàng đọc không tài khoản.

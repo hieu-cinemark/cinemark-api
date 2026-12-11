@@ -9,7 +9,7 @@ from app.api.routes.platforms import platform_scraper
 from app.clients.databases.redis import REDIS_KEY_PREFIX
 from app.clients.utils import kafka
 from app.core.errors import register_exception_handlers
-from app.services.crawl import crawl_jobs
+from app.services.crawl.queue import crawl_jobs
 
 
 @pytest.mark.parametrize(

@@ -27,8 +27,8 @@ from sqlalchemy import select
 from app.core.logging import get_logger
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import movies as movies_table
-from app.services.crawl.comment_planner import run_comment_round
-from app.services.crawl.platforms import COMMENT_CRAWL_PLATFORMS
+from app.services.crawl.posts.comment_planner import run_comment_round
+from app.services.crawl.queue.platforms import COMMENT_CRAWL_PLATFORMS
 from app.services.discovery.query_discovery import run_query_discovery
 from app.services.omar.omar_hashtag_stats import snapshot_all as snapshot_tiktok_hashtags
 from app.services.omar.youtube_hashtag_stats import snapshot_all as snapshot_youtube_hashtags

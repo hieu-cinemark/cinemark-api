@@ -20,7 +20,7 @@ from app.services.accounts.config_db.schedules import (
     ensure_default_comment_crawl_schedules,
     ensure_default_crawl_schedules,
 )
-from app.services.crawl.platforms import COMMENT_CRAWL_PLATFORMS, registered_platforms
+from app.services.crawl.queue.platforms import COMMENT_CRAWL_PLATFORMS, registered_platforms
 from app.services.ops import ops_metrics
 from app.workers import scheduler
 

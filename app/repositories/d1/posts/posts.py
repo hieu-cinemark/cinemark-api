@@ -27,7 +27,7 @@ from app.clients.databases.d1 import _configured
 from app.core.logging import get_logger
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import ENGAGEMENT_COLUMNS, comments, keywords, movies, post_engagement_snapshots, posts
-from app.services.crawl.platforms import PostDraft, registered_platforms
+from app.services.crawl.queue.platforms import PostDraft, registered_platforms
 
 logger = get_logger(__name__)
 
@@ -379,7 +379,7 @@ class PostRepository:
         của cinemark-scraper (+ một snapshot tương tác khi có thay đổi) - chuyển từ
         src/jobs/persist-post.ts bên đó để cả scraper riêng của Worker lẫn đường đi qua
         Kafka này ghi qua đúng cùng một logic. `draft` đã được mapper của nền tảng chuẩn hoá
-        (xem app/services/crawl/platforms.py) - hàm này không tự biết trường nào riêng của nền
+        (xem app/services/crawl/queue/platforms.py) - hàm này không tự biết trường nào riêng của nền
         tảng nào.
 
         `ai_relevant`, khi có (xem app/ai/tasks/posts/post_relevance.py), là phán quyết "related"

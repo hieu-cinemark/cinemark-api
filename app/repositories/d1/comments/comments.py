@@ -13,7 +13,7 @@ from sqlalchemy import and_, func, insert, or_, select, update
 from app.clients.databases.d1 import _configured
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import comments, keywords, movies, posts
-from app.services.crawl.platforms import CommentDraft
+from app.services.crawl.queue.platforms import CommentDraft
 
 # Quá số dòng này thì list_comments không trả thêm - đây là danh sách để admin xem
 # lại, không phải feed phân trang như list_posts; một bài hiếm khi có quá vài trăm

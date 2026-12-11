@@ -32,8 +32,8 @@ from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import movies
 from app.repositories.d1.tables import posts as posts_table
 from app.services.accounts.config_db.proxy_settings import crawl_setting
-from app.services.crawl.source_pages import _movie_title, set_source, source_pages
-from app.services.crawl.task_queue import enqueue_published
+from app.services.crawl.queue.task_queue import enqueue_published
+from app.services.crawl.sources.source_pages import _movie_title, set_source, source_pages
 
 logger = get_logger(__name__)
 

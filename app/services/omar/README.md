@@ -18,8 +18,8 @@ ngay và chạy liên tục (`omar_tiktok.run_omar_round` dùng hết hạn mứ
 `omar_seen.py` (dấu video đã thấy, đếm hashtag đi kèm) và `omar_pause.py` (tạm dừng chờ hạn mức / key mới, kết quả lượt gần nhất).
 `omar_tiktok.py` vẫn re-export các tên đó; test patch `get_redis_client` / `get_omar_api_settings` ở `omar_pause`.
 
-Còn hai nơi khác gọi Omar: `app/services/crawl/channel_profiles.py` (follower kênh qua `/profile`) và
-`app/services/crawl/tracked_posts.py` (số liệu video booking qua `/video_info`).
+Còn hai nơi khác gọi Omar: `app/services/crawl/sources/channel_profiles.py` (follower kênh qua `/profile`) và
+`app/services/crawl/posts/tracked_posts.py` (số liệu video booking qua `/video_info`).
 
 ## Quy mô hashtag (omar_hashtag_stats.py)
 

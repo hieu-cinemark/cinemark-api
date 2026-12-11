@@ -8,7 +8,7 @@ from fastapi import APIRouter
 
 from app.clients.utils.kafka import get_consumer_lag
 from app.schemas.ops import JobsSnapshot, JobTask, KafkaLagEntry
-from app.services.crawl.task_queue import snapshot
+from app.services.crawl.queue.task_queue import snapshot
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 

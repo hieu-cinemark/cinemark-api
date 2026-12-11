@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from app.core.errors import ValidationError
-from app.services.crawl import source_pages, threads_channels
+from app.services.crawl.sources import source_pages, threads_channels
 
 NOW = datetime(2026, 11, 13, 12, tzinfo=UTC)
 

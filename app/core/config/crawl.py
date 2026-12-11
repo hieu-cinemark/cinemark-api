@@ -12,7 +12,7 @@ class CrawlSettings(BaseModel):
     ingest_post_concurrency: int = 8
     ingest_comment_concurrency: int = 8
 
-    # Lịch crawl Facebook theo hai phần hạn mức (app/services/crawl/crawl_lanes.py, 27/10/2026): mỗi giờ chạy của lịch là một
+    # Lịch crawl Facebook theo hai phần hạn mức (app/services/crawl/queue/crawl_lanes.py, 27/10/2026): mỗi giờ chạy của lịch là một
     # lượt "bài mới" ("Bài viết gần đây", tới 100 trang - spider dừng sau 10 trang liên tiếp không có bài mới), và mỗi giờ
     # một nhịp "đào bài cũ" xếp job (theo số tài khoản, xem bên dưới) trong khung facebook_deep_hours. Tắt -> lịch cũ
     # (lượt đầu quét 4/60 ngày, lượt sau "gần đây" sâu tới max_pages).
@@ -33,7 +33,7 @@ class CrawlSettings(BaseModel):
     facebook_public_pages_enabled: bool = True
     facebook_public_pages_min_gap_minutes: int = 60
 
-    # Kênh Threads đọc không đăng nhập (app/services/crawl/threads_channels.py, spider-hub job threads_channel). Tìm kiếm và
+    # Kênh Threads đọc không đăng nhập (app/services/crawl/sources/threads_channels.py, spider-hub job threads_channel). Tìm kiếm và
     # bình luận Threads vẫn dùng tài khoản.
     threads_channels_enabled: bool = True
     threads_channel_interval_hours: int = 6
@@ -55,10 +55,10 @@ class CrawlSettings(BaseModel):
     # (app/services/discovery/query_discovery.py) - trước giờ crawl buổi sáng. Rỗng = tắt. (Phần AI duyệt hashtag TikTok đã bỏ 17/11/2026.)
     hashtag_discovery_time: str = "05:30"
 
-    # Follower kênh TikTok cho trang "Xuất thông tin theo kênh" (app/services/crawl/channel_profiles.py) - mỗi chừng này giờ một lượt.
+    # Follower kênh TikTok cho trang "Xuất thông tin theo kênh" (app/services/crawl/sources/channel_profiles.py) - mỗi chừng này giờ một lượt.
     channel_profiles_interval_hours: float = 6
 
-    # Quét lại page Facebook của phim đang chiếu cho mục "Đang nổi" (app/services/crawl/watch_pages.py). Mỗi lượt tối đa
+    # Quét lại page Facebook của phim đang chiếu cho mục "Đang nổi" (app/services/crawl/sources/watch_pages.py). Mỗi lượt tối đa
     # per_round page, mỗi page max_pages trang bảng tin: ~15 request mỗi lượt, ~6 lượt mỗi ngày ngoài giờ yên lặng của Meta.
     facebook_watch_pages_enabled: bool = True
     facebook_watch_pages_interval_hours: float = 3

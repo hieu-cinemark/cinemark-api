@@ -7,7 +7,7 @@ import json
 from typing import Any
 
 from app.repositories.d1 import sql as sql_module
-from app.services.crawl import channel_profiles as cp
+from app.services.crawl.sources import channel_profiles as cp
 
 
 class FakeRedis:
