@@ -43,7 +43,9 @@ def test_without_key_or_keywords_the_round_is_skipped(monkeypatch):
 
 
 def test_no_budget_skips_the_round_and_sets_a_quota_pause(monkeypatch):
-    setup_omar_round(monkeypatch, usage={"day": {"remaining": 10, "resets_in": 600, "used": 90}, "minute": {"limit": 600}})
+    setup_omar_round(
+        monkeypatch, usage={"day": {"remaining": 10, "resets_in": 600, "used": 90}, "minute": {"limit": 600}}
+    )
     set_pause = AsyncMock()
     monkeypatch.setattr(ot, "set_pause", set_pause)
     monkeypatch.setattr(ot.settings, "omar_daily_reserve", 50)

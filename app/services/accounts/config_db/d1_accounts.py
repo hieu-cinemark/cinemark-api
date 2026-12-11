@@ -25,12 +25,15 @@ _A = platform_accounts.c
 _P = platform_proxies.c
 _V = proxy_providers.c
 
+
 def now_text() -> str:
     return datetime.now(UTC).isoformat(timespec="microseconds")
+
 
 def _times(row: dict[str, Any], *names: str) -> None:
     for name in names:
         row[name] = to_datetime(row.get(name))
+
 
 # tài khoản
 
@@ -68,12 +71,14 @@ _ACCOUNT_WRITABLE = (
     "enabled",
 )
 
+
 def _account_row(raw: dict[str, Any]) -> dict[str, Any]:
     row = dict(raw)
     row["enabled"] = bool(row["enabled"])
     _times(row, "created_at", "updated_at", "last_checked_at", "cooldown_until", "last_used_at")
 
     return row
+
 
 async def count_crawl_ready_accounts(platform: str) -> int:
     stmt = (
@@ -91,6 +96,7 @@ async def count_crawl_ready_accounts(platform: str) -> int:
 
     return int(rows[0]["n"]) if rows else 0
 
+
 async def record_account_event(account: dict[str, Any], event: str, **details: Any) -> None:
     key = str(account.get("email") or account.get("account_id") or "").strip().lower()
 
@@ -107,6 +113,7 @@ async def record_account_event(account: dict[str, Any], event: str, **details: A
     except UpstreamError as exc:
         logger.warning("account_event_write_failed", event_name=event, error_type=type(exc).__name__)
 
+
 async def list_accounts(platform: str | None = None, *, with_secrets: bool = True) -> list[dict[str, Any]]:
     stmt = select(*_ACCOUNT_COLUMNS)
     stmt = stmt.where(_A.platform == platform).order_by(_A.id) if platform else stmt.order_by(_A.platform, _A.id)
@@ -121,10 +128,12 @@ async def list_accounts(platform: str | None = None, *, with_secrets: bool = Tru
 
     return rows
 
+
 async def get_account(account_id: int) -> dict[str, Any] | None:
     rows = await _run(select(*_ACCOUNT_COLUMNS).where(_A.id == account_id))
 
     return _account_row(rows[0]) if rows else None
+
 
 def _account_values(fields: dict[str, Any]) -> dict[str, Any]:
     values = {c: fields[c] for c in _ACCOUNT_WRITABLE if c in fields}
@@ -133,6 +142,7 @@ def _account_values(fields: dict[str, Any]) -> dict[str, Any]:
         values["enabled"] = int(bool(values["enabled"]))
 
     return values
+
 
 async def create_account(fields: dict[str, Any]) -> dict[str, Any]:
     now = now_text()
@@ -143,6 +153,7 @@ async def create_account(fields: dict[str, Any]) -> dict[str, Any]:
     )
 
     return _account_row((await _run(stmt))[0])
+
 
 async def update_account(account_id: int, fields: dict[str, Any]) -> dict[str, Any]:
     values = _account_values(fields)
@@ -162,6 +173,7 @@ async def update_account(account_id: int, fields: dict[str, Any]) -> dict[str, A
         )
 
     return _account_row(rows[0])
+
 
 async def update_account_check_result(account_id: int, *, status: str) -> dict[str, Any]:
     still_dead = and_(
@@ -184,6 +196,7 @@ async def update_account_check_result(account_id: int, *, status: str) -> dict[s
 
     return row
 
+
 async def set_account_enabled(account_id: int, enabled: bool) -> dict[str, Any]:
     values: dict[str, Any] = {"enabled": int(enabled)}
 
@@ -200,6 +213,7 @@ async def set_account_enabled(account_id: int, enabled: bool) -> dict[str, Any]:
 
     return _account_row(rows[0])
 
+
 async def delete_account(account_id: int) -> None:
     account = await get_account(account_id)
 
@@ -210,6 +224,7 @@ async def delete_account(account_id: int) -> None:
         raise NotFoundError(
             f"Account {account_id} not found", error_code="account_not_found", params={"account_id": account_id}
         )
+
 
 # proxy
 
@@ -243,6 +258,7 @@ _PROXY_WRITABLE = (
     "provider_ref",
 )
 
+
 def _proxy_row(raw: dict[str, Any]) -> dict[str, Any]:
     row = dict(raw)
     row["enabled"] = bool(row["enabled"])
@@ -250,6 +266,7 @@ def _proxy_row(raw: dict[str, Any]) -> dict[str, Any]:
     _times(row, "created_at", "updated_at", "cooldown_until", "last_used_at", "provider_last_used_at")
 
     return row
+
 
 def _proxy_values(fields: dict[str, Any]) -> dict[str, Any]:
     values = {c: fields[c] for c in _PROXY_WRITABLE if c in fields}
@@ -260,6 +277,7 @@ def _proxy_values(fields: dict[str, Any]) -> dict[str, Any]:
 
     return values
 
+
 async def list_proxies(platform: str | None = None) -> list[dict[str, Any]]:
     source = platform_proxies.outerjoin(proxy_providers, _V.key == _P.provider_key)
     stmt = select(
@@ -268,6 +286,7 @@ async def list_proxies(platform: str | None = None) -> list[dict[str, Any]]:
     stmt = stmt.where(_P.platform == platform).order_by(_P.id) if platform else stmt.order_by(_P.platform, _P.id)
 
     return [_proxy_row(r) for r in await _run(stmt)]
+
 
 async def create_proxy(fields: dict[str, Any]) -> dict[str, Any]:
     now = now_text()
@@ -278,6 +297,7 @@ async def create_proxy(fields: dict[str, Any]) -> dict[str, Any]:
     )
 
     return _proxy_row((await _run(stmt))[0])
+
 
 async def update_proxy(proxy_id: int, fields: dict[str, Any]) -> dict[str, Any]:
     values = _proxy_values(fields)
@@ -299,13 +319,16 @@ async def update_proxy(proxy_id: int, fields: dict[str, Any]) -> dict[str, Any]:
 
     return _proxy_row(rows[0])
 
+
 async def delete_proxy(proxy_id: int) -> None:
     if not await _run(delete(platform_proxies).where(_P.id == proxy_id).returning(_P.id)):
         raise NotFoundError(f"Proxy {proxy_id} not found", error_code="proxy_not_found", params={"proxy_id": proxy_id})
 
+
 # nguồn proxy
 
 _PROVIDER_COLUMNS = (_V.key, _V.api_url, _V.token, _V.updated_at, _V.last_used_at, _V.last_status)
+
 
 def _provider_row(raw: dict[str, Any]) -> dict[str, Any]:
     row = dict(raw)
@@ -313,11 +336,13 @@ def _provider_row(raw: dict[str, Any]) -> dict[str, Any]:
 
     return row
 
+
 async def list_proxy_providers() -> list[dict[str, Any]]:
     count = select(func.count()).where(_P.provider_key == _V.key).correlate(proxy_providers).scalar_subquery()
     rows = await _run(select(*_PROVIDER_COLUMNS, count.label("proxy_count")).order_by(_V.key))
 
     return [_provider_row(r) for r in rows]
+
 
 async def upsert_proxy_provider(key: str, *, api_url: str, token: str | None) -> dict[str, Any]:
     now = now_text()
@@ -331,6 +356,7 @@ async def upsert_proxy_provider(key: str, *, api_url: str, token: str | None) ->
     ).returning(*_PROVIDER_COLUMNS)
 
     return _provider_row((await _run(stmt))[0])
+
 
 async def delete_proxy_provider(key: str, tiktok_synthetic_provider: str | None) -> None:
     """Chặn xoá khi còn proxy trỏ tới hoặc là nguồn của tiktok_synthetic_provider (người gọi đã đọc proxy_settings)."""

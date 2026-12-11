@@ -30,6 +30,7 @@ _REPUTABLE_AUTHORS_TTL_SECONDS = 300.0
 
 _reputable_authors_cache: tuple[float, set[tuple[str, str]]] | None = None
 
+
 async def reputable_authors() -> set[tuple[str, str]]:
     """Tập {(platform, author)} đã được xác nhận trên >= MIN_MOVIES_FOR_REPUTABLE_AUTHOR
     phim khác nhau - cache trong tiến trình _REPUTABLE_AUTHORS_TTL_SECONDS giây (bảng

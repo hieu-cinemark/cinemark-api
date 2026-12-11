@@ -3,7 +3,6 @@
 Đọc mã nguồn spider-hub nằm cạnh repo này (../spider-hub); không có thì bỏ qua (CI một repo).
 """
 
-
 import pytest
 
 from app.clients.databases.redis import REDIS_KEY_PREFIX

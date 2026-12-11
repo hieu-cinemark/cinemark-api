@@ -48,6 +48,7 @@ SEED = 13
 
 # 1. download
 
+
 async def _fetch(where: ColumnElement[bool], limit: int | None) -> list[dict]:
     rows: list[dict] = []
     last = ""
@@ -79,6 +80,7 @@ async def _fetch(where: ColumnElement[bool], limit: int | None) -> list[dict]:
             break
     return rows
 
+
 async def _fetch_all(neg: int) -> tuple[list[dict], list[dict]]:
     logger.info("aspect_probe_download_positive")
     pos = await _fetch(
@@ -90,6 +92,7 @@ async def _fetch_all(neg: int) -> tuple[list[dict], list[dict]]:
     )
     logger.info("aspect_probe_download_negative")
     return pos, await _fetch(comments_table.c.aspects == "[]", neg)
+
 
 def download(neg: int) -> list[dict]:
     path = DATA_DIR / "comments.jsonl"
@@ -115,7 +118,9 @@ def download(neg: int) -> list[dict]:
             f.write(json.dumps(r, ensure_ascii=False) + "\n")
     return rows
 
+
 # 2. embed
+
 
 def _load(name: str, device: str):
     from transformers import AutoModel, AutoTokenizer, PreTrainedTokenizerFast
@@ -124,6 +129,7 @@ def _load(name: str, device: str):
     # ViSoBERT: AutoTokenizer của transformers 5 nạp hỏng vocab dạng dict (xem scripts/ml/visobert_finetune.py).
     tokenizer = (PreTrainedTokenizerFast if name == "visobert" else AutoTokenizer).from_pretrained(model_id)
     return tokenizer, AutoModel.from_pretrained(model_id).to(device).eval()
+
 
 def _encode(tokenizer, model, texts: list[str], prefix: str, max_len: int, device: str, batch: int = 128) -> np.ndarray:
     out = []
@@ -141,6 +147,7 @@ def _encode(tokenizer, model, texts: list[str], prefix: str, max_len: int, devic
             pooled = (hidden * mask).sum(1) / mask.sum(1).clamp(min=1)
             out.append(torch.nn.functional.normalize(pooled, dim=-1).float().cpu().numpy())
     return np.concatenate(out)
+
 
 def embed(rows: list[dict], name: str) -> np.ndarray:
     path = DATA_DIR / f"emb-{name}.npy"
@@ -161,7 +168,9 @@ def embed(rows: list[dict], name: str) -> np.ndarray:
     np.save(path, vectors.astype(np.float16))
     return vectors
 
+
 # 3. train
+
 
 def _split(rows: list[dict]) -> np.ndarray:
     """0 train / 1 val / 2 test theo post_id (70/15/15)."""
@@ -170,6 +179,7 @@ def _split(rows: list[dict]) -> np.ndarray:
     cut1, cut2 = int(len(posts) * 0.7), int(len(posts) * 0.85)
     part = {p: (0 if i < cut1 else 1 if i < cut2 else 2) for i, p in enumerate(posts)}
     return np.array([part[r["post_id"]] for r in rows])
+
 
 def train(rows: list[dict], vectors: np.ndarray, name: str) -> dict:
     """Huấn luyện thử bộ nhận diện khía cạnh bằng embedding cố định + lớp tuyến tính từ nhãn AI cũ (mẫu âm là comment
@@ -275,7 +285,9 @@ def train(rows: list[dict], vectors: np.ndarray, name: str) -> dict:
         "per_label": per_label,
     }
 
+
 # 4. speed
+
 
 def speed(rows: list[dict], name: str, n: int = 1000) -> float:
     torch.set_num_threads(2)
@@ -293,6 +305,7 @@ def speed(rows: list[dict], name: str, n: int = 1000) -> float:
         minutes_for_200k=round(200_000 / rate / 60),
     )
     return rate
+
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -314,6 +327,7 @@ def main() -> None:
         results.append(result)
     (DATA_DIR / "results.json").write_text(json.dumps(results, ensure_ascii=False, indent=1))
     logger.info("aspect_probe_finished", path=str(DATA_DIR / "results.json"))
+
 
 if __name__ == "__main__":
     main()

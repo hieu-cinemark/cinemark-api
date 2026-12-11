@@ -32,9 +32,11 @@ build_comments_run_route(router, "facebook")
 
 # Trang nguồn (cào theo nguồn, app/services/crawl/source_pages.py)
 
+
 @router.get("/sources")
 async def list_source_pages() -> dict[str, Any]:
     return {"items": await source_pages.list_sources()}
+
 
 @router.get("/sources/suggestions")
 async def source_page_suggestions() -> dict[str, Any]:
@@ -42,9 +44,11 @@ async def source_page_suggestions() -> dict[str, Any]:
 
     return {"items": await source_pages.pending_suggestions()}
 
+
 @router.post("/sources")
 async def create_source_page(payload: SourcePageCreate) -> dict[str, Any]:
     return await source_pages.add_source(url=payload.url, movie_id=payload.movie_id, name=payload.name)
+
 
 @router.patch("/sources/{source_id}")
 async def update_source_page(source_id: str, payload: SourcePageUpdate) -> dict[str, bool]:
@@ -52,11 +56,13 @@ async def update_source_page(source_id: str, payload: SourcePageUpdate) -> dict[
 
     return {"ok": True}
 
+
 @router.delete("/sources/{source_id}")
 async def delete_source_page(source_id: str) -> dict[str, bool]:
     await source_pages.delete_source(source_id)
 
     return {"ok": True}
+
 
 @router.post("/sources/{source_id}/run")
 async def run_source_page(source_id: str) -> dict[str, bool]:

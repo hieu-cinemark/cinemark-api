@@ -16,6 +16,7 @@ from app.services.relevance.text_rules import foreign_language_reason
 
 TRACKED = ["Án Mạng Karaoke", "Án Mạng Xém Hoàn Hảo", "Trại Buôn Người", "Trại Giam Hạnh Phúc", "Út Lan", "Út Lan 2"]
 
+
 @pytest.mark.parametrize(
     "text",
     [
@@ -27,6 +28,7 @@ TRACKED = ["Án Mạng Karaoke", "Án Mạng Xém Hoàn Hảo", "Trại Buôn Ng
 )
 def test_foreign_posts_are_flagged(text: str) -> None:
     assert foreign_language_reason(text) is not None
+
 
 @pytest.mark.parametrize(
     "text",
@@ -41,11 +43,13 @@ def test_foreign_posts_are_flagged(text: str) -> None:
 def test_vietnamese_or_undecidable_posts_are_kept(text: str) -> None:
     assert foreign_language_reason(text) is None
 
+
 def test_platform_language_decides_hashtag_only_posts() -> None:
     assert foreign_language_reason("#memin #fyp", "es") == "platform_language=es"
     assert foreign_language_reason("#memin #fyp", "vi") is None
     # Dấu tiếng Việt được ưu tiên hơn tag ngôn ngữ sai của nền tảng.
     assert foreign_language_reason("Phim này hay quá #memin", "en") is None
+
 
 def test_other_film_detected_when_target_absent() -> None:
     other = mentions_other_film(
@@ -62,6 +66,7 @@ def test_other_film_detected_when_target_absent() -> None:
         == "Trại Buôn Người"
     )
 
+
 def test_target_mention_wins_over_other_film() -> None:
     assert (
         mentions_other_film("Án Mạng Karaoke vs Án Mạng Xém Hoàn Hảo", "Án Mạng Karaoke", "#AnMangKaraoke", TRACKED)
@@ -75,12 +80,15 @@ def test_target_mention_wins_over_other_film() -> None:
         is None
     )
 
+
 def test_nested_and_short_titles_are_ignored() -> None:
     assert mentions_other_film("Út Lan hay quá", "Út Lan 2", "#UtLan2", TRACKED) is None
+
 
 # Bài thật của phim "Người Được Chọn" (2026-10-05): tên phim là cụm từ thường ngày, nên khi AI
 # không kết luận chỉ những bài có tín hiệu gắn với ĐÚNG phim này mới được giữ.
 NGUOI_DUOC_CHON = {"title": "Người Được Chọn"}
+
 
 @pytest.mark.parametrize(
     "content",
@@ -97,6 +105,7 @@ NGUOI_DUOC_CHON = {"title": "Người Được Chọn"}
 )
 def test_has_film_context_keeps_target_film_posts(content: str) -> None:
     assert has_film_context(content, NGUOI_DUOC_CHON)
+
 
 @pytest.mark.parametrize(
     "content",
@@ -128,13 +137,16 @@ def test_has_film_context_keeps_target_film_posts(content: str) -> None:
 def test_has_film_context_rejects_other_content(content: str) -> None:
     assert not has_film_context(content, NGUOI_DUOC_CHON)
 
+
 def test_has_film_context_accepts_cast_name() -> None:
     movie = {**NGUOI_DUOC_CHON, "cast": "Hoài Linh, Hạnh Thuý", "director": None}
     assert has_film_context("NSƯT Hoài Linh xuất hiện tại buổi lễ hôm nay #haudong", movie)
     assert not has_film_context("Linh ơi về đi #nguoiduocchon", movie)  # tên một chữ không tính
 
+
 def test_has_film_context_needs_a_title() -> None:
     assert not has_film_context("Phim điện ảnh khởi chiếu tại rạp tháng 11", {})
+
 
 @pytest.mark.parametrize(
     "content",
@@ -146,6 +158,7 @@ def test_has_film_context_needs_a_title() -> None:
 )
 def test_mentions_keyword_or_title_accepts_full_keyword_or_title(content: str) -> None:
     assert mentions_keyword_or_title(content, ["#PhimNguoiDuocChon"], "Người Được Chọn")
+
 
 @pytest.mark.parametrize(
     "content",
@@ -159,9 +172,11 @@ def test_mentions_keyword_or_title_accepts_full_keyword_or_title(content: str) -
 def test_mentions_keyword_or_title_rejects_partial_matches(content: str) -> None:
     assert not mentions_keyword_or_title(content, ["#PhimNguoiDuocChon"], "Người Được Chọn")
 
+
 def test_mentions_keyword_or_title_needs_every_plus_part() -> None:
     assert mentions_keyword_or_title("Đất Rừng Phương Nam bản phim điện ảnh", ["đất rừng+điện ảnh"], None)
     assert not mentions_keyword_or_title("Đất Rừng Phương Nam bản truyền hình", ["đất rừng+điện ảnh"], None)
+
 
 def test_mentions_keyword_or_title_accepts_another_keyword_of_the_movie() -> None:
     title = "Thám Tử Kiên: Lời Nguyền Hoàng Kim"
@@ -170,7 +185,9 @@ def test_mentions_keyword_or_title_accepts_another_keyword_of_the_movie() -> Non
     assert mentions_keyword_or_title(content, ["Thám Tử Kiên 2"], title)
     assert not mentions_keyword_or_title("Thám tử lừng danh Conan", ["Thám Tử Kiên 2"], title)
 
+
 TRAI_BUON_NGUOI = {"title": "Trại Buôn Người", "cast": "Steven Nguyễn, Quách Ngọc Ngoan"}
+
 
 @pytest.mark.parametrize(
     "content",
@@ -188,10 +205,12 @@ def test_title_hashtag_counts_when_allowed(content: str) -> None:
     # Mặc định (phim "chặt") hashtag tên phim không đủ.
     assert film_context_reason(content, {"title": "Trại Buôn Người"}) is None
 
+
 def test_title_hashtag_ignores_short_common_titles() -> None:
     assert film_context_reason("Hôm nay vui quá #anhhung", {"title": "Anh Hùng"}, allow_title_hashtag=True) is None
     # Tên ba chữ dù ngắn vẫn đặc trưng.
     assert film_context_reason("Cười xỉu #utlan2", {"title": "Út Lan 2"}, allow_title_hashtag=True) == "title_hashtag"
+
 
 def test_title_hashtag_needs_the_whole_title_as_one_tag() -> None:
     # Tên phim nằm rải trong câu chữ thường, không phải hashtag: không tính.
@@ -200,10 +219,12 @@ def test_title_hashtag_needs_the_whole_title_as_one_tag() -> None:
         is None
     )
 
+
 def test_cast_hashtag_counts() -> None:
     assert film_context_reason("Đỉnh. #stevennguyen #fyp", TRAI_BUON_NGUOI) == "cast"
     assert film_context_reason("Chúc đủ thứ #QuachNgocNgoan", TRAI_BUON_NGUOI) == "cast"
     assert film_context_reason("Đỉnh. #steven #fyp", TRAI_BUON_NGUOI) is None
+
 
 def test_names_can_be_ignored_for_strict_movies() -> None:
     gossip = "Thanh Hương chia sẻ về nguyên nhân đổ vỡ hôn nhân #nguoiduocchon"
@@ -212,10 +233,12 @@ def test_names_can_be_ignored_for_strict_movies() -> None:
     assert film_context_reason(gossip, movie, allow_names=False) is None
     assert film_context_reason("Phim Người Được Chọn có Thanh Hương", movie, allow_names=False) == "phim_title"
 
+
 _UT_LAN_2 = {"title": "Út Lan 2", "keywords": ["#PhimUtLan", "#UtLan2", "#UtLan2Movie", "Út Lan 2"]}
 _TRAI_BUON_NGUOI = {"title": "Trại Buôn Người", "keywords": ["#TraiBuonNguoi2026", "#TraiBuonNguoiMovie"]}
 _SHAUN = {"title": "Shaun the Sheep: “Quái Lạ” Ghé Nhà", "keywords": ["#ShaunTheSheep", "#QuaiLaGheNha"]}
 _HHCC = {"title": "Hoàng Hậu Cuối Cùng", "keywords": ["#hhcccasting", "#HoangHauCuoiCungMovie"]}
+
 
 @pytest.mark.parametrize(
     ("content", "movie"),
@@ -227,6 +250,7 @@ _HHCC = {"title": "Hoàng Hậu Cuối Cùng", "keywords": ["#hhcccasting", "#Ho
 )
 def test_film_specific_keyword_hashtag_counts(content: str, movie: dict) -> None:
     assert film_context_reason(content, movie, allow_title_hashtag=True) == "keyword_hashtag"
+
 
 @pytest.mark.parametrize(
     ("content", "movie"),
@@ -242,8 +266,10 @@ def test_film_specific_keyword_hashtag_counts(content: str, movie: dict) -> None
 def test_ambiguous_keyword_hashtags_do_not_count(content: str, movie: dict) -> None:
     assert film_context_reason(content, movie, allow_title_hashtag=True) is None
 
+
 def test_keyword_hashtag_off_for_strict_movies() -> None:
     assert film_context_reason("#traibuonnguoimovie", _TRAI_BUON_NGUOI, allow_title_hashtag=False) is None
+
 
 def test_full_title_lifts_uncertain_for_long_titles():
     from app.services.relevance.relevance_rules import mentions_full_title, resolve_relevance
@@ -271,6 +297,7 @@ def test_full_title_lifts_uncertain_for_long_titles():
         is False
     )
 
+
 def test_full_title_accepts_numbered_head_before_colon():
     from app.services.relevance.relevance_rules import mentions_full_title
 
@@ -280,17 +307,20 @@ def test_full_title_accepts_numbered_head_before_colon():
     assert not mentions_full_title("quỷ ăn tạng 3 xem lại vẫn sợ", title)
     assert not mentions_full_title("Quỷ Ăn Tạng 40 năm trước", title)
 
+
 def test_full_title_ignores_unnumbered_series_head():
     from app.services.relevance.relevance_rules import mentions_full_title
 
     assert not mentions_full_title("#thamtukien cinetour Cần Thơ", "Thám Tử Kiên: Lời Nguyền Hoàng Kim")
     assert not mentions_full_title("Shaun the Sheep hay quá", "Shaun the Sheep: “Quái Lạ” Ghé Nhà")
 
+
 def test_director_split_on_va():
     from app.services.relevance.relevance_rules import film_context_reason
 
     movie = {"title": "Lên Hương", "director": "Khương Ngọc và Tấn Hoàng Thông", "cast": '["Thu Trang"]'}
     assert film_context_reason("Coi hài mà cũng buồn nữa #LenHuong #KhuongNgoc", movie) == "director"
+
 
 def test_release_window_lifts_series_name_with_cinema_words_near_release():
     from app.services.relevance.release_window import franchise_names, in_release_window
@@ -305,6 +335,7 @@ def test_release_window_lifts_series_name_with_cinema_words_near_release():
     assert "tee yod" in franchise_names(tee["title"])
     assert in_release_window("buổi ra mắt phim Tee Yod 4 #premiere", tee, "2026-10-08")
 
+
 @pytest.mark.parametrize(
     "text",
     [
@@ -316,9 +347,11 @@ def test_event_words_next_to_ambiguous_title_count_as_film_context(text: str) ->
     title = next(t for t in ("Cộng Trừ Nhân Chia", "Mẹ Mìn") if t.lower() in text.lower())
     assert film_context_reason(text, {"title": title}) == "strong_near_title"
 
+
 def test_event_word_far_from_title_is_not_enough() -> None:
     text = "Showcase album mới của ca sĩ A, cuối buổi có nhắc tới mẹ mìn trong câu chuyện tuổi thơ của chị"
     assert film_context_reason(text, {"title": "Mẹ Mìn"}) is None
+
 
 @pytest.mark.parametrize(
     ("text", "title", "reason"),
@@ -331,6 +364,7 @@ def test_event_word_far_from_title_is_not_enough() -> None:
 )
 def test_acronym_and_agency_hashtag_are_film_signals(text: str, title: str, reason: str) -> None:
     assert film_context_reason(text, {"title": title}, allow_title_hashtag=True) == reason
+
 
 @pytest.mark.parametrize(
     ("text", "title"),
@@ -348,6 +382,7 @@ def test_acronym_and_agency_hashtag_are_film_signals(text: str, title: str, reas
 def test_acronym_and_agency_hashtag_do_not_overreach(text: str, title: str) -> None:
     allow = "Án Mạng" not in title
     assert film_context_reason(text, {"title": title}, allow_title_hashtag=allow) is None
+
 
 def test_ambiguous_title_needs_cinema_intent_word() -> None:
     movie = {"title": "Bò Sữa Bay", "slug": "bo-sua-bay"}
@@ -368,9 +403,11 @@ def test_ambiguous_title_needs_cinema_intent_word() -> None:
         is False
     )
 
+
 def test_full_title_digit_boundary_uses_words() -> None:
     assert mentions_full_title("Review chị chị em em 3 - 6/10 : hay", "Chị Chị Em Em 3")
     assert not mentions_full_title("chị chị em em 30 tỷ", "Chị Chị Em Em 3")
+
 
 # Tên phim là cụm từ thông dụng (settings.common_phrase_movie_slugs, 02/12/2026)
 _TCDM = {
@@ -380,6 +417,7 @@ _TCDM = {
     "director": "Trần Bảo Sơn",
     "keywords": ["#TrenConDuongMoi"],
 }
+
 
 @pytest.mark.parametrize(
     "content",
@@ -394,6 +432,7 @@ def test_common_phrase_title_hides_everyday_usage(content):
     from app.services.relevance.relevance_rules import common_phrase_reason
 
     assert common_phrase_reason(content, _TCDM) is None
+
 
 @pytest.mark.parametrize(
     ("content", "reason"),

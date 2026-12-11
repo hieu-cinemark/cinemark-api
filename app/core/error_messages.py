@@ -521,10 +521,12 @@ ERROR_CATALOG: dict[str, dict[str, str]] = {
 
 _PLACEHOLDER = re.compile(r"\{([a-z_]+)\}")
 
+
 def placeholders(text: str) -> set[str]:
     """Tập tên placeholder `{tên}` có trong một câu của danh mục."""
 
     return set(_PLACEHOLDER.findall(text))
+
 
 def translate_error(code: str, params: dict[str, object] | None = None, locale: str = "vi") -> str | None:
     """Câu của mã lỗi theo ngôn ngữ, đã thay `{tên}` bằng giá trị trong params. Trả None khi mã không có trong danh mục."""

@@ -67,6 +67,7 @@ _MAX_STALL_ROUNDS = 3
 # Khoảng tối thiểu giữa hai request của CÙNG một từ khoá - các worker xen kẽ giữa các từ khoá thay vì gọi dồn một từ khoá.
 _KEYWORD_GAP_SECONDS = 3.0
 
+
 async def run_round_robin(
     items: list[Any],
     step: Callable[[Any], Awaitable[float | None]],
@@ -108,6 +109,7 @@ async def run_round_robin(
 
     await asyncio.gather(*(worker() for _ in range(max(1, min(workers, len(items))))))
 
+
 def plan_budget(day: dict[str, Any], *, daily_cap: int, reserve: int, hour_cap: int) -> tuple[int, int | None]:
     """(ngân sách request của lượt, số giây tới lúc reset ngày hoặc None khi không biết) từ phần `day` của GET /usage.
 
@@ -132,6 +134,7 @@ def plan_budget(day: dict[str, Any], *, daily_cap: int, reserve: int, hour_cap: 
 
     return max(0, remaining - reserve), resets_in
 
+
 async def _movie_priority() -> dict[str, float]:
     """movie_id -> số ngày lệch khỏi ngày chiếu (nhỏ = gần ngày chiếu, cào trước)."""
     rows = await d1_exec(select(movies.c.id, movies.c.released_at), quiet=True) or []
@@ -147,12 +150,15 @@ async def _movie_priority() -> dict[str, float]:
 
     return priority
 
+
 _stop_requested = False
+
 
 def round_status() -> dict[str, Any]:
     """Trạng thái lượt Omar trong tiến trình này kèm cờ stop_requested, cho dashboard. Trả về dict."""
 
     return {**_round, "stop_requested": _stop_requested}
+
 
 async def round_status_full() -> dict[str, Any]:
     """Như round_status, nhưng sau restart (chưa có lượt nào trong tiến trình này) thì lấy lượt gần nhất đã lưu ở Redis."""
@@ -168,10 +174,12 @@ async def round_status_full() -> dict[str, Any]:
 
     return {**status, "running": False, "stop_requested": False}
 
+
 def is_running() -> bool:
     """Có lượt Omar đang chạy trong tiến trình này không. Trả về True/False."""
 
     return bool(_round["running"])
+
 
 def request_stop() -> bool:
     """Dừng lượt đang chạy sau request hiện tại (con trỏ đã lưu sau mỗi trang). False khi không có lượt nào chạy."""
@@ -182,6 +190,7 @@ def request_stop() -> bool:
     _stop_requested = True
 
     return True
+
 
 def claim_round(trigger: str) -> bool:
     """Bật cờ đang chạy NGAY khi ra lệnh (đồng bộ, trước khi task kịp chạy) - không thì bấm "Chạy ngay" hai lần, hoặc bấm
@@ -198,6 +207,7 @@ def claim_round(trigger: str) -> bool:
 
     return True
 
+
 async def run_omar_round_tracked(trigger: str) -> dict[str, Any]:
     """run_omar_round kèm thống kê sống cho dashboard. Bên gọi phải claim_round(trigger) thành công trước."""
     global _stop_requested
@@ -213,7 +223,9 @@ async def run_omar_round_tracked(trigger: str) -> dict[str, Any]:
         except Exception as exc:  # noqa: BLE001 - chỉ là thông tin hiển thị
             logger.warning("omar_last_round_save_failed", error=exc)
 
+
 _CONTINUE = object()  # _handle_empty_page: trang rỗng đã hết lượt thử, xử lý như trang thường
+
 
 class _OmarRound:
     """Trạng thái và các bước của MỘT lượt cào hashtag. Trước đây là ~300 dòng closure của run_omar_round dùng chung `halted`,
@@ -560,6 +572,7 @@ class _OmarRound:
         if stale_info and not self.should_stop():
             await self.refresh_stale_info(stale_info)
 
+
 async def _load_state(redis: Any) -> dict[str, dict[str, Any]]:
     """Con trỏ và thông tin từng hashtag đã lưu trong Redis (omar:hashtag_state); bản ghi hỏng bị bỏ qua."""
     state: dict[str, dict[str, Any]] = {}
@@ -577,6 +590,7 @@ async def _load_state(redis: Any) -> dict[str, dict[str, Any]]:
 
     return state
 
+
 class _BudgetPlan:
     """Kết quả lập ngân sách của một lượt: số request được dùng, mốc reset hạn mức ngày, nhịp mỗi phút, số worker."""
 
@@ -589,6 +603,7 @@ class _BudgetPlan:
         self.workers = workers
         self.day_remaining = day_remaining
 
+
 async def _enabled_hashtags() -> list[dict[str, Any]]:
     """Từ khoá TikTok đang bật dạng hashtag (bắt đầu bằng "#") - chỉ những từ khoá này cào được bằng Omar hashtag."""
     keywords = []
@@ -598,6 +613,7 @@ async def _enabled_hashtags() -> list[dict[str, Any]]:
             keywords.append(enabled_keyword)
 
     return keywords
+
 
 async def _plan_budget_for_round(api_key: str, client: httpx.AsyncClient, stats: dict[str, Any]) -> _BudgetPlan:
     """Đọc hạn mức Omar còn lại và các giới hạn người dùng đặt, rồi tính ngân sách của lượt (ghi budget và per_minute vào stats)."""
@@ -626,6 +642,7 @@ async def _plan_budget_for_round(api_key: str, client: httpx.AsyncClient, stats:
         stats["per_minute"] = per_minute
 
     return _BudgetPlan(budget, reset_at, per_minute, workers, day.get("remaining"))
+
 
 async def run_omar_round(live: dict[str, Any] | None = None) -> dict[str, Any]:
     """Một lượt mỗi giờ: settings.omar_concurrency worker, mỗi worker cào một hashtag TỚI HẾT video rồi nhận hashtag kế

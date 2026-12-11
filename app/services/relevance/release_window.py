@@ -36,6 +36,7 @@ _RELEASE_CONTEXT_PHRASES = (
     "gala",
 )
 
+
 def franchise_names(title: str | None) -> list[str]:
     """Tên loạt phim từ tên phim (đã bỏ dấu, bỏ số phần): cả tên, phần trước ":" / "(", và tên trong ngoặc - mỗi tên từ
     hai chữ và năm ký tự viết liền trở lên."""
@@ -50,6 +51,7 @@ def franchise_names(title: str | None) -> list[str]:
             names.append(name)
 
     return names
+
 
 def in_release_window(content: str | None, movie: dict | None, posted_at: object) -> bool:
     """Xem phần chú thích RELEASE_WINDOW_*: đăng trong [công chiếu - BEFORE, công chiếu + AFTER] ngày, nhắc tên loạt phim
@@ -77,6 +79,7 @@ def in_release_window(content: str | None, movie: dict | None, posted_at: object
 
     return any(contains_phrase(text, phrase) for phrase in _RELEASE_CONTEXT_PHRASES)
 
+
 # Tên rút gọn quanh ngày công chiếu (short_title, 21/10/2026)
 # Bài booking / page chung hay chỉ viết tên ngắn: "Phim Scotty đang chiếu", "#scotty" cho "SCOTTY: GIẢI CỨU HOÀNG THƯỢNG" -
 # cổng mentions_keyword_or_title cần đủ tên nên loại (đo 21/10: 4 bài booking Scotty của Fan Xi Nê Ma bị loại như vậy).
@@ -88,6 +91,7 @@ SHORT_TITLE_AFTER_DAYS = 60
 
 # Tên một chữ phải dài từ chừng này ký tự ("scotty") - chữ ngắn ("mai", "nha") là từ thường ngày.
 SHORT_TITLE_MIN_SINGLE_WORD = 6
+
 
 def short_title_names(title: str | None) -> list[str]:
     """Các tên rút gọn (đã bỏ dấu) của phim có tên dạng "A: B" / "A - B" / "A (B)": A, B và tên trong ngoặc - hai chữ trở

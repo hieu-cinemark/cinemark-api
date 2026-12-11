@@ -24,12 +24,15 @@ from app.repositories.d1.tables import (
 )
 from app.services.accounts.config_db.d1_store import _json, _now, _run, to_datetime
 
+
 def _day(value: Any) -> date | None:
     return date.fromisoformat(str(value)[:10]) if value else None
+
 
 # filter_keywords
 
 _FK = filter_keywords.c
+
 
 def _keyword_row(row: dict[str, Any]) -> dict[str, Any]:
     return {
@@ -39,6 +42,7 @@ def _keyword_row(row: dict[str, Any]) -> dict[str, Any]:
         "updated_at": to_datetime(row["updated_at"]),
     }
 
+
 async def list_filter_keywords(category: str | None) -> list[dict[str, Any]]:
     stmt = (
         select(*_FK).where(_FK.category == category).order_by(_FK.id)
@@ -47,6 +51,7 @@ async def list_filter_keywords(category: str | None) -> list[dict[str, Any]]:
     )
 
     return [_keyword_row(r) for r in await _run(stmt)]
+
 
 async def create_filter_keyword(fields: dict[str, Any]) -> dict[str, Any]:
     category, keyword = fields.get("category"), fields.get("keyword")
@@ -69,6 +74,7 @@ async def create_filter_keyword(fields: dict[str, Any]) -> dict[str, Any]:
     rows = await _run(insert(filter_keywords).values(**values).returning(*_FK))
 
     return _keyword_row(rows[0])
+
 
 async def update_filter_keyword(keyword_id: int, fields: dict[str, Any]) -> dict[str, Any]:
     values = {k: fields[k] for k in ("keyword", "category", "enabled") if k in fields}
@@ -99,6 +105,7 @@ async def update_filter_keyword(keyword_id: int, fields: dict[str, Any]) -> dict
 
     return _keyword_row(rows[0])
 
+
 async def delete_filter_keyword(keyword_id: int) -> None:
     if not await _run(delete(filter_keywords).where(_FK.id == keyword_id).returning(_FK.id)):
         raise NotFoundError(
@@ -106,6 +113,7 @@ async def delete_filter_keyword(keyword_id: int) -> None:
             error_code="filter_keyword_not_found",
             params={"keyword_id": keyword_id},
         )
+
 
 # crawl_schedules
 
@@ -120,6 +128,7 @@ _CS_COLUMNS = (
     _CS.updated_at,
 )
 
+
 def _crawl_schedule_row(row: dict[str, Any]) -> dict[str, Any]:
     return {
         **row,
@@ -130,8 +139,10 @@ def _crawl_schedule_row(row: dict[str, Any]) -> dict[str, Any]:
         "updated_at": to_datetime(row["updated_at"]),
     }
 
+
 async def list_crawl_schedules() -> list[dict[str, Any]]:
     return [_crawl_schedule_row(r) for r in await _run(select(*_CS_COLUMNS).order_by(_CS.platform))]
+
 
 async def ensure_default_crawl_schedules(platforms: set[str]) -> None:
     for platform in platforms:
@@ -140,6 +151,7 @@ async def ensure_default_crawl_schedules(platforms: set[str]) -> None:
             .values(platform=platform, updated_at=_now())
             .on_conflict_do_nothing(index_elements=["platform"])
         )
+
 
 async def upsert_crawl_schedule(
     platform: str, *, run_time: str, enabled: bool, nurture_before: bool, nurture_after: bool
@@ -161,13 +173,16 @@ async def upsert_crawl_schedule(
 
     return _crawl_schedule_row((await _run(stmt))[0])
 
+
 async def mark_crawl_schedule_triggered(platform: str, triggered_date: str) -> None:
     await _run(update(crawl_schedules).where(_CS.platform == platform).values(last_triggered_date=str(triggered_date)))
+
 
 # comment_crawl_schedules
 
 _CC = comment_crawl_schedules.c
 _CC_COLUMNS = (_CC.platform, _CC.run_time, _CC.enabled, _CC.top_n, _CC.last_triggered_date, _CC.updated_at)
+
 
 def _comment_schedule_row(row: dict[str, Any]) -> dict[str, Any]:
     return {
@@ -178,8 +193,10 @@ def _comment_schedule_row(row: dict[str, Any]) -> dict[str, Any]:
         "updated_at": to_datetime(row["updated_at"]),
     }
 
+
 async def list_comment_crawl_schedules() -> list[dict[str, Any]]:
     return [_comment_schedule_row(r) for r in await _run(select(*_CC_COLUMNS).order_by(_CC.platform))]
+
 
 async def ensure_default_comment_crawl_schedules(platforms: set[str]) -> None:
     for platform in platforms:
@@ -189,12 +206,14 @@ async def ensure_default_comment_crawl_schedules(platforms: set[str]) -> None:
             .on_conflict_do_nothing(index_elements=["platform"])
         )
 
+
 async def mark_comment_crawl_schedule_triggered(platform: str, triggered_at: str) -> None:
     await _run(
         update(comment_crawl_schedules)
         .where(_CC.platform == platform)
         .values(last_triggered_date=str(triggered_at), updated_at=_now())
     )
+
 
 async def upsert_comment_crawl_schedule(platform: str, *, run_time: str, enabled: bool, top_n: int) -> dict[str, Any]:
     now = _now()
@@ -208,7 +227,9 @@ async def upsert_comment_crawl_schedule(platform: str, *, run_time: str, enabled
 
     return _comment_schedule_row((await _run(stmt))[0])
 
+
 # cleanup
+
 
 async def get_cleanup_settings() -> dict[str, Any]:
     rows = await _run(
@@ -219,6 +240,7 @@ async def get_cleanup_settings() -> dict[str, Any]:
         return {"settings": {}, "updated_at": None}
 
     return {"settings": _json(rows[0]["settings"]), "updated_at": to_datetime(rows[0]["updated_at"])}
+
 
 async def upsert_cleanup_settings(values: dict[str, Any]) -> dict[str, Any]:
     """Chỉ ghi các khoá có giá trị - khoá thiếu giữ giá trị đã lưu (cập nhật một phần)."""
@@ -233,6 +255,7 @@ async def upsert_cleanup_settings(values: dict[str, Any]) -> dict[str, Any]:
 
     return {"settings": _json(row["settings"]), "updated_at": to_datetime(row["updated_at"])}
 
+
 async def record_cleanup_run_start(*, dry_run: bool, triggered_by: str) -> int:
     stmt = (
         insert(cleanup_run_history)
@@ -241,6 +264,7 @@ async def record_cleanup_run_start(*, dry_run: bool, triggered_by: str) -> int:
     )
 
     return int((await _run(stmt))[0]["id"])
+
 
 async def record_cleanup_run_finish(run_id: int, *, summary: dict[str, Any], error: str | None = None) -> None:
     await _run(
@@ -256,6 +280,7 @@ async def record_cleanup_run_finish(run_id: int, *, summary: dict[str, Any], err
             error=error,
         )
     )
+
 
 async def list_cleanup_run_history(limit: int) -> list[dict[str, Any]]:
     c = cleanup_run_history.c
@@ -287,7 +312,9 @@ async def list_cleanup_run_history(limit: int) -> list[dict[str, Any]]:
         for r in rows
     ]
 
+
 # discovery_settings / omar_api_settings
+
 
 async def get_discovery_settings() -> dict[str, Any]:
     rows = await _run(
@@ -299,6 +326,7 @@ async def get_discovery_settings() -> dict[str, Any]:
 
     return {"enabled": bool(rows[0]["enabled"]), "updated_at": to_datetime(rows[0]["updated_at"])}
 
+
 async def set_discovery_enabled(enabled: bool) -> dict[str, Any]:
     now = _now()
     stmt = insert(discovery_settings).values(id=1, enabled=int(enabled), updated_at=now)
@@ -309,6 +337,7 @@ async def set_discovery_enabled(enabled: bool) -> dict[str, Any]:
 
     return {"enabled": bool(row["enabled"]), "updated_at": to_datetime(row["updated_at"])}
 
+
 async def get_omar_api_settings() -> dict[str, Any] | None:
     c = omar_api_settings.c
     rows = await _run(
@@ -316,6 +345,7 @@ async def get_omar_api_settings() -> dict[str, Any] | None:
     )
 
     return {**rows[0], "updated_at": to_datetime(rows[0]["updated_at"])} if rows else None
+
 
 async def set_omar_limits(changes: dict[str, int]) -> None:
     now = _now()
@@ -325,6 +355,7 @@ async def set_omar_limits(changes: dict[str, int]) -> None:
             index_elements=["id"], set_={**{name: stmt.excluded[name] for name in changes}, "updated_at": now}
         )
     )
+
 
 async def upsert_omar_api_key(api_key: str) -> dict[str, Any]:
     now = _now()
@@ -336,10 +367,12 @@ async def upsert_omar_api_key(api_key: str) -> dict[str, Any]:
 
     return {**row, "updated_at": to_datetime(row["updated_at"])}
 
+
 async def get_external_api_key(name: str) -> str | None:
     rows = await _run(select(external_api_keys.c.api_key).where(external_api_keys.c.name == name))
 
     return (rows[0]["api_key"] or None) if rows else None
+
 
 async def set_external_api_key(name: str, api_key: str) -> None:
     stmt = insert(external_api_keys).values(name=name, api_key=api_key, updated_at=_now())

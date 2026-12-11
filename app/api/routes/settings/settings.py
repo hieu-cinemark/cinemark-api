@@ -56,11 +56,13 @@ from app.services.accounts.user_agent import merge_user_agent, split_user_agent
 logger = get_logger(__name__)
 router = APIRouter(prefix="/settings", tags=["settings"])
 
+
 @router.get("/accounts", response_model=list[AccountOut])
 async def list_accounts(platform: str | None = Query(default=None)) -> list[AccountOut]:
     rows = await accounts_db.list_accounts(platform, with_secrets=False)
 
     return [AccountOut.masked(row) for row in rows]
+
 
 @router.post("/accounts", response_model=AccountOut)
 async def create_account(payload: AccountCreate) -> AccountOut:
@@ -70,6 +72,7 @@ async def create_account(payload: AccountCreate) -> AccountOut:
     await record_cookie_saved(row)
 
     return AccountOut.masked(row)
+
 
 @router.patch("/accounts/{account_id}", response_model=AccountOut)
 async def update_account(account_id: int, payload: AccountUpdate) -> AccountOut:
@@ -121,6 +124,7 @@ async def update_account(account_id: int, payload: AccountUpdate) -> AccountOut:
 
     return AccountOut.masked(row)
 
+
 @router.get("/accounts/{account_id}/credentials", response_model=AccountCredentialsOut)
 async def get_account_credentials(account_id: int) -> AccountCredentialsOut:
     row = await accounts_db.get_account(account_id)
@@ -135,8 +139,10 @@ async def get_account_credentials(account_id: int) -> AccountCredentialsOut:
 
     return AccountCredentialsOut(id=row["id"], user_agent=user_agent, **secrets)
 
+
 # Key Redis của spider-hub gắn theo từng tài khoản (constants/facebook.py, constants/threads.py) - xoá cùng tài khoản.
 _ACCOUNT_REDIS_KEYS = ("session_cache", "storage_state", "comments_query", "replies_query", "adaptive_interval")
+
 
 @router.delete("/accounts/{account_id}")
 async def delete_account(account_id: int) -> dict[str, bool]:
@@ -156,6 +162,7 @@ async def delete_account(account_id: int) -> dict[str, bool]:
         logger.info("account_deleted_sessions_purged", platform=platform, account=key)
 
     return {"ok": True}
+
 
 @router.post("/accounts/nurture", response_model=NurtureResponse)
 async def nurture_accounts(payload: NurtureRequest) -> NurtureResponse:
@@ -201,6 +208,7 @@ async def nurture_accounts(payload: NurtureRequest) -> NurtureResponse:
 
     return NurtureResponse(ok=True, queued=queued)
 
+
 @router.post("/accounts/{account_id}/check", response_model=AccountOut)
 async def check_account(account_id: int) -> AccountOut:
     """Kiểm tra sức khoẻ thụ động - đọc các tín hiệu spider-hub vốn đã duy trì (bộ đếm bị
@@ -216,6 +224,7 @@ async def check_account(account_id: int) -> AccountOut:
     row = await accounts_db.update_account_check_result(account_id, status=status)
 
     return AccountOut.masked(row)
+
 
 @router.post("/accounts/{account_id}/totp-code", response_model=TotpCodeResponse)
 async def get_totp_code(account_id: int) -> TotpCodeResponse:
@@ -252,6 +261,7 @@ async def get_totp_code(account_id: int) -> TotpCodeResponse:
 
     return TotpCodeResponse(code=code, expires_in_seconds=expires_in)
 
+
 @router.post("/accounts/{account_id}/enabled", response_model=AccountOut)
 async def set_account_enabled(account_id: int, payload: AccountSetEnabled) -> AccountOut:
     """Nút bật/tắt tài khoản trên dashboard - bật lại cũng gỡ checkpoint/cooldown (xem
@@ -260,6 +270,7 @@ async def set_account_enabled(account_id: int, payload: AccountSetEnabled) -> Ac
     await accounts_db.record_account_event(row, "account_enabled" if payload.enabled else "account_switched_off")
 
     return AccountOut.masked(row)
+
 
 @router.post("/accounts/{account_id}/reset-cookies")
 async def reset_tiktok_cookies(account_id: int) -> dict[str, bool]:
@@ -283,11 +294,13 @@ async def reset_tiktok_cookies(account_id: int) -> dict[str, bool]:
 
     return {"ok": ok}
 
+
 @router.get("/proxies", response_model=list[ProxyOut])
 async def list_proxies(platform: str | None = Query(default=None)) -> list[ProxyOut]:
     rows = await accounts_db.list_proxies(platform)
 
     return [ProxyOut(**row) for row in rows]
+
 
 @router.post("/proxies", response_model=ProxyOut)
 async def create_proxy(payload: ProxyCreate) -> ProxyOut:
@@ -295,11 +308,13 @@ async def create_proxy(payload: ProxyCreate) -> ProxyOut:
 
     return ProxyOut(**row)
 
+
 @router.patch("/proxies/{proxy_id}", response_model=ProxyOut)
 async def update_proxy(proxy_id: int, payload: ProxyUpdate) -> ProxyOut:
     row = await accounts_db.update_proxy(proxy_id, payload.model_dump(exclude_unset=True))
 
     return ProxyOut(**row)
+
 
 @router.delete("/proxies/{proxy_id}")
 async def delete_proxy(proxy_id: int) -> dict[str, bool]:
@@ -307,11 +322,13 @@ async def delete_proxy(proxy_id: int) -> dict[str, bool]:
 
     return {"ok": True}
 
+
 def _proxy_settings_out(row: dict) -> ProxySettingsOut:
     settings = row.get("settings") if isinstance(row.get("settings"), dict) else {}
     merged = proxy_settings_db.merge_proxy_settings(settings)
 
     return ProxySettingsOut(values=ProxySettings(**merged), defaults=ProxySettings(), updated_at=row.get("updated_at"))
+
 
 @router.get("/proxy", response_model=ProxySettingsOut)
 async def get_proxy_settings() -> ProxySettingsOut:
@@ -320,6 +337,7 @@ async def get_proxy_settings() -> ProxySettingsOut:
     synthetic của TikTok)."""
 
     return _proxy_settings_out(await proxy_settings_db.get_proxy_settings())
+
 
 @router.put("/proxy", response_model=ProxySettingsOut)
 async def set_proxy_settings(payload: ProxySettings) -> ProxySettingsOut:
@@ -338,6 +356,7 @@ async def set_proxy_settings(payload: ProxySettings) -> ProxySettingsOut:
 
     return _proxy_settings_out(row)
 
+
 def _proxy_provider_out(row: dict) -> ProxyProviderOut:
     return ProxyProviderOut(
         key=row["key"],
@@ -349,6 +368,7 @@ def _proxy_provider_out(row: dict) -> ProxyProviderOut:
         last_status=row.get("last_status"),
     )
 
+
 @router.get("/proxy/providers", response_model=list[ProxyProviderOut])
 async def list_proxy_providers() -> list[ProxyProviderOut]:
     """Các nguồn proxy của nhà cung cấp (dòng proxy_providers) - nơi duy nhất
@@ -356,6 +376,7 @@ async def list_proxy_providers() -> list[ProxyProviderOut]:
     lưu key hay chưa."""
 
     return [_proxy_provider_out(row) for row in await proxy_settings_db.list_proxy_providers()]
+
 
 @router.put("/proxy/providers/{key}", response_model=ProxyProviderOut)
 async def set_proxy_provider(key: str, payload: ProxyProviderUpdate) -> ProxyProviderOut:
@@ -373,6 +394,7 @@ async def set_proxy_provider(key: str, payload: ProxyProviderUpdate) -> ProxyPro
 
     return _proxy_provider_out(row)
 
+
 @router.delete("/proxy/providers/{key}")
 async def delete_proxy_provider(key: str) -> dict[str, bool]:
     """Xoá nguồn proxy. Nguồn đang được dùng (có dòng platform_proxies trỏ tới, hoặc là
@@ -383,11 +405,13 @@ async def delete_proxy_provider(key: str) -> dict[str, bool]:
 
     return {"ok": True}
 
+
 @router.get("/filter-keywords", response_model=list[FilterKeywordOut])
 async def list_filter_keywords(category: str | None = Query(default=None)) -> list[FilterKeywordOut]:
     rows = await schedules_db.list_filter_keywords(category)
 
     return [FilterKeywordOut(**row) for row in rows]
+
 
 @router.post("/filter-keywords", response_model=FilterKeywordOut)
 async def create_filter_keyword(payload: FilterKeywordCreate) -> FilterKeywordOut:
@@ -395,11 +419,13 @@ async def create_filter_keyword(payload: FilterKeywordCreate) -> FilterKeywordOu
 
     return FilterKeywordOut(**row)
 
+
 @router.patch("/filter-keywords/{keyword_id}", response_model=FilterKeywordOut)
 async def update_filter_keyword(keyword_id: int, payload: FilterKeywordUpdate) -> FilterKeywordOut:
     row = await schedules_db.update_filter_keyword(keyword_id, payload.model_dump(exclude_unset=True))
 
     return FilterKeywordOut(**row)
+
 
 @router.delete("/filter-keywords/{keyword_id}")
 async def delete_filter_keyword(keyword_id: int) -> dict[str, bool]:
@@ -407,16 +433,19 @@ async def delete_filter_keyword(keyword_id: int) -> dict[str, bool]:
 
     return {"ok": True}
 
+
 @router.get("/crawl-schedule", response_model=list[CrawlScheduleOut])
 async def list_crawl_schedule() -> list[CrawlScheduleOut]:
     rows = await schedules_db.list_crawl_schedules()
 
     return [_crawl_schedule_out(row) for row in rows]
 
+
 def _crawl_schedule_out(row: dict[str, Any]) -> CrawlScheduleOut:
     times = parse_run_times(row["run_time"]) or ["07:00"]
 
     return CrawlScheduleOut(**{**row, "run_time": times[0], "run_times": times})
+
 
 @router.put("/crawl-schedule/{platform}", response_model=CrawlScheduleOut)
 async def set_crawl_schedule(platform: str, payload: CrawlScheduleUpdate) -> CrawlScheduleOut:
@@ -433,11 +462,13 @@ async def set_crawl_schedule(platform: str, payload: CrawlScheduleUpdate) -> Cra
 
     return _crawl_schedule_out(row)
 
+
 @router.get("/comment-schedule", response_model=list[CommentScheduleOut])
 async def list_comment_schedule() -> list[CommentScheduleOut]:
     rows = await schedules_db.list_comment_crawl_schedules()
 
     return [CommentScheduleOut(**row) for row in rows]
+
 
 @router.put("/comment-schedule/{platform}", response_model=CommentScheduleOut)
 async def set_comment_schedule(platform: str, payload: CommentScheduleUpdate) -> CommentScheduleOut:
@@ -448,6 +479,7 @@ async def set_comment_schedule(platform: str, payload: CommentScheduleUpdate) ->
     )
 
     return CommentScheduleOut(**row)
+
 
 # Dọn bài không liên quan (app/services/relevance/cleanup.py)
 # Cùng dạng với /settings/proxy: giá trị đã lưu được trộn lên trên mặc định của

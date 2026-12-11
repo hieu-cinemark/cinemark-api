@@ -533,6 +533,7 @@ MESSAGES: dict[str, str] = {
     "youtube_transcript_stopped_early": "Transcript YouTube: dừng sớm vì lỗi liên tiếp (có thể đang bị chặn IP)",
 }
 
+
 def describe(event: str) -> str:
     """Câu tiếng Việt của một sự kiện; chưa có trong danh mục thì giữ mã (test bắt thiếu trước khi tới đây)."""
 

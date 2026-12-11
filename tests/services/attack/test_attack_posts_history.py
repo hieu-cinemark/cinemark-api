@@ -15,6 +15,7 @@ FB_IMG2 = "https://scontent.fbcdn.net/v/b.jpg"
 
 # bài công kích
 
+
 def test_post_image_urls_prefers_photo_dedupes_and_caps_at_two():
     media = json.dumps(
         {"media_type": "photo", "media_url": FB_IMG, "cover_url": FB_IMG, "thumbnail_url": FB_IMG2, "image_url": "x"}
@@ -24,13 +25,16 @@ def test_post_image_urls_prefers_photo_dedupes_and_caps_at_two():
         "https://scontent.fbcdn.net/v/c.jpg",
     ]
 
+
 def test_post_image_urls_video_never_uses_media_url():
     media = json.dumps({"media_type": "video", "media_url": "https://cdn.x/v.mp4", "thumbnail_url": FB_IMG})
     assert posts.post_image_urls(media, None) == [FB_IMG]
 
+
 def test_post_image_urls_bad_json_or_empty():
     assert posts.post_image_urls("not json", None) == []
     assert posts.post_image_urls(None, None) == []
+
 
 def test_post_evidence_keeps_page_name_and_counts_shares():
     item = posts.post_evidence(
@@ -52,9 +56,11 @@ def test_post_evidence_keeps_page_name_and_counts_shares():
     assert (item["likes"], item["replies"], item["shares"]) == (12, 3, 6)
     assert len(item["text"]) == posts.TEXT_LIMIT and item["attachments"] == [FB_IMG]
 
+
 def test_posts_signal_dict_is_never_fired():
     signal = posts.posts_signal_dict([{"comment_id": "p1"}])
     assert signal["key"] == "posts" and not signal["fired"] and not signal["strong"] and signal["score"] == 1.0
+
 
 def test_load_attack_posts_query_filters_negative_and_orders_by_engagement(monkeypatch):
     captured = []
@@ -72,6 +78,7 @@ def test_load_attack_posts_query_filters_negative_and_orders_by_engagement(monke
     assert "'2026-12-01T10:00:00+00:00'" in sql
     assert out[0]["comment_id"] == "p1"
 
+
 def test_attach_comment_images_covers_evidence_and_claim_samples(monkeypatch):
     async def fake_exec(stmt, **_kwargs):
         return [{"id": "c1", "url": FB_IMG}, {"id": "c2", "url": "not-a-url"}]
@@ -88,7 +95,9 @@ def test_attach_comment_images_covers_evidence_and_claim_samples(monkeypatch):
     assert signals[1]["detail"]["claims"][0]["samples"][0]["attachments"] == [FB_IMG]
     assert "attachments" not in signals[2]["evidence"][0]  # bài đăng tự có ảnh riêng, không tra bảng comments
 
+
 # lịch sử
+
 
 def _result(status="clear", hours=0, movie="m1"):
     at = (NOW + timedelta(hours=hours)).isoformat(timespec="seconds")
@@ -108,6 +117,7 @@ def _result(status="clear", hours=0, movie="m1"):
         ],
     }
 
+
 def test_should_record_rules():
     last = {"computed_at": NOW.isoformat(), "status": "clear"}
     assert history.should_record(_result(), None)
@@ -118,14 +128,17 @@ def test_should_record_rules():
     assert not history.should_record(_result("suspicious", 5), alert)
     assert history.should_record(_result("suspicious", 6), alert)  # cảnh báo kéo dài ghi lại mỗi 6 giờ
 
+
 def test_pack_roundtrip():
     result = _result("coordinated")
     assert history.unpack(history.pack(result)) == result
+
 
 def test_history_row_summary_ignores_posts_signal():
     row = history.history_row(_result("suspicious"))
     assert json.loads(row["fired_json"]) == [{"key": "accounts", "strong": True, "score": 7.0}]
     assert row["accounts"] == 7 and row["negatives"] == 321 and row["status"] == "suspicious"
+
 
 def test_record_and_prune_on_sqlite(monkeypatch):
     engine = create_engine("sqlite://")
@@ -150,6 +163,7 @@ def test_record_and_prune_on_sqlite(monkeypatch):
         ).all()
     assert [r.status for r in rows] == ["clear", "coordinated"]
     assert history.unpack(rows[1].payload_gz)["status"] == "coordinated"
+
 
 def test_store_save_also_records_history(monkeypatch):
     engine = create_engine("sqlite://")
