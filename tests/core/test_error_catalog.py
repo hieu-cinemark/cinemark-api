@@ -7,7 +7,7 @@ import re
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.core.error_messages import ERROR_CATALOG, LOCALES, placeholders, translate_error
+from app.core.error_messages import ERROR_CATALOG, LOCALES, pick_locale, placeholders, translate_error
 from app.core.errors import AppError, NotFoundError, UpstreamError, ValidationError, register_exception_handlers
 from tests.support.paths import REPO_ROOT
 
@@ -217,3 +217,69 @@ def test_app_error_subclass_defaults():
     error = AppError("x")
     assert error.error_code == "internal_error"
     assert error.params is None
+
+
+def test_pick_locale_from_accept_language():
+    assert pick_locale("en-US,en;q=0.9") == "en"
+    assert pick_locale("EN") == "en"
+    assert pick_locale("vi-VN,vi;q=0.9") == "vi"
+    assert pick_locale("fr-FR") == "vi"
+    assert pick_locale("") == "vi"
+    assert pick_locale(None) == "vi"
+
+
+def test_message_follows_accept_language_and_keeps_old_fields():
+    client = _client()
+
+    vi = client.get("/not-found", headers={"Accept-Language": "vi-VN"}).json()
+    en = client.get("/not-found", headers={"Accept-Language": "en-US,en;q=0.9"}).json()
+    default = client.get("/not-found").json()
+
+    assert vi["message"] == "Không tìm thấy tài khoản 5."
+    assert en["message"] == "Account 5 not found"
+    assert default["message"] == vi["message"]
+    for body in (vi, en):
+        assert body["error"] == "Account 5 not found"
+        assert body["message_vi"] == "Không tìm thấy tài khoản 5."
+        assert body["code"] == "not_found"
+        assert body["error_code"] == "account_not_found"
+
+
+def test_message_for_validation_and_unexpected_errors_follows_locale():
+    app = FastAPI()
+    register_exception_handlers(app)
+
+    @app.get("/items/{item_id}")
+    async def item(item_id: int):
+        return {"id": item_id}
+
+    client = TestClient(app)
+    vi = client.get("/items/abc").json()
+    en = client.get("/items/abc", headers={"Accept-Language": "en"}).json()
+    assert vi["message"] == ERROR_CATALOG["request_invalid"]["vi"]
+    assert en["message"] == ERROR_CATALOG["request_invalid"]["en"]
+
+    boom = _client()
+    assert (
+        boom.get("/boom", headers={"Accept-Language": "en"}).json()["message"] == ERROR_CATALOG["internal_error"]["en"]
+    )
+    assert boom.get("/boom").json()["message"] == ERROR_CATALOG["internal_error"]["vi"]
+
+
+def test_unauthorized_response_has_localized_message():
+    from app.core.auth import ApiKeyMiddleware
+
+    app = FastAPI()
+    app.add_middleware(ApiKeyMiddleware, api_key="secret")
+
+    @app.get("/x")
+    async def route():
+        return {}
+
+    client = TestClient(app)
+    en = client.get("/x", headers={"Accept-Language": "en"}).json()
+    vi = client.get("/x").json()
+    assert en["message"] == ERROR_CATALOG["unauthorized"]["en"]
+    assert vi["message"] == ERROR_CATALOG["unauthorized"]["vi"]
+    assert vi["message_vi"] == ERROR_CATALOG["unauthorized"]["vi"]
+    assert en["error"] == "Missing or invalid API key."

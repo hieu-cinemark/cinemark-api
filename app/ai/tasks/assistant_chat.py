@@ -5,7 +5,8 @@ from __future__ import annotations
 import re
 from collections.abc import AsyncIterator, Mapping, Sequence
 
-from app.ai.prompts.assistant_chat import ASSISTANT_CHAT_FALLBACK_ANSWER, ASSISTANT_CHAT_SYSTEM_PROMPT
+from app.ai.language import pick_text, with_answer_language
+from app.ai.prompts.assistant_chat import ASSISTANT_CHAT_FALLBACK_ANSWERS, ASSISTANT_CHAT_SYSTEM_PROMPT
 from app.ai.runtime import stream_llm_chat
 
 _CLOSED_THINK_RE = re.compile(r"<think>[\s\S]*?</think>", re.IGNORECASE)
@@ -53,17 +54,19 @@ def build_history_messages(turns: Sequence[Mapping[str, str]]) -> list[dict[str,
 async def open_assistant_stream(
     question: str,
     history: Sequence[Mapping[str, str]] = (),
+    lang: str = "vi",
 ) -> tuple[str, AsyncIterator[tuple[str, str]]]:
     """Mở phiên stream trả lời cho Trợ lý chat.
 
     Kiểm tra cấu hình provider trong `cinemark-config-db` ngay khi gọi hàm để ném lỗi trước khi mở HTTP stream.
+    `lang` ("vi"/"en") là ngôn ngữ câu trả lời, được dặn trong user prompt.
     Bộ phát trả lần lượt các cặp `("delta", phần_chữ_mới)`, `("replace", toàn_bộ_chữ)` và kết thúc bằng `("done", câu_cuối)`.
     """
     history_messages = build_history_messages(history)
     model_name, raw_stream = await stream_llm_chat(
         task="assistant_chat",
         system_prompt=ASSISTANT_CHAT_SYSTEM_PROMPT,
-        user_prompt=question,
+        user_prompt=with_answer_language(question, lang),
         history=history_messages,
         max_tokens=ASSISTANT_MAX_TOKENS,
         temperature=ASSISTANT_TEMPERATURE,
@@ -84,7 +87,7 @@ async def open_assistant_stream(
             else:
                 yield ("replace", visible)
             sent = visible
-        final_answer = strip_thinking(raw_buffer).strip() or ASSISTANT_CHAT_FALLBACK_ANSWER
+        final_answer = strip_thinking(raw_buffer).strip() or pick_text(ASSISTANT_CHAT_FALLBACK_ANSWERS, lang)
         yield ("done", final_answer)
 
     return model_name, iterator()
@@ -93,10 +96,11 @@ async def open_assistant_stream(
 async def ask_assistant_chat(
     question: str,
     history: Sequence[Mapping[str, str]] = (),
+    lang: str = "vi",
 ) -> dict[str, str]:
     """Hỏi Trợ lý chat chế độ trả một lần JSON `{answer, model}`."""
-    model_name, events = await open_assistant_stream(question, history)
-    final_answer = ASSISTANT_CHAT_FALLBACK_ANSWER
+    model_name, events = await open_assistant_stream(question, history, lang)
+    final_answer = pick_text(ASSISTANT_CHAT_FALLBACK_ANSWERS, lang)
     async for event_name, text in events:
         if event_name == "done":
             final_answer = text

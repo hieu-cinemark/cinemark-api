@@ -58,9 +58,11 @@ raise UpstreamError(f"Google returned HTTP {status} at {label}", error_code="goo
   `ConflictError` 409, `UpstreamError` 502. Mọi chỗ `raise` lỗi API **bắt buộc** có `error_code="..."` là chuỗi literal có trong
   `ERROR_CATALOG` (`tests/core/test_error_catalog.py` quét AST). Không dùng `HTTPException`.
 - Body HTTP là JSON phẳng, giữ nguyên các trường cũ để dashboard / Worker không vỡ:
-  `{"error": "<câu tiếng Anh>", "code": "not_found", "error_code": "account_not_found", "message_vi": "<câu tiếng Việt>", "params": {...}, "request_id": "..."}`.
+  `{"error": "<câu tiếng Anh>", "code": "not_found", "error_code": "account_not_found", "message_vi": "<câu tiếng Việt>", "message": "<câu theo ngôn ngữ người dùng>", "params": {...}, "request_id": "..."}`.
   `error` + `code` (mã thô theo lớp lỗi, tập đóng mà dashboard dịch) KHÔNG đổi; `error_code` là mã cụ thể trong danh mục,
-  `message_vi` là câu tiếng Việt đã thay params, `params` chỉ có khi nơi raise truyền.
+  `message_vi` là câu tiếng Việt đã thay params, `params` chỉ có khi nơi raise truyền. `message` là câu theo ngôn ngữ người
+  dùng: header `Accept-Language` bắt đầu bằng `en` thì tiếng Anh, còn lại (kể cả thiếu header) tiếng Việt; áp dụng cho cả
+  lỗi 401, 422 và 500. Mã không có trong danh mục thì `message` = câu tiếng Anh của `error`.
 - Thêm lỗi mới: thêm mục `{vi, en}` (cùng tập placeholder) vào `ERROR_CATALOG` rồi raise kèm `error_code`.
 - Client đọc `message_vi` / `error_code` để hiển thị tiếng Việt; client cũ chỉ đọc `error` + `code` vẫn chạy như trước.
 - Giao diện: chữ tiếng Việt trên giao diện vẫn là nhãn của giao diện; khi cần hiện câu từ API thì dùng `message_vi`.

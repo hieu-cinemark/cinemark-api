@@ -4,6 +4,7 @@ from datetime import date
 
 from pydantic import BaseModel, Field
 
+from app.ai.language import AnswerLang
 from app.core.constants import Platform, Sentiment
 
 
@@ -120,3 +121,5 @@ class AskCommentsRequest(BaseModel):
     platform: Platform | None = None
     sentiment: Sentiment | None = None
     limit: int = Field(default=8, ge=1, le=20)
+    # Ngôn ngữ câu trả lời ("vi" mặc định).
+    lang: AnswerLang = "vi"

@@ -1,8 +1,10 @@
 """Cây lỗi tuỳ chỉnh dùng cho cả app + các handler FastAPI biến chúng thành một dạng
 JSON phẳng thống nhất với Worker cinemark:
-{"error": "<message tiếng Anh>", "code": "...", "error_code": "...", "message_vi": "...", "request_id": "..."}.
+{"error": "<message tiếng Anh>", "code": "...", "error_code": "...", "message_vi": "...", "message": "...",
+"request_id": "..."}.
 `code` là mã thô theo lớp lỗi (dashboard đọc, tập đóng); `error_code` là mã cụ thể trong app/core/error_messages.py,
-`message_vi` là câu tiếng Việt của mã đó.
+`message_vi` là câu tiếng Việt của mã đó, `message` là câu theo ngôn ngữ người dùng (header Accept-Language: "en..." thì
+tiếng Anh, còn lại tiếng Việt). `error` và `message_vi` giữ nguyên cho client cũ.
 
 Raise các lỗi này từ bất cứ đâu trong app/services, app/api/routes, v.v. thay cho
 HTTPException của FastAPI - một hàm service raise NotFoundError không cần biết nó
@@ -18,7 +20,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from app.core.error_messages import translate_error
+from app.core.error_messages import pick_locale, translate_error
 from app.core.logging import get_logger
 
 logger = get_logger(__name__)
@@ -95,7 +97,12 @@ class UpstreamError(AppError):
 
 
 def _error_response(
-    status_code: int, code: str, message: str, error_code: str | None = None, params: dict[str, Any] | None = None
+    status_code: int,
+    code: str,
+    message: str,
+    error_code: str | None = None,
+    params: dict[str, Any] | None = None,
+    locale: str = "vi",
 ) -> JSONResponse:
     # Bắt buộc theo đặc tả OAuth2 (và Swagger UI / mọi OAuth2 client đúng chuẩn đều chờ
     # nó) khi trả 401 - thiếu nó thì client không biết phải thử lại với kiểu xác thực nào.
@@ -107,6 +114,9 @@ def _error_response(
 
     if message_vi is not None:
         content["message_vi"] = message_vi
+    localized = translate_error(specific_code, params, locale)
+    # Mã không có trong danh mục thì dùng câu tiếng Anh của nơi raise, để `message` luôn có giá trị.
+    content["message"] = localized if localized is not None else message
 
     if params:
         content["params"] = params
@@ -125,7 +135,9 @@ def register_exception_handlers(app: FastAPI) -> None:
             "app_error", error=exc.message, error_type=type(exc).__name__, error_code=exc.code, path=request.url.path
         )
 
-        return _error_response(exc.status_code, exc.code, exc.message, exc.error_code, exc.params)
+        locale = pick_locale(request.headers.get("accept-language"))
+
+        return _error_response(exc.status_code, exc.code, exc.message, exc.error_code, exc.params, locale)
 
     @app.exception_handler(RequestValidationError)
     async def handle_request_validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
@@ -137,10 +149,14 @@ def register_exception_handlers(app: FastAPI) -> None:
         message = "Invalid request: " + "; ".join(problems)
         logger.info("request_validation_failed", path=request.url.path, error=message)
 
-        return _error_response(422, "request_invalid", message)
+        locale = pick_locale(request.headers.get("accept-language"))
+
+        return _error_response(422, "request_invalid", message, locale=locale)
 
     @app.exception_handler(Exception)
     async def handle_unexpected_error(request: Request, exc: Exception) -> JSONResponse:
         logger.error("unhandled_error", error=exc, error_code="internal_error", path=request.url.path, exc_info=exc)
 
-        return _error_response(500, "internal_error", "Something went wrong.")
+        locale = pick_locale(request.headers.get("accept-language"))
+
+        return _error_response(500, "internal_error", "Something went wrong.", locale=locale)

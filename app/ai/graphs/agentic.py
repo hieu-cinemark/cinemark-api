@@ -9,6 +9,7 @@ from langchain_openai import ChatOpenAI
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from app.ai.graphs.tool_graph import build_tool_graph
+from app.ai.language import AnswerLang, with_answer_language
 from app.ai.providers.client import resolve_active_provider
 from app.ai.tasks.assistant_chat import strip_thinking
 from app.schemas.assistant import AssistantChatTurn
@@ -53,6 +54,8 @@ class DashboardAgentRequest(AgenticRequest):
     instructions: NonEmptyString = Field(max_length=12000)
     evidence: dict[EvidenceName, Any] = Field(min_length=1, max_length=4)
     history: list[AssistantChatTurn] = Field(default_factory=list, max_length=12)
+    # Ngôn ngữ câu trả lời ("vi" mặc định); chỉ dẫn được nối vào câu hỏi gửi model.
+    lang: AnswerLang = "vi"
 
 
 def _evidence_tool(name: EvidenceName, data: Any) -> StructuredTool:
@@ -105,8 +108,11 @@ async def run_agentic(request: AgenticRequest, *, tools: list[BaseTool] | None =
         if isinstance(request, DashboardAgentRequest):
             for turn in request.history:
                 history.extend([HumanMessage(content=turn.question), AIMessage(content=turn.answer)])
+        question = request.question
+        if isinstance(request, DashboardAgentRequest):
+            question = with_answer_language(question, request.lang)
         state = await graph.ainvoke(
-            {"messages": [*history, HumanMessage(content=request.question)]},
+            {"messages": [*history, HumanMessage(content=question)]},
             config={"recursion_limit": 9},
         )
         messages = state["messages"]

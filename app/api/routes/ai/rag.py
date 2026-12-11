@@ -18,7 +18,12 @@ router = APIRouter(prefix="/rag", tags=["rag"])
 async def ask_comments_route(body: AskCommentsRequest) -> dict[str, Any]:
     try:
         return await ask_comments(
-            body.question, movie_id=body.movie_id, platform=body.platform, sentiment=body.sentiment, limit=body.limit
+            body.question,
+            movie_id=body.movie_id,
+            platform=body.platform,
+            sentiment=body.sentiment,
+            limit=body.limit,
+            lang=body.lang,
         )
     except RuntimeError as exc:  # call_llm: AI tắt/cấu hình sai/provider lỗi
         raise UpstreamError(

@@ -247,7 +247,7 @@ def test_route_validates_and_maps_errors(monkeypatch):
     client = _client(monkeypatch, ok)
     body = {"movie_id": "m1", "question": "khán giả nghĩ gì về nhạc phim"}
     assert client.post("/rag/ask-comments", json=body).json() == {"answer": "ok", "sources": []}
-    assert ok.call_args.kwargs == {"movie_id": "m1", "platform": None, "sentiment": None, "limit": 8}
+    assert ok.call_args.kwargs == {"movie_id": "m1", "platform": None, "sentiment": None, "limit": 8, "lang": "vi"}
 
     for bad in (
         {"movie_id": "m1", "question": "ab"},

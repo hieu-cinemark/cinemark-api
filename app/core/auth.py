@@ -17,7 +17,7 @@ from urllib.parse import parse_qs
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from app.core.error_messages import translate_error
+from app.core.error_messages import pick_locale, translate_error
 
 API_KEY_HEADER = b"x-api-key"
 API_KEY_QUERY = "api_key"
@@ -60,6 +60,13 @@ class ApiKeyMiddleware:
         if scope["type"] == "websocket":
             await send({"type": "websocket.close", "code": 4401})
             return
+        accept_language = ""
+
+        for name, value in scope.get("headers") or []:
+            if name == b"accept-language":
+                accept_language = value.decode("latin-1")
+                break
+        locale = pick_locale(accept_language)
         response = JSONResponse(
             status_code=401,
             content={
@@ -67,6 +74,7 @@ class ApiKeyMiddleware:
                 "code": "unauthorized",
                 "error_code": "unauthorized",
                 "message_vi": translate_error("unauthorized", None, "vi"),
+                "message": translate_error("unauthorized", None, locale),
             },
             headers={"WWW-Authenticate": "Bearer"},
         )

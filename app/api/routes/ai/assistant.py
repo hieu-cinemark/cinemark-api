@@ -71,12 +71,12 @@ async def assistant_chat_route(body: AssistantChatRequest) -> dict[str, str] | S
 
     if not body.stream:
         try:
-            return await ask_assistant_chat(question, turns)
+            return await ask_assistant_chat(question, turns, body.lang)
         except Exception as exc:  # noqa: BLE001 - bọc mọi lỗi provider/runtime thành UpstreamError song ngữ
             _raise_upstream_ai_error(exc)
 
     try:
-        model_name, events = await open_assistant_stream(question, turns)
+        model_name, events = await open_assistant_stream(question, turns, body.lang)
     except Exception as exc:  # noqa: BLE001 - bọc mọi lỗi provider/runtime thành UpstreamError song ngữ
         _raise_upstream_ai_error(exc)
 
@@ -98,6 +98,7 @@ async def assistant_chat_route(body: AssistantChatRequest) -> dict[str, str] | S
                     "code": "upstream_error",
                     "error_code": "ai_temporarily_unavailable",
                     "message_vi": translate_error("ai_temporarily_unavailable", None, "vi"),
+                    "message": translate_error("ai_temporarily_unavailable", None, body.lang),
                 },
             )
 

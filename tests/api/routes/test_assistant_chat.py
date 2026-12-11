@@ -178,7 +178,7 @@ def test_assistant_chat_json_strips_think_and_passes_history(monkeypatch):
     assert [m["role"] for m in sent_messages] == ["system", "user", "assistant", "user"]
     assert sent_messages[1]["content"] == "Xin chào"
     assert sent_messages[2]["content"] == "Chào bạn!"
-    assert sent_messages[3]["content"] == "Xem sức nóng ở đâu?"
+    assert sent_messages[3]["content"] == "Xem sức nóng ở đâu?\n\nTrả lời bằng tiếng Việt."
 
 
 def test_assistant_chat_sse_stream_emits_deltas_and_done(monkeypatch):
@@ -261,3 +261,31 @@ def test_assistant_chat_json_and_stream_handle_upstream_failure(monkeypatch):
     assert events[-1][0] == "error"
     assert events[-1][1]["error_code"] == "ai_temporarily_unavailable"
     assert "AI tạm không dùng được" in events[-1][1]["message_vi"]
+
+
+def test_assistant_chat_lang_en_adds_english_instruction_and_rejects_unknown(monkeypatch):
+    sent: list = []
+
+    async def fake_stream(**kwargs):
+        sent.append(kwargs["user_prompt"])
+
+        async def chunks():
+            yield "Hello"
+
+        return "model-x", chunks()
+
+    monkeypatch.setattr("app.ai.tasks.assistant_chat.stream_llm_chat", fake_stream)
+    client = _make_client()
+    headers = {"X-API-Key": "secret-key"}
+
+    ok = client.post("/assistant/chat", headers=headers, json={"question": "Hi", "lang": "en"})
+    assert ok.status_code == 200
+    assert sent[-1] == "Hi\n\nTrả lời bằng tiếng Anh (English)."
+
+    default = client.post("/assistant/chat", headers=headers, json={"question": "Hi"})
+    assert default.status_code == 200
+    assert sent[-1] == "Hi\n\nTrả lời bằng tiếng Việt."
+
+    bad = client.post("/assistant/chat", headers=headers, json={"question": "Hi", "lang": "fr"})
+    assert bad.status_code == 422
+    assert bad.json()["message"]

@@ -7,13 +7,19 @@ import re
 from collections.abc import Sequence
 from typing import Any
 
+from app.ai.language import pick_text, with_answer_language
 from app.ai.prompts.comments.ask_comments import ASK_COMMENTS_SYSTEM_PROMPT
 from app.ai.retrieval.base import ScoredDocument, build_context
 from app.ai.retrieval.factory import get_retriever
 from app.ai.runtime import call_llm
 from app.core.logging import get_logger
 
-NO_DATA = "Chưa đủ dữ liệu để trả lời: không tìm thấy bình luận liên quan."
+# Câu trả lời khi không truy hồi được bình luận nào, theo ngôn ngữ người dùng (NO_DATA là bản tiếng Việt).
+NO_DATA_BY_LANG = {
+    "vi": "Chưa đủ dữ liệu để trả lời: không tìm thấy bình luận liên quan.",
+    "en": "Not enough data to answer: no relevant comments were found.",
+}
+NO_DATA = NO_DATA_BY_LANG["vi"]
 _CITATION = re.compile(r"\[(\d+)\]")
 
 
@@ -32,8 +38,10 @@ def fit_sources(results: Sequence[ScoredDocument], max_chars: int) -> list[Score
     return kept
 
 
-def build_user_prompt(question: str, context: str) -> str:
-    return f"CÂU HỎI: {question.strip()}\n\nBÌNH LUẬN:\n{context}\n\nTrả lời đúng quy tắc, kèm số nguồn."
+def build_user_prompt(question: str, context: str, lang: str = "vi") -> str:
+    prompt = f"CÂU HỎI: {question.strip()}\n\nBÌNH LUẬN:\n{context}\n\nTrả lời đúng quy tắc, kèm số nguồn."
+
+    return with_answer_language(prompt, lang)
 
 
 def cited_sources(answer: str, source_count: int) -> list[int]:
@@ -62,19 +70,27 @@ ANSWER_MAX_TOKENS = 2000
 
 
 async def ask_comments(
-    question: str, *, movie_id: str, platform: str | None = None, sentiment: str | None = None, limit: int = 8
+    question: str,
+    *,
+    movie_id: str,
+    platform: str | None = None,
+    sentiment: str | None = None,
+    limit: int = 8,
+    lang: str = "vi",
 ) -> dict[str, Any]:
+    """Truy hồi bình luận gần câu hỏi nhất của phim rồi nhờ LLM trả lời có dẫn nguồn [i]. Trả {"answer", "sources"};
+    `lang` ("vi"/"en") là ngôn ngữ câu trả lời (chỉ dẫn nằm trong user prompt, câu "không có dữ liệu" cũng theo lang)."""
     filters = {k: v for k, v in {"movie_id": movie_id, "platform": platform, "sentiment": sentiment}.items() if v}
     retriever = await get_retriever()
     found = [r for r in await retriever.retrieve(question, limit=limit, filters=filters) if r.score >= MIN_SCORE]
     sources = fit_sources(found, CONTEXT_CHARS)
 
     if not sources:
-        return {"answer": NO_DATA, "sources": []}
+        return {"answer": pick_text(NO_DATA_BY_LANG, lang), "sources": []}
     raw = await call_llm(
         task="ask_comments",
         system_prompt=ASK_COMMENTS_SYSTEM_PROMPT,
-        user_prompt=build_user_prompt(question, build_context(sources, max_chars=CONTEXT_CHARS)),
+        user_prompt=build_user_prompt(question, build_context(sources, max_chars=CONTEXT_CHARS), lang),
         max_tokens=ANSWER_MAX_TOKENS,
         temperature=0.2,
         force=True,  # người dùng bấm hỏi: chạy cả khi công tắc AI chung đang tắt

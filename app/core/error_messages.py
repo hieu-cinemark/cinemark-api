@@ -528,6 +528,15 @@ def placeholders(text: str) -> set[str]:
     return set(_PLACEHOLDER.findall(text))
 
 
+def pick_locale(accept_language: str | None) -> str:
+    """Chọn ngôn ngữ trả về từ header Accept-Language: bắt đầu bằng "en" thì "en", còn lại (kể cả thiếu header) là "vi"."""
+
+    if accept_language and accept_language.strip().lower().startswith("en"):
+        return "en"
+
+    return "vi"
+
+
 def translate_error(code: str, params: dict[str, object] | None = None, locale: str = "vi") -> str | None:
     """Câu của mã lỗi theo ngôn ngữ, đã thay `{tên}` bằng giá trị trong params. Trả None khi mã không có trong danh mục."""
     entry = ERROR_CATALOG.get(code)

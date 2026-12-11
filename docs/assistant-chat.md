@@ -13,9 +13,14 @@ Worker vẫn chịu trách nhiệm xác thực phiên người dùng, giới h�
   "error": "Missing or invalid API key.",
   "code": "unauthorized",
   "error_code": "unauthorized",
-  "message_vi": "Thiếu hoặc sai khoá API."
+  "message_vi": "Thiếu hoặc sai khoá API.",
+  "message": "Thiếu hoặc sai khoá API."
 }
 ```
+
+Mọi body lỗi có thêm `message` theo ngôn ngữ người dùng: header `Accept-Language` bắt đầu bằng `en` thì tiếng Anh, còn lại tiếng
+Việt (ví dụ `Accept-Language: en-US` -> `"message": "Missing or invalid API key"`). `error`, `message_vi`, `code`, `error_code`
+vẫn giữ nguyên cho client cũ.
 
 ## 2. Request
 
@@ -31,7 +36,8 @@ Worker vẫn chịu trách nhiệm xác thực phiên người dùng, giới h�
       "answer": "Chào bạn, tôi có thể hỗ trợ gì về hệ thống Cinemark?"
     }
   ],
-  "stream": false
+  "stream": false,
+  "lang": "vi"
 }
 ```
 
@@ -40,6 +46,15 @@ Worker vẫn chịu trách nhiệm xác thực phiên người dùng, giới h�
 | `question` | `string` | Có | Câu hỏi đã ghép phần chữ đọc từ ảnh (nếu có), tối đa 12.000 ký tự, không được rỗng sau khi trim |
 | `history` | `array` | Không | Tối đa 12 lượt hỏi đáp trước (`{ question, answer }`), mặc định `[]` |
 | `stream` | `boolean` | Không | `false` (mặc định) trả JSON một lần; `true` trả luồng SSE `text/event-stream` |
+| `lang` | `"vi"` \| `"en"` | Không | Ngôn ngữ câu trả lời, mặc định `"vi"`; giá trị khác trả `422`. Prompt gửi model vẫn tiếng Việt, chỉ có chỉ dẫn "Trả lời bằng tiếng Anh (English)." nối vào cuối câu hỏi. Câu dự phòng khi model không trả chữ cũng theo `lang` |
+
+`lang` có cùng ý nghĩa (mặc định `"vi"`) ở hai endpoint AI tương tác khác:
+
+- `POST /assistant/agent` (`DashboardAgentRequest`): thêm `lang` vào body, chỉ dẫn nối vào câu hỏi gửi agent.
+- `POST /rag/ask-comments` (`AskCommentsRequest`): thêm `lang` vào body; câu trả lời và câu "chưa đủ dữ liệu" khi không truy hồi được
+  bình luận nào đều theo `lang`.
+
+Report, Review Angles và narrative sinh nền lưu D1 không theo `lang` (luôn tiếng Việt).
 
 ## 3. Response
 
@@ -78,7 +93,7 @@ Các khung sự kiện lần lượt được gửi cách nhau bởi dòng trố
 - `error`: lỗi phát sinh giữa chừng sau khi đã mở stream HTTP 200.
   ```text
   event: error
-  data: {"error": "AI is temporarily unavailable, please try again later", "code": "upstream_error", "error_code": "ai_temporarily_unavailable", "message_vi": "AI tạm không dùng được, hãy thử lại sau."}
+  data: {"error": "AI is temporarily unavailable, please try again later", "code": "upstream_error", "error_code": "ai_temporarily_unavailable", "message_vi": "AI tạm không dùng được, hãy thử lại sau.", "message": "<câu theo lang của request>"}
   ```
 
 ## 4. Mã lỗi HTTP (trước khi mở stream hoặc ở chế độ JSON)
