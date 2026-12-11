@@ -576,8 +576,8 @@ async def review_suggestions(*, dry_run: bool = False, limit: int | None = None)
         batch = candidates[start : start + REVIEW_BATCH]
         samples_list = await asyncio.gather(*(_sample_posts(cand["name"]) for cand in batch))
         blocks = [
-            f"- url: {cand['url']}\n  name: {cand['name']}\n  films: {', '.join(cand['films'])}\n"
-            f"  on-topic posts (30 days): {cand['posts']}\n  sample posts:\n"
+            f"- url: {cand['url']}\n  tên: {cand['name']}\n  phim: {', '.join(cand['films'])}\n"
+            f"  số bài đúng chủ đề (30 ngày): {cand['posts']}\n  bài mẫu:\n"
             + "\n".join(f"    * {text}" for text in samples)
             for cand, samples in zip(batch, samples_list, strict=True)
         ]

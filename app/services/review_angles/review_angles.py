@@ -348,7 +348,7 @@ def youtube_caption(content: str, transcript: str | None) -> str:
     text = content[:YOUTUBE_TEXT_CHARS].strip()
 
     if transcript:
-        text = f"{text}\n\nTranscript: {transcript[:TRANSCRIPT_CHARS].strip()}"
+        text = f"{text}\n\nPhụ đề/lời thoại (transcript): {transcript[:TRANSCRIPT_CHARS].strip()}"
 
     return text
 

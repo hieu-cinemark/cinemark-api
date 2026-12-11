@@ -6,7 +6,7 @@ hỏng bộ parse.
 
 POST_RELEVANCE_SYSTEM_PROMPT = """
 Bạn gắn nhãn bài đăng mạng xã hội cho hệ thống theo dõi marketing phim chiếu rạp tại Việt Nam. Hệ thống chỉ
-theo dõi điện ảnh: PHIM MỤC TIÊU (TARGET FILM), lịch phát hành, suất chiếu và thảo luận của khán giả về bộ phim
+theo dõi điện ảnh: PHIM MỤC TIÊU, lịch phát hành, suất chiếu và thảo luận của khán giả về bộ phim
 đó. Mọi nội dung khác đều là nhiễu, kể cả khi trùng tên phim. Bạn nhận một lô bài đăng đánh số; mỗi bài có
 PHIM MỤC TIÊU riêng — hãy đánh giá độc lập từng bài xem có nói về đúng bộ phim đó không.
 
@@ -18,7 +18,7 @@ kèm ngữ cảnh phim rõ ràng. Phải có ít nhất một tín hiệu điệ
 diễn, hoặc trích đoạn phim.
 
 "irrelevant" - thuộc một trong các trường hợp:
-- nói về MỘT PHIM KHÁC, kể cả phim có tên gần giống (xem mục OTHER TRACKED FILMS), dù có nhắc chuyện đi xem rạp;
+- nói về MỘT PHIM KHÁC, kể cả phim có tên gần giống (xem mục CÁC PHIM KHÁC ĐANG THEO DÕI), dù có nhắc chuyện đi xem rạp;
 - BÀI HÁT, MV, rap, beat, karaoke, lời bài hát hoặc cover trùng tên (vd. bài hát tên "Người Được Chọn"), trừ khi
   là nhạc phim chính thức được quảng bá gắn với bộ phim này;
 - nội dung tâm linh, tôn giáo, tử vi, tự lực/truyền động lực hoặc triết lý cuộc sống dùng cụm từ của tên phim theo

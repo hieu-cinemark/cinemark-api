@@ -223,9 +223,9 @@ async def _match_terms_for_keyword(keyword_id: str) -> list[str]:
 
 
 async def _movie_context_for_keyword(keyword_id: str) -> str | None:
-    """Khối thông tin phim (app/ai/domain/movie_context.py) của phim sở hữu từ khoá này, hoặc None khi không tra được -
+    """Khối thông tin phim (app/ai/domain/movie_context.py, nhãn tiếng Anh vì spider-hub parse) của phim sở hữu từ khoá này, hoặc None khi không tra được -
     thiếu nó thì spider vẫn chạy, chỉ là AI chấm hashtag kém hơn."""
-    from app.ai.domain.movie_context import movie_context_block
+    from app.ai.domain.movie_context import movie_context_block_for_spider
     from app.repositories.d1.movies.keywords import movie_of_keyword
 
     try:
@@ -235,7 +235,7 @@ async def _movie_context_for_keyword(keyword_id: str) -> str | None:
 
         return None
 
-    return movie_context_block(movie, logline_chars=250) if movie else None
+    return movie_context_block_for_spider(movie, logline_chars=250) if movie else None
 
 
 # Mặc định dùng chung cho dashboard/API khi crawl comment. Feed reply gốc của Threads

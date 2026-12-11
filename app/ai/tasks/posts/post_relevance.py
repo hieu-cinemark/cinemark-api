@@ -59,19 +59,20 @@ def batch_prompt(jobs: list[PostRelevanceJob]) -> str:
     others = sorted({title for job in jobs for title in job.other_titles if title not in targets})
     posts = "\n\n".join(
         f"[{index}] {movie_block(job.movie)}\n"
-        f"Found via: {job.keyword or job.movie.get('title') or ''} (platform: {job.platform or 'unknown'})\n"
-        f"POST:\n{job.content[:MAX_CONTENT_CHARS]}"
+        f"Tìm thấy qua: {job.keyword or job.movie.get('title') or ''} (nền tảng: {job.platform or 'không rõ'})\n"
+        f"BÀI ĐĂNG:\n{job.content[:MAX_CONTENT_CHARS]}"
         for index, job in enumerate(jobs, 1)
     )
 
     return (
-        f"OTHER TRACKED FILMS (a post about one of these is not about its target): {', '.join(others)}\n\n"
-        f"Classify each of the {len(jobs)} numbered posts against ITS OWN target film.\n\n"
+        f"CÁC PHIM KHÁC ĐANG THEO DÕI (bài nói về một trong các phim này thì không nói về phim mục tiêu): "
+        f"{', '.join(others)}\n\n"
+        f"Phân loại từng bài trong {len(jobs)} bài đánh số dưới đây theo ĐÚNG PHIM MỤC TIÊU CỦA BÀI ĐÓ.\n\n"
         f"{posts}\n\n"
-        "Reply with JSON only, no markdown, exactly one entry per post keyed by its number "
-        "(this replaces any single-post reply format described earlier):\n"
+        "Chỉ trả về JSON, không dùng markdown, đúng một mục cho mỗi bài, khoá là số thứ tự của bài "
+        "(cấu trúc này thay cho mọi định dạng trả lời một bài đã nêu trước đó):\n"
         '{"results": [{"i": 1, "classification": "relevant" | "irrelevant" | "uncertain", '
-        '"score": <0.0-1.0>, "reason": "<at most 15 words>"}]}'
+        '"score": <0.0-1.0>, "reason": "<tối đa 15 từ tiếng Việt>"}]}'
     )
 
 

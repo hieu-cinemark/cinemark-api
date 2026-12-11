@@ -62,7 +62,7 @@ def _reply_with(monkeypatch: pytest.MonkeyPatch, answer, seen: list | None = Non
             raise answer
         if isinstance(answer, str):
             return answer
-        count = len(re.findall(r"^\[\d+\] TARGET FILM", kwargs["user_prompt"], flags=re.MULTILINE))
+        count = len(re.findall(r"^\[\d+\] PHIM MỤC TIÊU", kwargs["user_prompt"], flags=re.MULTILINE))
         return json.dumps({"results": answer(count)})
 
     monkeypatch.setattr(post_relevance, "call_llm", fake_call_ai)
@@ -86,9 +86,9 @@ def test_concurrent_posts_share_one_call(monkeypatch, fake_redis) -> None:
     call = seen[0]
     assert call["task"] == "post_relevance"
     assert "force" not in call  # tôn trọng công tắc bật/tắt AI trên dashboard
-    assert "[1] TARGET FILM: Án Mạng Karaoke" in call["user_prompt"]
+    assert "[1] PHIM MỤC TIÊU: Án Mạng Karaoke" in call["user_prompt"]
     assert (
-        "OTHER TRACKED FILMS (a post about one of these is not about its target): Án Mạng Xém Hoàn Hảo"
+        "CÁC PHIM KHÁC ĐANG THEO DÕI (bài nói về một trong các phim này thì không nói về phim mục tiêu): Án Mạng Xém Hoàn Hảo"
         in call["user_prompt"]
     )
     assert '"results"' in call["user_prompt"]

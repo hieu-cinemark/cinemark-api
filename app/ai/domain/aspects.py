@@ -16,33 +16,36 @@ from app.core.time import parse_day, vn_midnight_utc
 
 # key -> (nhãn hiển thị, mô tả cho prompt)
 ASPECTS: dict[str, tuple[str, str]] = {
-    "dien_xuat": ("Diễn xuất", "how the actors perform their roles"),
-    "dien_vien": ("Dàn diễn viên", "who was cast, actors' looks/fame/fit for the role - not their acting"),
-    "kich_ban": ("Kịch bản, cốt truyện", "story, plot, pacing, ending, logic, dialogue"),
-    "cam_xuc": ("Cảm xúc", "whether it is funny, moving, scary, gripping - the feeling while watching"),
-    "hinh_anh": ("Kỹ xảo, hình ảnh", "visuals, VFX, cinematography, costumes, sets, makeup"),
-    "am_thanh": ("Âm nhạc, âm thanh", "soundtrack, music, sound"),
-    "thong_diep": ("Thông điệp, tính chân thực", "message/meaning, historical or real-life accuracy"),
-    "san_phim": ("Sạn, lỗi phim", "goofs, mistakes, continuity errors, things that break immersion"),
-    "quang_ba": ("Trailer, quảng bá", "trailer, posters, marketing, promotional events"),
-    "rap_ve": ("Giá vé, suất chiếu, rạp", "ticket prices, showtimes, theater availability, age rating"),
+    "dien_xuat": ("Diễn xuất", "cách diễn viên thể hiện vai diễn"),
+    "dien_vien": (
+        "Dàn diễn viên",
+        "việc chọn diễn viên, ngoại hình/độ nổi tiếng/độ hợp vai của diễn viên - không phải chuyện diễn xuất",
+    ),
+    "kich_ban": ("Kịch bản, cốt truyện", "câu chuyện, cốt truyện, nhịp kể, cái kết, độ logic, lời thoại"),
+    "cam_xuc": ("Cảm xúc", "phim có hài, cảm động, đáng sợ, cuốn hút hay không - cảm giác khi xem"),
+    "hinh_anh": ("Kỹ xảo, hình ảnh", "hình ảnh, kỹ xảo, quay phim, trang phục, bối cảnh, trang điểm"),
+    "am_thanh": ("Âm nhạc, âm thanh", "nhạc phim, âm nhạc, âm thanh"),
+    "thong_diep": ("Thông điệp, tính chân thực", "thông điệp/ý nghĩa, độ chính xác về lịch sử hoặc đời thực"),
+    "san_phim": ("Sạn, lỗi phim", "sạn, lỗi, lỗi liền mạch, những chi tiết làm mất mạch xem"),
+    "quang_ba": ("Trailer, quảng bá", "trailer, poster, truyền thông, sự kiện quảng bá"),
+    "rap_ve": ("Giá vé, suất chiếu, rạp", "giá vé, suất chiếu, rạp còn chiếu hay không, phân loại độ tuổi"),
     "di_rap": (
         "Đi xem phim ở rạp",
         (
-            "explicit plans, invitations, decisions to go or not go to the cinema, cinema check-ins, or going again; "
-            "not merely a film review saying 'watched it', and not ticket prices/showtimes/theater facilities (rap_ve). "
-            "Use + for enthusiasm/recommendations to go, - for reluctance/refusal, 0 for a factual check-in or "
-            "an invitation/question with no expressed opinion"
+            "kế hoạch, lời rủ, quyết định đi hoặc không đi rạp xem phim rõ ràng, check-in ở rạp, hoặc đi xem lại; "
+            "không phải bài review chỉ nói 'đã xem', và không phải giá vé/suất chiếu/cơ sở vật chất rạp (rap_ve). "
+            "Dùng + khi hào hứng/khuyên nên đi, - khi ngại/từ chối, 0 khi chỉ check-in thuần tuý hoặc "
+            "lời rủ/câu hỏi không nêu ý kiến"
         ),
     ),
 }
 
 # Góc nhìn chỉ dùng cho Review Angles (không gán cho từng bình luận nên không nằm trong ASPECTS).
 REVIEW_ONLY_ASPECTS: dict[str, tuple[str, str]] = {
-    "nhip_phim": ("Nhịp phim", "pacing of the film"),
-    "so_sanh": ("So sánh với phim khác", "comparison with other films"),
-    "khuyen_xem": ("Mức độ khuyên xem", "how strongly it is recommended"),
-    "tong_the": ("Đánh giá tổng thể", "overall rating"),
+    "nhip_phim": ("Nhịp phim", "nhịp độ của phim"),
+    "so_sanh": ("So sánh với phim khác", "so sánh với các phim khác"),
+    "khuyen_xem": ("Mức độ khuyên xem", "mức độ khuyên người khác đi xem"),
+    "tong_the": ("Đánh giá tổng thể", "đánh giá chung"),
 }
 
 # Chủ đề hành vi xem phim không phải điểm khen/chê chất lượng phim trong report.
@@ -57,9 +60,9 @@ REVIEW_ASPECTS: dict[str, str] = {
 
 # Giai đoạn của người viết so với phim.
 STAGES: dict[str, tuple[str, str]] = {
-    "hong": ("Đang hóng", "has NOT watched yet: anticipating, curious, planning to watch or not to watch"),
-    "da_xem": ("Đã xem", "has watched the movie and talks from that experience"),
-    "khac": ("Khác", "unclear, news/facts, or not about watching the movie"),
+    "hong": ("Đang hóng", "CHƯA xem: mong chờ, tò mò, dự định xem hoặc không xem"),
+    "da_xem": ("Đã xem", "đã xem phim và nói từ trải nghiệm đó"),
+    "khac": ("Khác", "không rõ, tin tức/sự kiện, hoặc không nói về việc xem phim"),
 }
 
 POLARITIES = {"+": "khen", "-": "che"}

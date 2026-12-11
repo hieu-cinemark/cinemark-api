@@ -112,4 +112,4 @@ def test_prompt_has_no_watched_line_when_nobody_watched() -> None:
 
     stats = {"aspects": [], "stage": {"da_xem": 0, "hong": 12, "khac": 3}, "expectation": None, "trend_days": 7}
     _, stage = _aspect_prompt_lines(stats)
-    assert "Has watched" not in stage and "12" in stage
+    assert "Đã xem" not in stage and "12" in stage

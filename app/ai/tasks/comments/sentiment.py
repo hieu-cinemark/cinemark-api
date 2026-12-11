@@ -68,7 +68,7 @@ def _films_block(films: list[dict[str, Any] | None]) -> tuple[list[str], str]:
             blocks.append(f"F{index[title]}:\n{movie_context_block(film or {}, logline_chars=200, max_cast=8)}")
         tags.append(f"[F{index[title]}] ")
 
-    return tags, "\n\n".join(blocks) or "(unknown)"
+    return tags, "\n\n".join(blocks) or "(không rõ)"
 
 
 def _user_prompt(messages: list[str], films: list[dict[str, Any] | None] | None = None) -> str:

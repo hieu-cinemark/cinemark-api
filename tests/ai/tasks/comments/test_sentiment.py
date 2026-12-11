@@ -167,5 +167,5 @@ async def test_film_context_is_tagged_per_comment_and_described_once() -> None:
         await classify_comments([LONG, f"{LONG} 2", f"{LONG} 3"], [film, film, None])
     prompt = mock_call.await_args.kwargs["user_prompt"]
     assert "1. [F1] Phim này hay" in prompt and "2. [F1] " in prompt and "3. Phim này hay" in prompt
-    assert prompt.count("TARGET FILM: Mẹ Mìn") == 1
-    assert "Cast: Minh Hằng, Đại Nghĩa" in prompt and "Release date: 2026-10-23" in prompt
+    assert prompt.count("PHIM MỤC TIÊU: Mẹ Mìn") == 1
+    assert "Diễn viên: Minh Hằng, Đại Nghĩa" in prompt and "Ngày khởi chiếu: 2026-10-23" in prompt

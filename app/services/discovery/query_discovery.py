@@ -78,7 +78,7 @@ PRUNE_AFTER_DAYS = 3
 EARLY_PRUNE_DAYS = 1
 MIN_NEW_POSTS = 3
 
-SYSTEM_PROMPT = """Bạn duyệt câu truy vấn TÌM KIẾM trên Facebook/Threads cho hệ thống theo dõi thảo luận về MỘT bộ phim chiếu rạp (TARGET FILM).
+SYSTEM_PROMPT = """Bạn duyệt câu truy vấn TÌM KIẾM trên Facebook/Threads cho hệ thống theo dõi thảo luận về MỘT bộ phim chiếu rạp (PHIM MỤC TIÊU).
 Hệ thống sẽ tự động tìm bằng mọi câu bạn chấp nhận và quét kết quả bằng tài khoản thật, nên câu kém sẽ tốn tài nguyên và kéo về bài rác.
 
 Trả "film" khi phần lớn kết quả tìm kiếm của câu đó sẽ là bài nói về ĐÚNG phim này:
@@ -251,8 +251,8 @@ async def _ask_ai(movie: dict[str, Any], queries: list[str], other_titles: Itera
         query_lines.append(f"- {query}")
     user = (
         f"{movie_context_block(movie)}\n"
-        f"Other films being tracked: {', '.join(others)}\n\n"
-        "Candidate search queries:\n" + "\n".join(query_lines)
+        f"Các phim khác đang theo dõi: {', '.join(others)}\n\n"
+        "Các câu tìm kiếm cần chấm:\n" + "\n".join(query_lines)
     )
     raw = await call_llm(task=TASK, system_prompt=SYSTEM_PROMPT, user_prompt=user, max_tokens=6000)
     parsed = parse_json_response(raw)

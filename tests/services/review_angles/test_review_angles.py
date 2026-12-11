@@ -78,7 +78,7 @@ def test_new_posts_first_then_gap_backwards_until_closed(monkeypatch):
 def test_youtube_caption_adds_transcript():
     text = ra.youtube_caption("Review Con Mắt Thứ Ba\n\n" + "mô tả " * 500, "Đạo diễn Hàm Trần gọi các hồn ma là bạn")
     assert text.startswith("Review Con Mắt Thứ Ba")
-    assert text.endswith("Transcript: Đạo diễn Hàm Trần gọi các hồn ma là bạn")
+    assert text.endswith("Phụ đề/lời thoại (transcript): Đạo diễn Hàm Trần gọi các hồn ma là bạn")
     assert len(text) < ra.YOUTUBE_TEXT_CHARS + 100
     assert ra.youtube_caption("Tiêu đề", None) == "Tiêu đề"
 

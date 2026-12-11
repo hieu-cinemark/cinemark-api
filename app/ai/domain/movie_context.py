@@ -37,31 +37,66 @@ def cast_list(raw: Any) -> list[str]:
     return result
 
 
-def movie_context_block(movie: dict[str, Any], *, logline_chars: int = 400, max_cast: int = 12) -> str:
-    """Các dòng "Key: value" mô tả phim, bỏ dòng nào không có dữ liệu. Dòng đầu luôn là tên phim."""
-    lines = [f"TARGET FILM: {movie.get('title') or ''}"]
+# Nhãn từng dòng của khối thông tin phim. Bản tiếng Việt dùng cho prompt LLM; bản tiếng Anh giữ nguyên cho spider-hub vì
+# spider-hub (social_crawler/clients/ai.py `_film_names`) đọc các nhãn "target film", "director", "cast" và đuôi "(+N more)".
+VI_LABELS = {
+    "title": "PHIM MỤC TIÊU",
+    "released_at": "Ngày khởi chiếu",
+    "premiere_date": "Ngày chiếu sớm (suất chiếu sớm)",
+    "director": "Đạo diễn",
+    "cast": "Diễn viên",
+    "distributor": "Nhà phát hành",
+    "logline": "Tóm tắt",
+}
+SPIDER_LABELS = {
+    "title": "TARGET FILM",
+    "released_at": "Release date",
+    "premiere_date": "Early screening (premiere) date",
+    "director": "Director",
+    "cast": "Cast",
+    "distributor": "Distributor",
+    "logline": "Logline",
+}
+
+
+def _build_block(
+    movie: dict[str, Any], labels: dict[str, str], more_text: str, logline_chars: int, max_cast: int
+) -> str:
+    lines = [f"{labels['title']}: {movie.get('title') or ''}"]
 
     if movie.get("released_at"):
-        lines.append(f"Release date: {str(movie['released_at'])[:10]}")
+        lines.append(f"{labels['released_at']}: {str(movie['released_at'])[:10]}")
 
     if movie.get("premiere_date"):
-        lines.append(f"Early screening (premiere) date: {str(movie['premiere_date'])[:10]}")
+        lines.append(f"{labels['premiere_date']}: {str(movie['premiere_date'])[:10]}")
 
     if movie.get("director"):
-        lines.append(f"Director: {str(movie['director'])[:200]}")
+        lines.append(f"{labels['director']}: {str(movie['director'])[:200]}")
     cast = cast_list(movie.get("cast"))
 
     if cast:
-        more = f" (+{len(cast) - max_cast} more)" if len(cast) > max_cast else ""
-        lines.append(f"Cast: {', '.join(cast[:max_cast])}{more}")
+        more = more_text.format(count=len(cast) - max_cast) if len(cast) > max_cast else ""
+        lines.append(f"{labels['cast']}: {', '.join(cast[:max_cast])}{more}")
 
     if movie.get("distributor"):
-        lines.append(f"Distributor: {str(movie['distributor'])[:200]}")
+        lines.append(f"{labels['distributor']}: {str(movie['distributor'])[:200]}")
     logline = " ".join(str(movie.get("description") or "").split())
 
     if logline and logline_chars:
         if len(logline) > logline_chars:
             logline = logline[:logline_chars].rstrip() + "…"
-        lines.append(f"Logline: {logline}")
+        lines.append(f"{labels['logline']}: {logline}")
 
     return "\n".join(lines)
+
+
+def movie_context_block(movie: dict[str, Any], *, logline_chars: int = 400, max_cast: int = 12) -> str:
+    """Các dòng "Nhãn: giá trị" (tiếng Việt) mô tả phim, bỏ dòng nào không có dữ liệu. Dòng đầu luôn là tên phim."""
+
+    return _build_block(movie, VI_LABELS, " (+{count} người nữa)", logline_chars, max_cast)
+
+
+def movie_context_block_for_spider(movie: dict[str, Any], *, logline_chars: int = 400, max_cast: int = 12) -> str:
+    """Cùng nội dung nhưng nhãn tiếng Anh như cũ, gửi sang spider-hub qua Kafka (spider-hub parse các nhãn này)."""
+
+    return _build_block(movie, SPIDER_LABELS, " (+{count} more)", logline_chars, max_cast)

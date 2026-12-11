@@ -364,9 +364,9 @@ async def generate_topics_and_verbatims(
 
 def _aspect_prompt_lines(stats: dict[str, Any]) -> tuple[str, str]:
     aspects = [
-        f"- {a['label']}: {a['positive']}% praise, mentioned in {a['mention_share']}% of comments"
+        f"- {a['label']}: {a['positive']}% khen, được nhắc trong {a['mention_share']}% bình luận"
         + (
-            f" (slipping: {a['trend']['from']}% -> {a['trend']['to']}% over the last {stats['trend_days']} days)"
+            f" (đang tụt: {a['trend']['from']}% -> {a['trend']['to']}% trong {stats['trend_days']} ngày gần nhất)"
             if a["slipping"]
             else ""
         )
@@ -375,11 +375,11 @@ def _aspect_prompt_lines(stats: dict[str, Any]) -> tuple[str, str]:
     ]
     stage = stats.get("stage") or {}
     watched, waiting = stage.get("da_xem", 0), stage.get("hong", 0)
-    # Phim chưa tới mốc có thể đã xem: da_xem đã bị kẹp về 0 - không nói "Has watched: 0" (LLM dễ hiểu là phim ế khán giả).
+    # Phim chưa tới mốc có thể đã xem: da_xem đã bị kẹp về 0 - không nói "Đã xem: 0" (LLM dễ hiểu là phim ế khán giả).
     stage_lines = (
-        [f"- Has watched: {watched} comments; not yet watched: {waiting} comments"]
+        [f"- Đã xem: {watched} bình luận; chưa xem: {waiting} bình luận"]
         if watched
-        else [f"- Not yet watched: {waiting} comments (nobody has seen the film yet)"]
+        else [f"- Chưa xem: {waiting} bình luận (chưa ai được xem phim)"]
         if waiting
         else []
     )
@@ -387,11 +387,11 @@ def _aspect_prompt_lines(stats: dict[str, Any]) -> tuple[str, str]:
 
     if expectation:
         stage_lines.append(
-            f"- Praise share before watching {expectation['hong_positive']}% vs after watching "
+            f"- Tỉ lệ khen trước khi xem {expectation['hong_positive']}% so với sau khi xem "
             f"{expectation['da_xem_positive']}%"
         )
 
-    return "\n".join(aspects) or "N/A (not enough data)", "\n".join(stage_lines) or "N/A (not enough data)"
+    return "\n".join(aspects) or "N/A (chưa đủ dữ liệu)", "\n".join(stage_lines) or "N/A (chưa đủ dữ liệu)"
 
 
 async def generate_narrative(
