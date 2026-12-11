@@ -45,7 +45,7 @@ MODEL_NAME = "relevance"
 
 ROOT = Path(__file__).resolve().parents[2]
 DATA_FILE = ROOT / "data" / "visobert" / "relevance.jsonl"
-RELABEL_FILE = ROOT / "data" / "visobert" / "relevance_relabel.jsonl"  # scripts/ml/relevance_relabel_haiku.py
+RELABEL_FILE = ROOT / "data" / "visobert" / "relevance_relabel.jsonl"  # nhãn Haiku gán sẵn
 INIT_MODEL = ROOT / "models" / "visobert-cinemark"
 OUT_DIR = ROOT / "models" / "visobert-relevance"
 LABELS: tuple[str, ...] = ("related", "not_related", "uncertain")

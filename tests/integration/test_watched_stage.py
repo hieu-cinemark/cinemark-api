@@ -1,8 +1,7 @@
-"""Mốc "có thể đã xem phim": helper, ghi nhãn, mẫu/thống kê báo cáo và script sửa dữ liệu cũ."""
+"""Mốc "có thể đã xem phim": helper, ghi nhãn, mẫu/thống kê báo cáo."""
 
 from __future__ import annotations
 
-import argparse
 import asyncio
 import sqlite3
 from datetime import UTC, datetime
@@ -14,7 +13,6 @@ from app.repositories.d1 import report_data
 from app.repositories.d1 import sql as d1_sql
 from app.repositories.d1.watched_stage import clamped_stage_sql
 from app.workers.ingest_consumer import sentiment_sweep
-from scripts.jobs import fix_watched_before_release as fix
 
 
 def test_watched_from_premiere_released_or_none() -> None:
@@ -115,30 +113,3 @@ def test_prompt_has_no_watched_line_when_nobody_watched() -> None:
     stats = {"aspects": [], "stage": {"da_xem": 0, "hong": 12, "khac": 3}, "expectation": None, "trend_days": 7}
     _, stage = _aspect_prompt_lines(stats)
     assert "Has watched" not in stage and "12" in stage
-
-
-def test_fix_script_dry_run_only_counts(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
-    calls: list[tuple[str, list]] = []
-
-    async def fake_movies(movie_id):
-        return [
-            {"id": "m1", "title": "Mẹ", "released_at": "2026-12-31", "premiere_date": None},
-            {"id": "m2", "title": "Không ngày", "released_at": None, "premiere_date": None},
-        ]
-
-    async def fake_query(sql, params=None, **_):
-        calls.append((sql, params))
-        return [{"n": 77}]
-
-    monkeypatch.setattr(fix, "_movies", fake_movies)
-    monkeypatch.setattr(fix, "d1_query", fake_query)
-    asyncio.run(fix.main(argparse.Namespace(dry_run=True, movie_id=None)))
-    assert all(sql.startswith("SELECT") for sql, _ in calls) and len(calls) == 2
-    assert calls[0][1] == ["m1", "2026-12-27T17:00:00+00:00"]  # phim không có ngày bị bỏ qua
-    output = capsys.readouterr().out
-    assert "comments=77" in output and "posts=77" in output
-
-    calls.clear()
-    asyncio.run(fix.main(argparse.Namespace(dry_run=False, movie_id=None)))
-    assert [sql.split()[0] for sql, _ in calls] == ["SELECT", "SELECT", "UPDATE", "UPDATE"]
-    assert all(len(params) <= 100 for _, params in calls)

@@ -5,7 +5,7 @@ raw_posts (trường "transcript"); persist_post ghi vào đây. Bảng riêng t
 nghìn ký tự (spider-hub cắt ở 30.000), mà posts bị quét nhiều. Nối với posts qua (platform, external_id).
 
 Dùng: lọc liên quan lúc ingest (ingest_consumer.main - phim "chặt" có tín hiệu phim trong transcript thì giữ), phân tích sau
-này; bài cũ lấy bù bằng scripts/tools/backfill_youtube_transcripts.py.
+này; bài cũ đã được lấy bù một lần (script đã xoá).
 """
 
 from __future__ import annotations

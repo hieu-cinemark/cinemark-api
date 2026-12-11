@@ -16,7 +16,7 @@ summary: 2–3 câu tiếng Việt tự nhiên tóm tắt lô đang đọc. Khô
 Chỉ trả JSON {"summary":"...","angles":[{"id":"id góc cũ hoặc bỏ trống khi mới","name":"...","description":"...","aspect":"mã khía cạnh","evidence":[{"postId":"...","quote":"nguyên văn","stance":"khen|che|trung_tinh"}]}]}.
 Không có góc phù hợp thì angles rỗng."""
 
-# scripts/tools/review_angles_cleanup.py (16/11/2026): gộp góc vụn của một khía cạnh, và gắn stance cho dẫn chứng cũ.
+# Script dọn góc cũ (16/11/2026, đã xoá, xem lịch sử git): gộp góc vụn của một khía cạnh, và gắn stance cho dẫn chứng cũ.
 MERGE_ANGLES_SYSTEM = """Bạn là Cinemark AI. Đầu vào là các góc nhìn (review angle) về một bộ phim, cùng một khía cạnh, do nhiều lượt đọc tạo ra nên có nhiều góc trùng hoặc gần ý.
 Gộp chúng thành tối đa 8 nhóm theo ý chính. Hai góc cùng ý nhưng một bên khen một bên chê vẫn gộp chung (khen/chê tính riêng ở từng bài).
 Mỗi id đầu vào phải nằm trong đúng một nhóm. Tên nhóm 3–8 từ, ở mức ý chính; mô tả 1 câu tiếng Việt.

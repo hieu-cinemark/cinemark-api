@@ -219,7 +219,7 @@ def angle_id_of(aspect: str, name: str) -> str:
     return hashlib.sha256(js_json({"aspect": aspect, "name": fold(name)}).encode()).hexdigest()[:24]
 
 
-# dọn góc cũ (scripts/tools/review_angles_cleanup.py)
+# dọn góc cũ (script dọn một lần đã xoá, xem lịch sử git)
 
 
 def _union_refs(members: list[dict[str, Any]]) -> list[dict[str, Any]]:

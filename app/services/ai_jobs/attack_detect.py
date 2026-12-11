@@ -148,7 +148,7 @@ async def backfill(
 ) -> dict[str, int]:
     """Tính lại Attack Detection cho quá khứ: mỗi `step_hours` giờ trong `days` ngày qua, cho mọi phim đang chiếu ở mốc đó
     (hoặc một `movie_id`), ghi như một nhịp thật với computed_at = mốc đó. Cần movie_comment_hourly đã dựng đủ `days` + 16 ngày
-    (scripts/tools/backfill_comment_hourly.py); dấu hiệu B chỉ có khi máy chạy có embedding của bình luận cũ."""
+    (script backfill một lần đã xoá); dấu hiệu B chỉ có khi máy chạy có embedding của bình luận cũ."""
     from sqlalchemy import select
 
     from app.repositories.d1.sql import d1_exec

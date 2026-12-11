@@ -47,17 +47,3 @@ def test_save_transcript_upserts_row(monkeypatch):
     assert [c[0] for c in calls] == ["INSERT"]
     assert calls[0][1][:6] == ["youtube", "v1", "vi", 0, "abc", 90]
     assert not asyncio.run(transcripts.save_transcript("youtube", "v1", {"text": "  "}))
-
-
-def test_backfill_relabels_only_strict_films(monkeypatch):
-    from scripts.tools import backfill_youtube_transcripts as backfill
-
-    film_talk = {"text": "Đạo diễn Hàm Trần gọi các hồn ma trong phim là bạn"}
-    story = {"text": "Người chồng vừa mới về đến nhà, tôi đã dùng con mắt thứ ba trên đầu soi xét"}
-    hidden = {"content": "Con mắt thứ ba | tập 1", "relevance_label": "uncertain"}
-    shown = {"content": "Con mắt thứ ba soi chồng", "relevance_label": "related"}
-    assert backfill._new_label(hidden, CON_MAT, film_talk) == "related"
-    assert backfill._new_label(shown, CON_MAT, story) == "uncertain"
-    assert backfill._new_label(hidden, CON_MAT, story) is None
-    other = {"title": "Án Mạng Karaoke", "slug": "an-mang-karaoke"}
-    assert backfill._new_label(shown, other, story) is None

@@ -2,7 +2,7 @@
 models/visobert-stage (scripts/ml/stage_finetune.py), 2026-11-09. Thay nhãn của AI cũ đã ngừng từ 21/10 - khối "Từ hóng thành
 đã xem" của Social Topic đọc cột này qua movie_comment_daily.
 
-- Bình luận chỉ có tag / icon (rule_sentiment) bỏ qua: scripts/archive/backfill_tag_icon_stage.py đã gán hong.
+- Bình luận chỉ có tag / icon (rule_sentiment) bỏ qua: ingest đã gán hong cho bình luận mới, bình luận cũ đã backfill một lần.
 - Bình luận đăng trước mốc có thể đã xem (00:00 VN ngày chiếu sớm; không có thì ngày khởi chiếu - 3 ngày; phim không có
   ngày nào thì không có mốc) không thể là đã xem phim này: da_xem -> khac (app.ai.domain.aspects.watched_from / clamp_stage).
 - Đọc theo từng nhóm bài (index post_id). Ghi đè nhãn cũ của AI.

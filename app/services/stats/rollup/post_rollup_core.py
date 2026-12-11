@@ -2,7 +2,7 @@
 
 Chuyển nguyên từ Worker (cinemark apps/api/src/services/rollup/postRollupCore.ts, 27/11/2026) để gom việc tính bảng tổng hợp về
 một chỗ (bộ lập lịch cinemark-api, cạnh bảng tổng hợp bình luận). Phải ra ĐÚNG cùng số với bản TS trong lúc hai bên chạy song song
-(scripts/jobs/compare_post_rollup.py) - nên giữ cả các chi tiết như mốc thời gian theo mili giây, `num` (Number(x) || 0).
+(đã đối chiếu bằng script so sánh, nay đã xoá) - nên giữ cả các chi tiết như mốc thời gian theo mili giây, `num` (Number(x) || 0).
 
 - seen_age = -1 (CURRENT_AGE): số hiện tại của bài.
 - seen_age = N >= 0: số của bài như hệ thống thấy lúc hết ngày đăng + N ngày (bản chụp gần nhất trước mốc; bài không có bản chụp

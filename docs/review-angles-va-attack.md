@@ -103,7 +103,7 @@ cinemark-api, Worker chỉ đọc. Nhớ sửa lại tài liệu đó.
 > - Đọc thêm YouTube (tiêu đề + mô tả + transcript `post_transcripts`).
 > - Mỗi ref có thêm `postedAt` và `stance` (`khen | che | trung_tinh`); trang hiện "x khen · y chê".
 > - `parse_batch` bỏ riêng phần sai thay vì cả lô.
-> - Việc A làm bằng AI thay vì embedding: `scripts/tools/review_angles_cleanup.py --apply` gộp khía cạnh > 8 góc và gắn
+> - Việc A làm bằng AI thay vì embedding: script dọn một lần (đã xoá, xem lịch sử git) gộp khía cạnh > 8 góc và gắn
 >   stance cho ref cũ (chạy tay khi thấy góc vụn lại). Trần 10 góc mỗi khía cạnh trong job chặn vụn từ 15/11.
 
 | # | Việc | Vì sao | Độ khó |

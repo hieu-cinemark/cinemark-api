@@ -5,7 +5,7 @@ Chuyển từ Worker sang đây 27/11/2026 để gom việc tính các bảng t�
 
 settings.post_rollup_mode:
 - "off" (mặc định): không chạy;
-- "shadow": ghi vào bảng _shadow để đối chiếu với bảng của Worker (scripts/jobs/compare_post_rollup.py);
+- "shadow": ghi vào bảng _shadow để đối chiếu với bảng của Worker;
 - "live": ghi vào bảng thật - chỉ bật cùng lần deploy gỡ processPostRollup khỏi worker.ts của cinemark.
 """
 

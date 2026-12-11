@@ -1,5 +1,5 @@
 """Fine-tune ViSoBERT thành model giai đoạn khán giả (hong / da_xem / khac) từ nhãn Haiku (2026-11-09,
-scripts/ml/stage_label_haiku.py -> data/stage/haiku_labels.jsonl). Khởi tạo từ model cảm xúc đã quen bình luận phim
+script gán nhãn đã xoá -> data/stage/haiku_labels.jsonl). Khởi tạo từ model cảm xúc đã quen bình luận phim
 (models/visobert-cinemark), thay đầu phân loại 3 nhãn. Bộ kiểm tra là --eval-size câu giữ riêng. Model lưu ở models/visobert-stage/
 (không commit), dùng bởi scripts/jobs/stage_label.py.
 

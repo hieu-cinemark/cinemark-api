@@ -141,7 +141,7 @@ def _film_specific_keyword_hashtag(tags: set[str], movie: dict) -> bool:
     return False
 
 
-# 19/11/2026 (đo trên 628 bài rà soát tay, scripts/archive/eval_relevance_rules.py): hai tín hiệu đặc trưng mà luật cũ bỏ sót.
+# 19/11/2026 (đo trên 628 bài rà soát tay): hai tín hiệu đặc trưng mà luật cũ bỏ sót.
 # - Tên viết tắt của phim (#amxhh, #NHSNH, CCEE3): chỉ tin khi từ viết tắt đủ dài (ACRONYM_MIN_LEN) - viết tắt ngắn dễ trùng.
 #   Số phần phim là một "từ" của tên nên "Chị Chị Em Em 3" -> "ccee3" (khác "#CCEE" của hoạt hình Đám Cưới Mộng Mơ).
 # - Hashtag chiến dịch của agency "<tên phim>by<agency>" (#congtrunhanchiabymoli, #ngayconconmebymoli): chỉ khi tên phim không có

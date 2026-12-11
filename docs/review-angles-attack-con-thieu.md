@@ -58,7 +58,7 @@ Ref cũ hơn thì không.
 **Kiểm tra trước:** đếm ref thiếu `postedAt` của từng phim.
 
 ```python
-# scripts/archive/review_angles_posted_at.py
+# review_angles_posted_at.py (script một lần, đã xoá khỏi repo)
 """Bù postedAt cho ref cũ trong state.json của Review Angles (đọc D1 theo id, lô 40). --dry-run chỉ đếm."""
 
 import argparse, asyncio

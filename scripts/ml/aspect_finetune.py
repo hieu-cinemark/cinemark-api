@@ -10,7 +10,7 @@ sạch). Chia train/val/test THEO BÀI giống aspect_probe để so sánh đư�
     python -m scripts.ml.aspect_finetune --epochs 3 --neg 60000
     python -m scripts.ml.aspect_finetune --calibrate        # chỉ chọn lại ngưỡng theo số đếm cho model đã train
     python -m scripts.ml.aspect_finetune --haiku --min-support 100 --out ~/cinemark-ml/aspects/visobert-aspects-haiku
-                                                            # học từ nhãn Haiku (scripts/ml/aspect_label_haiku.py)
+                                                            # học từ nhãn Haiku (file jsonl gán nhãn sẵn)
     python -m scripts.ml.aspect_finetune --haiku --min-support 100 --extra-vimovie final_dataset.csv \
         --out ~/cinemark-ml/aspects/visobert-aspects-vimovie
                                                             # thêm ViMovieABSA (CC BY 4.0) vào phần train
