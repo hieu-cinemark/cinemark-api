@@ -4,6 +4,7 @@ from importlib import import_module
 from types import ModuleType
 
 _MEDIA_CLIENT_MODULES = {
+    "google_drive": "app.clients.connectors.google_drive",
     "lake": "app.clients.databases.lake",
 }
 
