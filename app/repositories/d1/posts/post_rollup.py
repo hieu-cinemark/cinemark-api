@@ -1,5 +1,5 @@
 """Đọc/ghi D1 của bảng tổng hợp bài theo phim x nền tảng x ngày đăng (movie_post_daily) - phần tính ở
-app/services/stats/rollup/post_rollup_core.py, lịch ở app/services/stats/rollup/post_rollup.py.
+app/services/stats/rollup/posts/post_rollup_core.py, lịch ở app/services/stats/rollup/posts/post_rollup.py.
 
 Hai bộ bảng (27/11/2026, lúc chuyển từ Worker sang cinemark-api):
 - "shadow": movie_post_daily_shadow + movie_post_rollup_days_shadow - chạy song song với Worker để đối chiếu, không ai đọc;
@@ -22,7 +22,7 @@ from app.core.logging import get_logger
 from app.core.time import DAY_MS
 from app.repositories.d1.posts.post_filters import RELEVANT_POST_SQL
 from app.services.stats.rollup.helper import day_start, utc_iso
-from app.services.stats.rollup.post_rollup_core import RollupRow, rollup_handle
+from app.services.stats.rollup.posts.post_rollup_core import RollupRow, rollup_handle
 
 logger = get_logger(__name__)
 

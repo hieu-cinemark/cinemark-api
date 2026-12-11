@@ -35,7 +35,7 @@ class D1Settings(BaseModel):
     db_mode: str = "remote"  # "remote" | "local" — remote là Cloudflare D1
     local_db_path: str = str(_REPO_ROOT / ".local-db" / "scraper.sqlite")
 
-    # Bảng tổng hợp bài theo ngày (app/services/stats/rollup/post_rollup.py, chuyển từ Worker 27/11/2026): "off" | "shadow" (ghi
+    # Bảng tổng hợp bài theo ngày (app/services/stats/rollup/posts/post_rollup.py, chuyển từ Worker 27/11/2026): "off" | "shadow" (ghi
     # bảng _shadow để đối chiếu với bảng của Worker) | "live" (ghi bảng thật - chỉ bật khi đã gỡ processPostRollup khỏi worker.ts).
     post_rollup_mode: str = "off"
 
