@@ -29,7 +29,7 @@ class InfraSettings(BaseModel):
     spider_hub_consumer_log_path: str = str(_REPO_ROOT.parent / "spider-hub" / "consumer.log")
     ingest_consumer_log_path: str = str(_REPO_ROOT / "ingest_consumer.log")
 
-    # Data lake R2 qua S3 API (app/clients/lake.py) - một token chỉ có quyền trên bucket
+    # Data lake R2 qua S3 API (app/clients/databases/lake.py) - một token chỉ có quyền trên bucket
     # lake. Không bắt buộc: chỉ lake writer và script backfill lake cần, và writer từ chối
     # khởi động nếu thiếu.
     r2_endpoint: str | None = None

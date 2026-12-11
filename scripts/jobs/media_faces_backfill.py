@@ -11,7 +11,7 @@ import asyncio
 import cv2
 import numpy as np
 
-from app.clients import google_drive
+from app.clients.connectors import google_drive
 from app.repositories.d1 import media_faces as repo
 from app.services.media_faces import job
 from app.vision.faces import analyze_image

@@ -66,7 +66,7 @@ async def _unique_movie_slug(base: str, exclude_id: str | None = None) -> str | 
 async def list_movies() -> list[dict[str, Any]]:
     """Mọi phim đang bật - cấp dữ liệu cho ô chọn "từ khoá mới này thuộc phim nào" khi tạo
     từ khoá ngay trong form kích hoạt crawl, và bảng chi tiết phim của dashboard. Cũng
-    được scripts/jobs/generate_social_topic_reports.py dùng để duyệt qua mọi phim cần report
+    được scripts/jobs/social_topic_reports.py dùng để duyệt qua mọi phim cần report
     (các trường thừa ở đây chỗ gọi đó đơn giản là không dùng, không làm hỏng gì). `cast`
     cần dấu backtick - nó là từ khoá SQL (hàm CAST()) trong ngữ pháp của chính SQLite,
     không chỉ của Python."""

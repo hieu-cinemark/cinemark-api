@@ -1,7 +1,8 @@
 """Truy hồi ngữ cảnh cho LLM (RAG).
 
-Hiện chỉ có interface trong `base.py`. Kho vector đã chọn là Qdrant (chưa cài đặt). Khi thêm RAG: cài đặt `Embedder` (bọc
-`app.ml.embedding`), `QdrantVectorStore` và `Retriever`, rồi chèn kết quả vào prompt qua `build_context`.
+Interface ở `base.py` (`Embedder`, `VectorStore`, `Retriever`, `build_context`); bản cài đặt: `e5_embedder.py` (bọc
+`app.ml.embedding`), `qdrant_store.py` (kho vector Qdrant), `retriever.py`, và `factory.py` dựng client Qdrant. Kết quả truy hồi
+chèn vào prompt qua `build_context`.
 Xem `README.md` cùng thư mục.
 """
 

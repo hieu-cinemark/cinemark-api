@@ -34,7 +34,7 @@ from app.repositories.d1.tables import posts as posts_table
 logger = get_logger(__name__)
 
 
-# Dưới số comment đã phân loại này, scripts/jobs/generate_social_topic_reports.py bỏ qua hẳn
+# Dưới số comment đã phân loại này, scripts/jobs/social_topic_reports.py bỏ qua hẳn
 # một phim (quá ít tín hiệu để gom topic có ý nghĩa) - chỉnh thoải mái, không suy ra
 # từ đâu cả.
 MIN_COMMENTS_FOR_REPORT = 15
@@ -821,7 +821,7 @@ async def upsert_social_topic_report(
     *, movie_id: str, dashboard_data_json: str, comment_count: int, post_count: int, kira_model: str | None
 ) -> bool:
     """Upsert theo movie_id vào social_topic_reports - mỗi phim một dòng, bị ghi đè mỗi lần
-    scripts/jobs/generate_social_topic_reports.py chạy (không giữ lịch sử; không có gì đọc
+    scripts/jobs/social_topic_reports.py chạy (không giữ lịch sử; không có gì đọc
     report cũ)."""
 
     if not _configured():

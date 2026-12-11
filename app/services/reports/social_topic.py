@@ -1,5 +1,5 @@
 """Tạo report social-listening "top 10 topic" bằng AI cho một phim - logic theo từng
-phim dùng chung giữa lượt quét theo lô/cron của scripts/jobs/generate_social_topic_reports.py
+phim dùng chung giữa lượt quét theo lô/cron của scripts/jobs/social_topic_reports.py
 và nút "Tạo report" bấm tay trên dashboard (POST /movies/{id}/generate-report trong
 app/api/routes/movies.py).
 

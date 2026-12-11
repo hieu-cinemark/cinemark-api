@@ -32,7 +32,7 @@ from app.core.logging import get_logger
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import keywords as keywords_table
 from app.repositories.d1.tables import movies
-from app.services.accounts.config_db.accounts import count_crawl_ready_accounts
+from app.services.accounts.config_db.d1_accounts import count_crawl_ready_accounts
 
 logger = get_logger(__name__)
 

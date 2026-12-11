@@ -128,7 +128,7 @@ class ProxyOut(BaseModel):
     consecutive_failures: int | None = 0
     last_used_at: datetime | None = None
     # Nguồn proxy sở hữu dòng này (NULL = nhập tay/tĩnh) - xem
-    # config_db.accounts.list_proxies. Trước đó không có quan hệ này, code đoán chủ
+    # config_db.d1_accounts.list_proxies. Trước đó không có quan hệ này, code đoán chủ
     # quan bằng cách so proxy_url với token của từng gói.
     provider_key: str | None = None
     # Mã riêng của cổng này trong hệ thống nhà cung cấp - điền vào placeholder {ref} của

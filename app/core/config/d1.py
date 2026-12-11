@@ -12,7 +12,7 @@ class D1Settings(BaseModel):
 
     # Cloudflare D1 - cho ingest consumer đọc/ghi database D1 của cinemark-scraper qua
     # HTTP query API của Cloudflare (binding D1 chỉ có bên trong Worker; đây là cách duy
-    # nhất để vào từ một tiến trình VPS thường). Xem app/clients/d1.py. Tất cả đều không
+    # nhất để vào từ một tiến trình VPS thường). Xem app/clients/databases/d1.py. Tất cả đều không
     # bắt buộc - thiếu thì các lời gọi D1 bị bỏ qua (không phải lỗi).
     cloudflare_account_id: str | None = None
     cloudflare_api_token: str | None = None
@@ -39,5 +39,5 @@ class D1Settings(BaseModel):
     # bảng _shadow để đối chiếu với bảng của Worker) | "live" (ghi bảng thật - chỉ bật khi đã gỡ processPostRollup khỏi worker.ts).
     post_rollup_mode: str = "off"
 
-    # Số request D1 (REST API) đồng thời mỗi tiến trình - xem app/clients/d1.py.
+    # Số request D1 (REST API) đồng thời mỗi tiến trình - xem app/clients/databases/d1.py.
     d1_max_concurrency: int = 8

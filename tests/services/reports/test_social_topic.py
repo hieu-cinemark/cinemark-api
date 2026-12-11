@@ -2,8 +2,8 @@
 mọi lời gọi D1/AI (không dùng D1 hay AI thật). Những điều đáng kiểm chứng: phim dưới
 MIN_COMMENTS_FOR_REPORT bị bỏ qua mà không tốn lời gọi AI nào, upsert theo movie_id
 với tỉ lệ thật do SQL tính (không phải con số LLM có thể đoán), và --dry-run không bao
-giờ ghi. Dùng chung cho lượt quét của scripts/jobs/generate_social_topic_reports.py và nút
-"Tạo report" bấm tay trên dashboard - xem test_generate_social_topic_reports.py cho
+giờ ghi. Dùng chung cho lượt quét của scripts/jobs/social_topic_reports.py và nút
+"Tạo report" bấm tay trên dashboard - xem test_social_topic_reports.py cho
 test cấp CLI của lượt quét."""
 
 from __future__ import annotations

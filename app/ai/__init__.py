@@ -5,6 +5,5 @@
 - `prompts/`: system prompt và khung user prompt của từng task.
 - `tasks/`: logic từng tác vụ AI (phân loại, sinh report, kiểm tra câu trả lời).
 - `domain/`: tri thức nghiệp vụ dùng trong prompt và hậu xử lý (khía cạnh, thông tin phim, đi rạp, độ chính xác).
-- `local/`: model chạy tại chỗ (ViSoBERT, embedding).
 - `retrieval/`: interface RAG.
 """

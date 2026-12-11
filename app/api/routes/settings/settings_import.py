@@ -14,7 +14,7 @@ from app.schemas.settings import (
     ImportParseRequest,
     ImportParseResponse,
 )
-from app.services.accounts.config_db.accounts import create_account, create_proxy
+from app.services.accounts.config_db.d1_accounts import create_account, create_proxy
 
 logger = get_logger(__name__)
 router = APIRouter(prefix="/settings", tags=["settings"])

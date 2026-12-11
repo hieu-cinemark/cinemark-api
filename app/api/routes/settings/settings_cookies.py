@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from app.core.errors import CookieRefusedError
-from app.services.accounts.config_db.accounts import record_account_event
+from app.services.accounts.config_db.d1_accounts import record_account_event
 from app.services.accounts.cookie_quality import assess_cookie
 from app.services.accounts.user_agent import merge_user_agent
 

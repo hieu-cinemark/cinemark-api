@@ -24,7 +24,7 @@ logger = get_logger(__name__)
 
 OUTPUT_PATH = Path(__file__).resolve().parents[2] / "app" / "repositories" / "d1" / "generated_tables.py"
 
-# Thứ tự database trong file sinh ra (alias của app/clients/d1.py).
+# Thứ tự database trong file sinh ra (alias của app/clients/databases/d1.py).
 DATABASES = ("scraper", "app", "config")
 
 HEADER = '''"""FILE SINH TỰ ĐỘNG - đừng sửa tay; chạy python -m scripts.tools.gen_d1_tables

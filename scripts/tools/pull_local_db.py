@@ -21,7 +21,7 @@ local cũ mà nó sắp ghi đè.
 Chạy lại riêng lẻ lúc nào cũng an toàn - mỗi lần đều xoá và tạo lại mọi bảng. KHÔNG
 an toàn khi server của app.main (uvicorn) đang chạy và dùng DB_MODE=local trên cùng
 đường dẫn: tiến trình đó giữ connection sqlite3 sống lâu của riêng nó (xem
-_local_conn trong app/clients/d1.py) mở trên inode hiện tại của file; unlink() ở đây
+_local_conn trong app/clients/databases/d1.py) mở trên inode hiện tại của file; unlink() ở đây
 tách đường dẫn khỏi inode đó mà không đóng handle đang mở của ai khác, nên server đang
 chạy cứ âm thầm đọc/ghi một bản mồ côi mà không ai còn thấy qua đường dẫn nữa, trong
 khi mọi connection *mới* (kể cả của chính script này) lấy bản mới - đã xác nhận thực

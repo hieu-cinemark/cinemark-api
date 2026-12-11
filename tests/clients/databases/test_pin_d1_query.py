@@ -1,4 +1,4 @@
-"""Ghim hành vi d1_query (app/clients/d1.py) cho đợt refactor 5.
+"""Ghim hành vi d1_query (app/clients/databases/d1.py) cho đợt refactor 5.
 
 HTTP, sqlite local, giờ ngủ giả: mỗi kịch bản ghi lại giá trị trả về / ngoại lệ, mọi request gửi đi (url, tiêu đề đã che, body,
 timeout), lần ngủ và log, rồi so mã băm với bản chụp từ code gốc.

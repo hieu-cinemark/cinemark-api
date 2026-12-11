@@ -12,7 +12,7 @@ import numpy as np
 from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.dialects.sqlite import insert
 
-from app.clients.d1 import d1_app_batch
+from app.clients.databases.d1 import d1_app_batch
 from app.repositories.d1.sql import D1_MAX_PARAMS, compile_sql, d1_exec, d1_insert_many, json_values
 from app.repositories.d1.tables import (
     frame_drives,

@@ -47,7 +47,7 @@ from app.schemas.settings import (
     parse_run_times,
 )
 from app.services.accounts.account_health import evaluate_account_health
-from app.services.accounts.config_db import accounts as accounts_db
+from app.services.accounts.config_db import d1_accounts as accounts_db
 from app.services.accounts.config_db import proxy_settings as proxy_settings_db
 from app.services.accounts.config_db import schedules as schedules_db
 from app.services.accounts.platform_token import account_key as _account_key

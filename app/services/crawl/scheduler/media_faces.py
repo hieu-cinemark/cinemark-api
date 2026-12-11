@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import time
 
-from app.clients import google_drive
+from app.clients.connectors import google_drive
 from app.core.config import settings
 from app.core.logging import get_logger
 from app.core.time import DAY_SECONDS, now_vn

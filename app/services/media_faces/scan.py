@@ -10,7 +10,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from app.clients import google_drive, lake
+from app.clients.connectors import google_drive
+from app.clients.databases import lake
 from app.core.logging import get_logger
 from app.repositories.d1 import media_faces as repo
 from app.vision.faces import analyze_image

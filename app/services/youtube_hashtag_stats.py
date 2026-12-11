@@ -2,7 +2,7 @@
 Topic vẽ thẻ "Quy mô trên nền tảng" cạnh TikTok.
 
 Hashtag lấy từ các từ khoá TikTok dạng "#..." đang bật (bộ hashtag phim đã chọn; từ khoá YouTube là câu tìm thường). Mỗi
-hashtag một GET trang youtube.com/hashtag/<tên> (app/clients/youtube.py), không key, không proxy; giãn nhịp giữa các lần gọi."""
+hashtag một GET trang youtube.com/hashtag/<tên> (app/clients/connectors/youtube.py), không key, không proxy; giãn nhịp giữa các lần gọi."""
 
 from __future__ import annotations
 
