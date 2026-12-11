@@ -10,8 +10,8 @@ from typing import Any
 from sqlalchemy import func, or_, select
 
 from app.core.jsonutil import loads_or_none
-from app.repositories.d1.post_filters import MIN_CONTENT_LENGTH, engagement_score, relevant_post
-from app.repositories.d1.post_raw import _is_preview_image_url
+from app.repositories.d1.posts.post_filters import MIN_CONTENT_LENGTH, engagement_score, relevant_post
+from app.repositories.d1.posts.post_raw import _is_preview_image_url
 from app.repositories.d1.sql import d1_exec, json_values
 from app.repositories.d1.tables import comments as comments_table
 from app.repositories.d1.tables import posts as posts_table

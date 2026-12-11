@@ -24,8 +24,8 @@ from app.clients.databases.d1 import _configured
 from app.core.jsonutil import loads_or_none
 from app.core.logging import get_logger
 from app.repositories.d1.author_reputation import reputable_authors
-from app.repositories.d1.post_filters import MIN_CONTENT_LENGTH, relevant_post
-from app.repositories.d1.post_matching import movie_hashtag_present
+from app.repositories.d1.posts.post_filters import MIN_CONTENT_LENGTH, relevant_post
+from app.repositories.d1.posts.post_matching import movie_hashtag_present
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import author_reputation, keywords, movie_measure_settings, movies, social_topic_reports
 from app.repositories.d1.tables import comments as comments_table
@@ -441,7 +441,7 @@ async def get_report_sample_for_movie(
     get_movie_sentiment_counts, hàm đếm mọi comment đã phân loại).
 
     Chỉ lấy bài vừa có relevance_label='related' VỪA qua được movie_hashtag_present (cùng cổng hai tín hiệu với
-    danh sách top 100 trong app/repositories/d1/posts.py: riêng relevance_label chỉ là bản sao phán quyết của AI lúc
+    danh sách top 100 trong app/repositories/d1/posts/posts.py: riêng relevance_label chỉ là bản sao phán quyết của AI lúc
     ingest - đã xác nhận 2026-09-24 với report "Huyết Thống"), và chỉ comment dưới những bài đó.
 
     RÚT NGẪU NHIÊN, không lấy top tương tác. Đo trên D1 thật với "Hoàng Hậu Cuối Cùng": 60 bài tương

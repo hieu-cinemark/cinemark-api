@@ -13,7 +13,7 @@ from fastapi import APIRouter, Query
 
 from app.core.errors import ValidationError
 from app.core.logging import get_logger
-from app.repositories.d1.comments import comment_repo
+from app.repositories.d1.comments.comments import comment_repo
 from app.repositories.d1.overview import (
     get_comment_counts_by_platform,
     get_comment_timeseries,
@@ -21,7 +21,7 @@ from app.repositories.d1.overview import (
     get_post_counts_by_platform,
     get_post_timeseries,
 )
-from app.repositories.d1.posts import post_repo
+from app.repositories.d1.posts.posts import post_repo
 from app.schemas.stats import (
     Comment,
     CommentPage,

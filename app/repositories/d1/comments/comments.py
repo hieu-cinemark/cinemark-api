@@ -1,5 +1,5 @@
 """Mọi thứ đọc/ghi bảng `comments` của D1 - xem docstring module của
-app/repositories/d1/posts.py để biết vì sao bảng này được tách riêng."""
+app/repositories/d1/posts/posts.py để biết vì sao bảng này được tách riêng."""
 
 from __future__ import annotations
 

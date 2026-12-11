@@ -25,7 +25,7 @@ def test_relevant_post_and_engagement_score_match_raw_sql():
 
     from sqlalchemy.dialects import sqlite
 
-    from app.repositories.d1.post_filters import (
+    from app.repositories.d1.posts.post_filters import (
         ENGAGEMENT_SCORE_SQL,
         RELEVANT_POST_SQL,
         engagement_score,

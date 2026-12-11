@@ -254,7 +254,7 @@ khoản, dồn trong mấy giờ, trên bao nhiêu bài. 300 người chê "kị
 | Bài thuộc phim, nền tảng, nguồn | D1 `posts` (chỉ bài liên quan: `relevant_post(p)`), `trend_post` = 0 |
 | Embedding | SQLite `data/comment_embeddings.sqlite`, bảng `comment_embeddings(comment_id, movie_id, embedding BLOB float16 384 chiều)`, ghi bởi `scripts/jobs/embed_comments.py` |
 | Mốc sự kiện | `movie_measure_settings.premiere_date`, `movies.released_at`, lịch đo; thêm mốc tay (mục 2.9) |
-| Đếm theo ngày | `movie_comment_daily` (`app/repositories/d1/comment_rollup.py`) |
+| Đếm theo ngày | `movie_comment_daily` (`app/repositories/d1/comments/comment_rollup.py`) |
 
 ### 2.3 Bước 0: Embedding chạy tự động trên VPS (làm trước)
 
@@ -446,7 +446,7 @@ app/services/ai_jobs/attack_detect.py   run_tick(): mỗi giờ, cho từng phim
 ## 3. Quy ước chung của repo (áp dụng cho cả hai mục)
 
 - **Truy vấn D1:** dựng bằng SQLAlchemy Core rồi gửi qua `d1_exec` (`app/repositories/d1/sql.py`). Bảng dùng chung ở
-  `app/repositories/d1/tables.py`; điều kiện "bài liên quan" là `relevant_post(p)` trong `app/repositories/d1/posts.py`.
+  `app/repositories/d1/tables.py`; điều kiện "bài liên quan" là `relevant_post(p)` trong `app/repositories/d1/posts/posts.py`.
   Chỉ viết SQL thuần (`d1_query`) cho DDL, mẹo index có dấu `+`, và INSERT … SELECT tổng hợp lớn.
 - **Giới hạn D1:**
   - tối đa 100 tham số mỗi câu: insert nhiều dòng dùng `d1_insert_many`, danh sách id dài dùng `json_values(...)`;

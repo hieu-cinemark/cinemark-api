@@ -20,7 +20,7 @@ from typing import Any
 from app.clients.databases.d1 import d1_query
 from app.core.logging import get_logger
 from app.core.time import DAY_MS
-from app.repositories.d1.post_filters import RELEVANT_POST_SQL
+from app.repositories.d1.posts.post_filters import RELEVANT_POST_SQL
 from app.services.stats.rollup.helper import day_start, utc_iso
 from app.services.stats.rollup.post_rollup_core import RollupRow, rollup_handle
 

@@ -15,7 +15,7 @@ from app.clients.databases.redis import REDIS_KEY_PREFIX, get_redis_client
 from app.core.config import settings
 from app.core.jsonutil import loads_or_none
 from app.core.logging import get_logger
-from app.repositories.d1 import hashtag_stats
+from app.repositories.d1.hashtags import hashtag_stats
 from app.repositories.d1.keywords import get_enabled_keywords
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import movies

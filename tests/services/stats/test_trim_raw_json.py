@@ -1,4 +1,4 @@
-from app.repositories.d1.post_raw import trim_post_raw
+from app.repositories.d1.posts.post_raw import trim_post_raw
 from app.repositories.d1.sql import compile_sql
 
 

@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 
 from sqlalchemy import create_engine, insert, select
 
-from app.repositories.d1 import comment_hourly as ch
+from app.repositories.d1.comments import comment_hourly as ch
 from app.repositories.d1.tables import comments, posts
 
 START = datetime(2026, 11, 17, 5, tzinfo=UTC)  # 12:00 giờ VN

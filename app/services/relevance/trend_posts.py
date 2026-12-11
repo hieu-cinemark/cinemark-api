@@ -25,8 +25,8 @@ from sqlalchemy import func, select, update
 from app.core.constants import PROTECTED_TIERS
 from app.core.jsonutil import loads_or_none
 from app.core.time import vn_day
-from app.repositories.d1.post_filters import relevant_post
-from app.repositories.d1.post_rollup import _load_tiers
+from app.repositories.d1.posts.post_filters import relevant_post
+from app.repositories.d1.posts.post_rollup import _load_tiers
 from app.repositories.d1.sql import d1_exec, json_values
 from app.repositories.d1.tables import movie_measure_settings, movies
 from app.repositories.d1.tables import posts as posts_table

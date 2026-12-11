@@ -1,4 +1,4 @@
-"""Lịch tính lại bảng tổng hợp bình luận theo phim x ngày (app/repositories/d1/comment_rollup.py), chạy trong bộ lập lịch:
+"""Lịch tính lại bảng tổng hợp bình luận theo phim x ngày (app/repositories/d1/comments/comment_rollup.py), chạy trong bộ lập lịch:
 
 - mỗi 10 phút: hôm nay + hôm qua (giờ VN) - bình luận mới về và nhãn cảm xúc/giai đoạn được gán trong ~48 giờ đầu;
 - mỗi đêm (NIGHTLY_HOUR giờ VN): NIGHTLY_DAYS ngày gần nhất, bắt nhãn liên quan của bài được gán lại muộn
@@ -12,7 +12,7 @@ from __future__ import annotations
 import asyncio
 
 from app.core.logging import get_logger
-from app.repositories.d1.comment_rollup import rebuild_day
+from app.repositories.d1.comments.comment_rollup import rebuild_day
 from app.services.stats.rollup.constant import PAUSE_SECONDS
 
 logger = get_logger(__name__)

@@ -39,7 +39,7 @@ import uuid
 from app.clients.databases.d1 import d1_query
 from app.core.logging import get_logger
 from app.core.time import add_days
-from app.repositories.d1.post_filters import RELEVANT_POST_SQL
+from app.repositories.d1.posts.post_filters import RELEVANT_POST_SQL
 from app.repositories.d1.watched_stage import clamped_stage_sql
 
 logger = get_logger(__name__)

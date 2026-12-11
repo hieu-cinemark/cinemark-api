@@ -10,7 +10,7 @@ from sqlalchemy.schema import CreateTable
 
 from app.core.time import DAY_MS
 from app.repositories.d1 import generated_tables as gt
-from app.repositories.d1 import post_rollup as repo
+from app.repositories.d1.posts import post_rollup as repo
 from app.repositories.d1.sql import compile_sql
 from app.services.stats.rollup import post_rollup as service
 from app.services.stats.rollup.helper import day_label, day_start, parse_ms, utc_iso

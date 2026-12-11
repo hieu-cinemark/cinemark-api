@@ -31,7 +31,7 @@ from app.clients.utils.kafka import publish_threads_profiles_request
 from app.core.config import settings
 from app.core.jsonutil import loads_or_none
 from app.core.logging import get_logger
-from app.repositories.d1.post_filters import relevant_post
+from app.repositories.d1.posts.post_filters import relevant_post
 from app.repositories.d1.sql import d1_exec, json_rows
 from app.repositories.d1.tables import channel_profiles
 from app.repositories.d1.tables import posts as posts_table

@@ -43,7 +43,7 @@ spider-hub --Kafka raw_posts / raw_comments--> workers/ingest_consumer/main.py
 3. **Cổng liên quan**: bài phải nêu tên phim/từ khoá (`relevance_rules`); bài nêu phim khác thì chuyển sang phim đó (`_reroute_to_other_film`).
 4. **Quyết định** nhãn `related / not_related / uncertain` (`resolve_relevance`; AI chỉ khi bật `AI_INGEST_RELEVANCE`). Phim "chặt" (YouTube...)
    cần thêm tín hiệu gắn đúng phim, kể cả từ transcript.
-5. `persist_post` (`app/repositories/d1/posts.py`) ghi D1 (upsert + snapshot tương tác); mỗi bài một dòng quyết định gửi `ingest_decisions`.
+5. `persist_post` (`app/repositories/d1/posts/posts.py`) ghi D1 (upsert + snapshot tương tác); mỗi bài một dòng quyết định gửi `ingest_decisions`.
 
 `handle_comment`: mapper -> tìm bài cha (chưa có thì thử lại có giới hạn rồi vào `ingest_dead_letters`) -> `persist_comment`. Nhãn cảm xúc,
 khía cạnh, giai đoạn khán giả KHÔNG gán lúc ingest mà bởi các lượt quét nền (`sentiment_sweep.py`, timer ViSoBERT/aspects).
@@ -57,7 +57,7 @@ khía cạnh, giai đoạn khán giả KHÔNG gán lúc ingest mà bởi các l�
 | Embedding bình luận (e5) | `scripts/jobs/embed_comments.py` | timer `cinemark-embed` |
 | Gom nhóm bình luận + đặt tên + tổng kết (Social Topic) | `scripts/jobs/topic_clusters.py` | timer `cinemark-clusters` (03:30) |
 | Ảnh bài, báo cáo Social Topic | `scripts/jobs/post_visuals.py`, `social_topic_reports.py` | timer `cinemark-visuals`, `cinemark-reports` |
-| Số liệu tổng hợp theo ngày/giờ | `app/repositories/d1/comment_rollup.py`, `comment_hourly.py` | nhịp `stats_reconcile`, `comment_hourly` |
+| Số liệu tổng hợp theo ngày/giờ | `app/repositories/d1/comments/comment_rollup.py`, `comment_hourly.py` | nhịp `stats_reconcile`, `comment_hourly` |
 | Attack Detection | `app/services/attack/` | nhịp `attack_detect` (mỗi giờ) |
 
 Mọi lời gọi LLM đi qua `app/ai/runtime.call_llm` / `call_llm_json` -> `app/ai/providers/client.call_ai`: nhà cung cấp, model và
@@ -75,7 +75,7 @@ vào `max_tokens`, nên client tự cộng thêm hạn mức khi provider có `r
 ## 5. Quy ước dữ liệu (D1)
 
 - Truy vấn dựng bằng **SQLAlchemy Core** rồi gửi qua `d1_exec` (`app/repositories/d1/sql.py`). Bảng khai ở `tables.py` (dùng chung) hoặc ngay trong
-  module sở hữu nó (`Table(...)` + `CreateTable(..., if_not_exists=True)`, mẫu: `repositories/d1/transcripts.py`). SQL viết tay (`d1_query`) chỉ cho
+  module sở hữu nó (`Table(...)` + `CreateTable(..., if_not_exists=True)`, mẫu: `repositories/d1/posts/transcripts.py`). SQL viết tay (`d1_query`) chỉ cho
   DDL, `PRAGMA`, mẹo index có dấu `+`, và `INSERT ... SELECT` tổng hợp lớn.
 - **Tối đa 100 tham số mỗi câu**: danh sách dài dùng `json_values(...)` (một tham số JSON), chèn nhiều dòng dùng `d1_insert_many`, chèn từ một danh sách
   dict dùng `json_rows(...)` + `insert().from_select(...)`.

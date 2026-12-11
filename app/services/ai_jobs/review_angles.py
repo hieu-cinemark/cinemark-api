@@ -39,11 +39,11 @@ from app.core.config import settings
 from app.core.constants import ALL_PLATFORMS as PLATFORMS
 from app.core.logging import get_logger
 from app.core.time import DAY_SECONDS, vn_day, vn_midnight_utc
-from app.repositories.d1.post_filters import relevant_post
+from app.repositories.d1.posts.post_filters import relevant_post
+from app.repositories.d1.posts.transcripts import load_texts as load_transcripts
 from app.repositories.d1.sql import d1_exec, json_values
 from app.repositories.d1.tables import movie_measure_settings, movies
 from app.repositories.d1.tables import posts as posts_table
-from app.repositories.d1.transcripts import load_texts as load_transcripts
 from app.services.ai_jobs.channels import channel_of_post, channel_url
 
 logger = get_logger(__name__)

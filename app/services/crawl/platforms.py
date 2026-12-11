@@ -10,7 +10,7 @@ Thêm một nền tảng mới ở đây nghĩa là:
    docstring get_keyword trong app/repositories/d1/keywords.py).
 3. Thêm router của nó (app/api/routes/<platform>.py, cùng dạng với facebook.py) và
    đăng ký trong app/main.py.
-Không chỗ nào khác trong service này - app/repositories/d1/posts.py,
+Không chỗ nào khác trong service này - app/repositories/d1/posts/posts.py,
 app/workers/ingest_consumer, app/api/routes/platform_scraper.py - cần sửa."""
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ from typing import Any
 
 # Dạng chuẩn hoá mà mọi mapper nền tảng bên dưới phải sinh ra - cùng các trường với
 # kiểu PostDraft của cinemark-scraper (src/scrapers/types.ts), để persist_post() trong
-# app/repositories/d1/posts.py không phải tự biết trường riêng của nền tảng nào. `media`/`raw` ở
+# app/repositories/d1/posts/posts.py không phải tự biết trường riêng của nền tảng nào. `media`/`raw` ở
 # đây là dict, chỉ mã hoá JSON lúc ghi vào D1.
 PostDraft = dict[str, Any]
 

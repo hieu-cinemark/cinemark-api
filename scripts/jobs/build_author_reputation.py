@@ -29,7 +29,7 @@ from sqlalchemy import delete, insert, select
 
 from app.core.logging import get_logger
 from app.repositories.d1.author_reputation import MIN_MOVIES_FOR_REPUTABLE_AUTHOR
-from app.repositories.d1.post_matching import movie_hashtag_present
+from app.repositories.d1.posts.post_matching import movie_hashtag_present
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import author_reputation
 from app.repositories.d1.tables import keywords as keywords_table

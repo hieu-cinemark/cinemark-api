@@ -6,8 +6,8 @@ from __future__ import annotations
 import json
 from unittest.mock import AsyncMock, patch
 
-from app.repositories.d1 import posts as posts_repo
 from app.repositories.d1 import sql as d1_sql
+from app.repositories.d1.posts import posts as posts_repo
 from app.services.crawl import tracked_posts
 from app.workers.ingest_consumer import main as ingest
 

@@ -32,9 +32,14 @@ from app.services.crawl.platforms import PostDraft, registered_platforms
 logger = get_logger(__name__)
 
 from app.repositories.d1.author_reputation import reputable_authors
-from app.repositories.d1.post_filters import ENGAGEMENT_FIELDS, MIN_CONTENT_LENGTH, engagement_score, relevant_post
-from app.repositories.d1.post_matching import contains_keyword, movie_hashtag_present
-from app.repositories.d1.post_raw import hydrate_post_rows, trim_post_raw
+from app.repositories.d1.posts.post_filters import (
+    ENGAGEMENT_FIELDS,
+    MIN_CONTENT_LENGTH,
+    engagement_score,
+    relevant_post,
+)
+from app.repositories.d1.posts.post_matching import contains_keyword, movie_hashtag_present
+from app.repositories.d1.posts.post_raw import hydrate_post_rows, trim_post_raw
 
 _POST_REF = (posts.c.id, posts.c.platform, posts.c.external_id, posts.c.url)
 
@@ -579,7 +584,7 @@ async def _save_transcript(
     hidden = relevance_label in ("not_related", "uncertain") or (relevance_label is None and not keyword_match)
 
     if draft.get("transcript") and not hidden:
-        from app.repositories.d1.transcripts import save_transcript
+        from app.repositories.d1.posts.transcripts import save_transcript
 
         await save_transcript(platform, external_id, draft["transcript"])
 

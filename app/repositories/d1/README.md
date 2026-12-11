@@ -2,23 +2,22 @@
 
 SQL trên D1 `cinemark-scraper`.
 
-| File | Bảng |
+| File / thư mục | Bảng / nội dung |
 |---|---|
-| `store.py` | phim, từ khoá, report, thống kê và các truy vấn dùng chung |
-| `posts.py`, `comments.py` | bài viết, bình luận |
-| `comment_rollup.py` | bảng tổng hợp bình luận theo phim x ngày |
-| `topics.py` | chủ đề bình luận Worker đọc |
-| `press_reviews.py` | tin báo chí sau công chiếu |
+| `posts/` | Bài viết: `posts.py` (bảng posts + post_engagement_snapshots), `post_filters.py`, `post_matching.py`, `post_raw.py`, `post_rollup.py` (movie_post_daily), `transcripts.py` (post_transcripts) |
+| `comments/` | Bình luận: `comments.py`, `comment_hourly.py` (theo giờ cho Attack Detection), `comment_rollup.py` (movie_comment_daily) |
+| `hashtags/` | Bản chụp quy mô hashtag: `hashtag_stats.py` (TikTok), `youtube_hashtag_stats.py` |
 | `sql.py` | `compile_sql`, `d1_exec`, `d1_insert_many`, `json_values` |
 | `tables.py` | tên bảng dùng chung, mỗi tên trỏ tới Table trong `generated_tables.py` |
 | `generated_tables.py` | FILE SINH TỰ ĐỘNG: mọi bảng của 3 database D1 với đầy đủ cột (đừng sửa tay) |
 | `overview.py` | Số liệu tổng quan cho dashboard (đếm bài/bình luận theo nền tảng, chuỗi theo ngày) và hashtag đi kèm của từ khoá TikTok. |
 | `movies.py` | Phim: danh sách, tạo, sửa, tắt (bảng movies của D1 scraper) và slug. |
-| `report_data.py` | Dữ liệu cho báo cáo Social Topic: mẫu bình luận/bài, thống kê khía cạnh, đếm cảm xúc và ghi báo cáo. |
 | `keywords.py` | Từ khoá theo dõi (bảng keywords): tạo, bật/tắt, đọc theo nền tảng/phim. |
-| `post_matching.py` | Khớp tên phim / từ khoá / hashtag trong nội dung bài (hàm thuần, không chạm D1). |
+| `report_data.py` | Dữ liệu cho báo cáo Social Topic: mẫu bình luận/bài, thống kê khía cạnh, đếm cảm xúc và ghi báo cáo. |
+| `press_reviews.py` | Tin báo chí sau công chiếu |
 | `author_reputation.py` | Uy tín tác giả: bảng author_reputation (cinemark-api dựng) và danh sách tác giả đáng tin cho luật hashtag. |
-| `post_raw.py` | Rút gọn raw_json của bài và dựng lại URL ảnh/video từ nó khi đọc ra (D1 đã ~7,6 GB nên chỉ giữ các khoá đang được đọc). |
+| `watched_stage.py` | Mốc "có thể đã xem phim" bằng SQL, dùng cho cả bài lẫn bình luận |
+| `media_faces.py` | Bảng gom mặt ở database "app" |
 
 Lưu ý: D1 tính tiền và giới hạn theo số dòng đọc. Đọc theo phim nên đi qua index `(movie_id, posted_at)` hoặc chia lô
 theo `post_id`; tránh `UPDATE ... WHERE sentiment IS NULL` quét toàn bảng.
@@ -42,7 +41,7 @@ theo `post_id`; tránh `UPDATE ... WHERE sentiment IS NULL` quét toàn bảng.
   ALTER là cột `run` của `movie_post_daily` (post_rollup.py, chế độ live) vì cột đó chưa có trong D1.
 - `tables.py` giữ tên import quen thuộc (`posts`, `comments`, `config_settings`...) trỏ vào bảng sinh ra. Module không
   còn tự khai `Table(...)`: cần bảng nào thì thêm một dòng alias vào `tables.py` rồi import từ đó.
-- `posts.py` / `comments.py`: gọi qua `post_repo` / `comment_repo` (ví dụ `post_repo.persist_post(...)`), không còn hàm tự do
+- `posts/posts.py` / `comments/comments.py`: gọi qua `post_repo` / `comment_repo` (ví dụ `post_repo.persist_post(...)`), không còn hàm tự do
   bọc ngoài.
 
 ## Viết query

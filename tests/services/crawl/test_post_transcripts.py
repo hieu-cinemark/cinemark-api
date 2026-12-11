@@ -1,6 +1,6 @@
 import asyncio
 
-from app.repositories.d1 import transcripts
+from app.repositories.d1.posts import transcripts
 from app.services.crawl import platforms
 
 CON_MAT = {"title": "Con Mắt Thứ Ba", "slug": "con-mat-thu-ba", "director": "Hàm Trần"}

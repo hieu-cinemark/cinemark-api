@@ -30,7 +30,7 @@ from app.core.jsonutil import loads_or_none
 from app.core.logging import get_logger
 from app.core.time import VN_TZ
 from app.repositories.d1.keywords import get_enabled_keywords
-from app.repositories.d1.post_filters import relevant_post
+from app.repositories.d1.posts.post_filters import relevant_post
 from app.repositories.d1.sql import d1_exec, d1_insert_many, json_values
 from app.repositories.d1.tables import omar_comment_keywords as keyword_table
 from app.repositories.d1.tables import omar_comment_options as options_table

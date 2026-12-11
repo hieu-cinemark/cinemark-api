@@ -201,7 +201,7 @@ async def ensure_youtube_keywords() -> int:
       tạo một từ khoá "#..." - spider-hub cào theo trang hashtag. Đã có (kể cả đang tắt, khác chữ hoa) thì thôi."""
     from sqlalchemy import select
 
-    from app.repositories.d1 import youtube_hashtag_stats
+    from app.repositories.d1.hashtags import youtube_hashtag_stats
     from app.repositories.d1.keywords import get_or_create_keyword
     from app.repositories.d1.sql import d1_exec
     from app.repositories.d1.tables import keywords as keywords_table

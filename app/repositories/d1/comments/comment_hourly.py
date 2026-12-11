@@ -21,7 +21,7 @@ from sqlalchemy import Text, and_, case, delete, func, select
 from sqlalchemy.dialects.sqlite import insert
 
 from app.core.time import vn_hour
-from app.repositories.d1.post_filters import relevant_post
+from app.repositories.d1.posts.post_filters import relevant_post
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import comments as comments_table
 from app.repositories.d1.tables import movie_comment_hourly

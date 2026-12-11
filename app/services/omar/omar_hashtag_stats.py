@@ -16,7 +16,7 @@ from app.clients.databases.redis import get_redis_client
 from app.core.config import settings
 from app.core.logging import get_logger
 from app.core.time import VN_TZ
-from app.repositories.d1 import hashtag_stats
+from app.repositories.d1.hashtags import hashtag_stats
 from app.repositories.d1.keywords import get_enabled_keywords
 from app.services.accounts.config_db.omar import get_omar_api_settings
 from app.services.omar.omar_budget import Pacer

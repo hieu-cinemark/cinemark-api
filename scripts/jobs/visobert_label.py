@@ -34,7 +34,7 @@ from app.ai.tasks.comments.sentiment_rules import rule_sentiment, slang_positive
 from app.clients.databases.d1 import d1_query
 from app.core.config import settings
 from app.core.logging import get_logger
-from app.repositories.d1.post_filters import MIN_CONTENT_LENGTH, relevant_post
+from app.repositories.d1.posts.post_filters import MIN_CONTENT_LENGTH, relevant_post
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import comments as comments_table
 from app.repositories.d1.tables import posts as posts_table

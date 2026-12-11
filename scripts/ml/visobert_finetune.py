@@ -26,7 +26,7 @@ from sqlalchemy import func, select
 
 from app.core.jsonutil import read_jsonl
 from app.core.logging import get_logger
-from app.repositories.d1.post_filters import MIN_CONTENT_LENGTH
+from app.repositories.d1.posts.post_filters import MIN_CONTENT_LENGTH
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import comments as comments_table
 from scripts.common.torch_runtime import load_tokenizer, pick_device, text_batches, train_steps, warmup_linear_scheduler

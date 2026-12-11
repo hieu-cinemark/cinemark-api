@@ -1,6 +1,6 @@
 import asyncio
 
-from app.repositories.d1 import posts as posts_repo
+from app.repositories.d1.posts import posts as posts_repo
 from app.services.crawl import platforms
 
 

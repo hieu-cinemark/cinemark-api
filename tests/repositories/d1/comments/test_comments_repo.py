@@ -1,10 +1,10 @@
-"""Ghim hành vi hiện tại của app/repositories/d1/comments.py (đọc/ghi bảng comments) trước khi dọn lớp repository."""
+"""Ghim hành vi hiện tại của app/repositories/d1/comments/comments.py (đọc/ghi bảng comments) trước khi dọn lớp repository."""
 
 import asyncio
 
 import pytest
 
-from app.repositories.d1 import comments as comments_repo
+from app.repositories.d1.comments import comments as comments_repo
 from app.repositories.d1.sql import compile_sql
 
 

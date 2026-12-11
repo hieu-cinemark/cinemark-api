@@ -37,7 +37,7 @@ from app.ai.domain.accuracy import compute_metrics, parse_human_aspects, parse_h
 from app.ai.domain.aspects import ASPECTS
 from app.ai.tasks.comments.sentiment_rules import rule_sentiment
 from app.core.logging import get_logger
-from app.repositories.d1.post_filters import relevant_post
+from app.repositories.d1.posts.post_filters import relevant_post
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import comments as comments_table
 from app.repositories.d1.tables import posts as posts_table

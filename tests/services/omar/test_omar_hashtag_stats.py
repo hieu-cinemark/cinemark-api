@@ -14,7 +14,7 @@ from sqlalchemy.schema import CreateTable
 from app.api.routes.connectors import omar as omar_routes
 from app.clients.connectors.omar import OmarStop, hashtag_search_results
 from app.core.errors import register_exception_handlers
-from app.repositories.d1 import hashtag_stats
+from app.repositories.d1.hashtags import hashtag_stats
 from app.repositories.d1.sql import compile_sql
 from app.services.omar import omar_hashtag_stats as stats
 

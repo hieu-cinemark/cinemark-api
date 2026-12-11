@@ -12,8 +12,8 @@ import numpy as np
 from sqlalchemy import func, literal_column, select, text
 
 from app.core.time import vn_hour
-from app.repositories.d1.comment_hourly import movie_comment_hourly
-from app.repositories.d1.post_filters import relevant_post
+from app.repositories.d1.comments.comment_hourly import movie_comment_hourly
+from app.repositories.d1.posts.post_filters import relevant_post
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import comments as comments_table
 from app.repositories.d1.tables import movie_events, movie_measure_settings, movies

@@ -4,7 +4,7 @@ Xoá các bài mà pipeline phân loại độ liên quan đã gắn nhãn not_r
 snapshot tương tác và phụ đề của chúng) sau khi mang nhãn đó đủ grace_hours. Từ 05/12/2026 thêm nhóm bài
 'uncertain' + keyword_match=0 của các nền tảng trong UNCERTAIN_PURGE_PLATFORMS (YouTube/TikTok: mẫu đo ~90% là rác);
 uncertain của Threads/Facebook vẫn được giữ vì ~30% là bài thật. Mọi đường đọc
-vốn đã lọc bỏ những bài này (RELEVANT_POST_SQL trong app/repositories/d1/posts.py,
+vốn đã lọc bỏ những bài này (RELEVANT_POST_SQL trong app/repositories/d1/posts/posts.py,
 query social-topic của worker), nên chúng chỉ tốn chỗ lưu và lượt đọc dòng trên D1.
 
 Mỗi lượt chạy quét một lần để chọn ra các id cần xoá (tối đa MAX_BATCHES *
@@ -36,6 +36,7 @@ from app.clients.databases.lake import lake_configured, put_object
 from app.clients.databases.redis import get_redis_client
 from app.core.config import settings
 from app.core.logging import get_logger
+from app.repositories.d1.posts.transcripts import post_transcripts
 from app.repositories.d1.sql import compile_sql, json_values
 from app.repositories.d1.tables import comments as comments_table
 from app.repositories.d1.tables import (
@@ -47,7 +48,6 @@ from app.repositories.d1.tables import (
     post_visuals,
 )
 from app.repositories.d1.tables import posts as posts_table
-from app.repositories.d1.transcripts import post_transcripts
 from app.services.accounts.config_db.cleanup import (
     get_cleanup_settings,
     record_cleanup_run_finish,

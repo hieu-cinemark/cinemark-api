@@ -33,15 +33,15 @@ from app.clients.utils.kafka import (
 from app.clients.utils.telegram import send_telegram_message
 from app.core.config import settings
 from app.core.logging import enable_file_logging, get_logger
-from app.repositories.d1.comments import comment_repo
+from app.repositories.d1.comments.comments import comment_repo
 from app.repositories.d1.keywords import add_keyword, get_keyword
 from app.repositories.d1.movies import MOVIE_CONTEXT_FIELDS
-from app.repositories.d1.post_matching import contains_keyword
-from app.repositories.d1.posts import post_repo
+from app.repositories.d1.posts.post_matching import contains_keyword
+from app.repositories.d1.posts.posts import post_repo
+from app.repositories.d1.posts.transcripts import transcript_has_film_context
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import keywords
 from app.repositories.d1.tables import movies as movies_table
-from app.repositories.d1.transcripts import transcript_has_film_context
 from app.services.crawl.platforms import get_comment_mapper, get_post_mapper
 from app.services.crawl.tracked_posts import tracked_keyword_for
 from app.services.relevance.relevance_rules import (

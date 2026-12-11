@@ -12,7 +12,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 from app.core.logging import get_logger
-from app.repositories.d1.comment_hourly import rebuild_hours
+from app.repositories.d1.comments.comment_hourly import rebuild_hours
 from app.workers.scheduler.core import claim, spawn
 
 logger = get_logger(__name__)

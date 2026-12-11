@@ -15,7 +15,7 @@ from datetime import date, timedelta
 from typing import Any
 
 from app.core.time import add_days
-from app.repositories.d1 import post_rollup as repo
+from app.repositories.d1.posts import post_rollup as repo
 from app.services.stats.rollup.helper import day_label
 from app.services.stats.rollup.prefix_sum import DailySeries
 from app.services.stats.stats_cache import cached_rows

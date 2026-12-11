@@ -31,7 +31,7 @@ from app.ai.runtime import call_llm, parse_json_response
 from app.core.constants import META_PLATFORMS as PLATFORMS
 from app.core.logging import get_logger
 from app.repositories.d1.keywords import add_keyword, enable_keyword
-from app.repositories.d1.post_filters import relevant_post
+from app.repositories.d1.posts.post_filters import relevant_post
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import keywords as keywords_table
 from app.repositories.d1.tables import movies as movies_table

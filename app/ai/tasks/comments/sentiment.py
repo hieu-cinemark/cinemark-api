@@ -24,7 +24,7 @@ from app.core.config import settings
 from app.core.logging import get_logger
 from app.core.time import today_vn
 from app.ml import visobert
-from app.repositories.d1.post_filters import MIN_CONTENT_LENGTH
+from app.repositories.d1.posts.post_filters import MIN_CONTENT_LENGTH
 
 logger = get_logger(__name__)
 

@@ -1,4 +1,4 @@
-"""Ghim hành vi PostRepository.persist_post (app/repositories/d1/posts.py) cho đợt refactor 5.
+"""Ghim hành vi PostRepository.persist_post (app/repositories/d1/posts/posts.py) cho đợt refactor 5.
 
 D1, thời gian, uuid giả: mỗi kịch bản ghi lại các câu SQL (kèm tham số), log và lời gọi phụ (snapshot, transcript, thống kê)
 theo thứ tự, rồi so mã băm với bản chụp từ code gốc.
@@ -12,7 +12,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.repositories.d1 import posts as posts_module
+from app.repositories.d1.posts import posts as posts_module
 from app.repositories.d1.sql import compile_sql
 from app.services.stats import stats_summary
 from tests.support.pin_helpers import FakeLogger, digest

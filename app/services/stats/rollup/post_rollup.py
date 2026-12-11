@@ -15,7 +15,7 @@ import asyncio
 import time
 
 from app.core.logging import get_logger
-from app.repositories.d1 import post_rollup as repo
+from app.repositories.d1.posts import post_rollup as repo
 from app.services.stats.rollup.constant import PAUSE_SECONDS, POST_DAYS_PER_TICK
 from app.services.stats.rollup.post_rollup_core import build_rollup_rows, is_organic, next_rollup_day, rollup_handle
 

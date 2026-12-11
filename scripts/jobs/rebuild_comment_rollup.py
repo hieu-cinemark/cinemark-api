@@ -1,5 +1,5 @@
 """Tính lại tay bảng tổng hợp bình luận (movie_comment_daily + movie_comment_daily_v2 + aspect + group) cho N ngày VN gần nhất,
-xem app/repositories/d1/comment_rollup.py. Dùng sau khi đổi công thức (vd. dựng v2 lần đầu) - bộ lập lịch chỉ tính lại 60 ngày/đêm.
+xem app/repositories/d1/comments/comment_rollup.py. Dùng sau khi đổi công thức (vd. dựng v2 lần đầu) - bộ lập lịch chỉ tính lại 60 ngày/đêm.
 
 python -m scripts.jobs.rebuild_comment_rollup --days 90 --dry-run
 python -m scripts.jobs.rebuild_comment_rollup --days 90

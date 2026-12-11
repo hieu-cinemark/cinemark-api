@@ -20,7 +20,7 @@ from app.ai.prompts.authors.author_tiers import AUTHOR_TIERS_SYSTEM
 from app.ai.runtime import call_llm_json
 from app.core.constants import AUTHOR_TIERS as TIERS
 from app.core.logging import get_logger
-from app.repositories.d1.post_filters import relevant_post
+from app.repositories.d1.posts.post_filters import relevant_post
 from app.repositories.d1.sql import d1_exec, d1_insert_many
 from app.repositories.d1.tables import author_ai_review as review
 from app.repositories.d1.tables import author_ai_state as state

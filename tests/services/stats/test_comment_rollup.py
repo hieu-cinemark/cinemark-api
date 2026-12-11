@@ -6,8 +6,8 @@ from zoneinfo import ZoneInfo
 import pytest
 from sqlalchemy.schema import CreateTable
 
-from app.repositories.d1 import comment_rollup as cr
 from app.repositories.d1 import generated_tables as gt
+from app.repositories.d1.comments import comment_rollup as cr
 from app.repositories.d1.sql import compile_sql
 from app.services.stats.rollup.helper import vn_days
 

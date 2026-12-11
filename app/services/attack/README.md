@@ -24,7 +24,7 @@ cùng dữ liệu luôn ra cùng kết quả, giải thích được với nhà 
 ## Luồng
 
 ```
-comments (D1) --nhịp 10 phút--> movie_comment_hourly (repositories/d1/comment_hourly.py)
+comments (D1) --nhịp 10 phút--> movie_comment_hourly (repositories/d1/comments/comment_hourly.py)
                                            |                               comment_embeddings.sqlite (timer cinemark-embed)
                                            v                                          |
    ai_jobs/attack_detect.detect() --data.py đọc--> spikes.py (A: chê dồn dập)  +  similar.py (B: chê giống nhau)

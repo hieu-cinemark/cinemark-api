@@ -25,7 +25,7 @@ from app.core.constants import AUTHOR_TIERS as TIERS
 from app.core.constants import TIER_ALIASES
 
 NUMERIC = ("n_posts", "n_relevant", "n_movies", "n_keywords", "likes_med", "replies_med", "views_med", "followers")
-# Tín hiệu tác giả trong raw_json (lưu từ 18/11/2026, app/repositories/d1/post_raw.RAW_JSON_KEEP): tỷ lệ bài có cờ.
+# Tín hiệu tác giả trong raw_json (lưu từ 18/11/2026, app/repositories/d1/posts/post_raw.RAW_JSON_KEEP): tỷ lệ bài có cờ.
 SIGNALS = ("author_verified", "author_is_business", "author_is_seller", "is_ad", "is_branded")
 MAX_CAPTIONS = 8
 MODEL_SOURCE = "local:author_tier"

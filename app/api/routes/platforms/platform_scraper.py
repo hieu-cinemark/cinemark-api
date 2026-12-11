@@ -20,7 +20,7 @@ from app.clients.utils.kafka import DEFAULT_COMMENTS_MAX_PAGES, publish_comments
 from app.core.errors import NotFoundError, UnprocessableError, UpstreamError
 from app.core.logging import get_logger
 from app.repositories.d1.keywords import get_enabled_keywords, get_keyword
-from app.repositories.d1.posts import post_repo
+from app.repositories.d1.posts.posts import post_repo
 from app.schemas.scraper import (
     JobStatus,
     RunCommentsResponse,

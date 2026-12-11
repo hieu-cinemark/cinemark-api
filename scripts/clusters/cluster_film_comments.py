@@ -26,7 +26,7 @@ from app.ai.tasks.comments.sentiment_rules import rule_sentiment, strip_placehol
 from app.core.logging import get_logger
 from app.ml.clustering import kmeans
 from app.ml.embedding import embed_texts
-from app.repositories.d1.post_filters import relevant_post
+from app.repositories.d1.posts.post_filters import relevant_post
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import comments as comments_table
 from app.repositories.d1.tables import posts as posts_table
