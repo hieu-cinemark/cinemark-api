@@ -9,7 +9,7 @@ from app.services.accounts.config_db import d1_accounts, d1_store
 
 logger = get_logger(__name__)
 
-# proxy_settings: một dòng JSON các tham số tinh chỉnh (xem ProxySettings trong app/schemas/settings.py cho key/mặc định/giới hạn).
+# proxy_settings: một dòng JSON các tham số tinh chỉnh (xem ProxySettings trong app/schemas/settings/proxy.py cho key/mặc định/giới hạn).
 # proxy_providers: mỗi nguồn proxy một dòng (URL reset + key). Cả hai được spider-hub đọc (cache 60s bên đó).
 
 

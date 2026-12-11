@@ -1,4 +1,4 @@
-"""Chốt nguyên trạng cấu hình khi tách app/core/config.py và app/schemas/settings.py thành package theo mảng.
+"""Chốt nguyên trạng cấu hình khi tách app/core/config.py và app/schemas/settings/proxy.py thành package theo mảng.
 
 Snapshot (tests/snapshots/*.json) được ghi TRƯỚC khi tách: mỗi trường của `Settings` (tên, kiểu, giá trị mặc định, alias biến môi
 trường, trường tính toán) và mỗi lớp/hằng/hàm của `app.schemas.settings` (schema JSON đầy đủ gồm mặc định + ràng buộc). Tách xong

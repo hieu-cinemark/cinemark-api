@@ -1,6 +1,6 @@
 """Tab Omar trên spider-hub-dashboard: hạn mức của key, lượt đang chạy, tiến độ từng hashtag, nút Chạy ngay / Dừng
 (app/services/omar/tiktok.py). Key, tổng request mỗi ngày, số request đồng thời lưu/đổi qua GET/PUT /settings/omar-api
-(app/api/routes/settings.py)."""
+(app/api/routes/settings/ops.py)."""
 
 from __future__ import annotations
 

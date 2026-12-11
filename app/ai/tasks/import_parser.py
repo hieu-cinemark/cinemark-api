@@ -230,7 +230,7 @@ def parse_delimited(target: ImportTarget, format_hint: str, content: str) -> lis
 async def parse_import(target: ImportTarget, format_hint: str, content: str) -> list[dict[str, Any]]:
     """Trả về các dòng ứng viên - xem docstring module để biết vì sao hàm này không bao
     giờ tự ghi vào DB. Raise với mọi thứ không parse được thành JSON hoặc không phải
-    mảng JSON; bên gọi (app/api/routes/settings.py) đổi lỗi đó thành 4xx, yêu cầu
+    mảng JSON; bên gọi (app/api/routes/settings/importing.py) đổi lỗi đó thành 4xx, yêu cầu
     người vận hành chỉnh FORMAT hoặc chia CONTENT thành lô nhỏ hơn, thay vì âm thầm
     trả về rỗng."""
     local = parse_delimited(target, format_hint, content)

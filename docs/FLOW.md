@@ -92,7 +92,7 @@ vào `max_tokens`, nên client tự cộng thêm hạn mức khi provider có `r
 | Thêm nhịp lịch | `async def x_tick()` + một dòng trong `TICKS` (README `scheduler/`) |
 | Thêm job AI | file trong `app/services/authors/` + `app/services/review_angles/` (logic) + `app/ai/prompts/` (prompt) + `app/ai/tasks/` (parse, hàm thuần); gọi `call_llm_json`; gắn vào `ai_jobs_tick` |
 | Thêm bảng D1 | Khai ở Drizzle + migration của cinemark, chạy `python -m scripts.tools.gen_d1_tables`, thêm alias vào `app/repositories/d1/tables.py` (Python không CREATE/ALTER); test bằng SQLite trong bộ nhớ (mẫu `tests/repositories/d1/test_comment_hourly.py`) |
-| Thêm cài đặt chỉnh từ dashboard | Chỉ `ProxySettings` trong `app/schemas/settings.py` (khoá + mặc định + giới hạn) + form dashboard. Khi khởi động, cinemark-api ghi khoá mới vào dòng `proxy_settings`; spider-hub đọc bằng `get_setting("khoá")`, ở đây đọc bằng `await crawl_setting("khoá")`. Deploy cinemark-api TRƯỚC spider-hub |
+| Thêm cài đặt chỉnh từ dashboard | Chỉ `ProxySettings` trong `app/schemas/settings/proxy.py` (khoá + mặc định + giới hạn) + form dashboard. Khi khởi động, cinemark-api ghi khoá mới vào dòng `proxy_settings`; spider-hub đọc bằng `get_setting("khoá")`, ở đây đọc bằng `await crawl_setting("khoá")`. Deploy cinemark-api TRƯỚC spider-hub |
 | Thêm nền tảng | mapper bài/bình luận trong `app/services/crawl/queue/platforms.py` + job bên spider-hub |
 | Đổi luật liên quan | `app/services/relevance/relevance_rules.py` (hàm thuần, có test riêng); chạy lại nhãn bài cũ bằng script trong `scripts/tools/` |
 | Thêm route cho dashboard | `app/api/routes/<tên>.py` + đăng ký trong `app/main.py` |
@@ -115,7 +115,7 @@ ruff check app tests scripts && ruff format app tests scripts
   và được logger thêm vào mọi dòng (`msg` ở JSON, ngay sau mã sự kiện ở console). Thêm sự kiện mới = thêm một dòng vào `MESSAGES`;
   `tests/core/test_log_messages.py` quét mã nguồn và fail nếu thiếu hoặc mã không phải snake_case. Dữ liệu thay đổi đặt ở key=value, không ghép vào câu.
 - **Cấu hình cào nằm ở D1 (`proxy_settings`), cinemark-api là nguồn sự thật.** Khoá/mặc định/giới hạn khai ở `ProxySettings`
-  (`app/schemas/settings.py`); khi web/scheduler khởi động `ensure_proxy_settings_complete` ghi đủ mọi khoá vào dòng này; spider-hub chỉ đọc.
+  (`app/schemas/settings/proxy.py`); khi web/scheduler khởi động `ensure_proxy_settings_complete` ghi đủ mọi khoá vào dòng này; spider-hub chỉ đọc.
   Sửa trên dashboard (Settings › Proxy), có hiệu lực sau ≤ 60 giây, không cần `.env` hay restart. Deploy cinemark-api TRƯỚC spider-hub.
 - **Deploy tự cài timer.** `deploy/vps/deploy-repo.sh` (CI gọi) tự cập nhật bản của chính nó, cài `requirements-ml.txt` khi cần, và đồng bộ/bật mọi
   cặp `deploy/systemd/*.timer`+`.service` - không còn bước cài tay sau deploy (`install_all.sh` chỉ còn để cài lần đầu).

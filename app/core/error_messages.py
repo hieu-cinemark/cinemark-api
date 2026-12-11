@@ -5,7 +5,7 @@ trong `params` của lỗi. Trường `error` trong body HTTP vẫn là câu ti�
 còn `error_code` + `message_vi` lấy từ danh mục này.
 
 Thêm lỗi mới: thêm một mục vào ERROR_CATALOG (đủ vi + en, cùng tập placeholder) rồi
-`raise NotFoundError("câu tiếng Anh", error_code="mã_lỗi", params={...})`. Test `tests/test_error_catalog.py` bắt thiếu ngôn ngữ,
+`raise NotFoundError("câu tiếng Anh", error_code="mã_lỗi", params={...})`. Test `tests/core/test_error_catalog.py` bắt thiếu ngôn ngữ,
 lệch placeholder và chỗ raise không có mã trong danh mục."""
 
 from __future__ import annotations
