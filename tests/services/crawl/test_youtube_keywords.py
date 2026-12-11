@@ -1,6 +1,6 @@
 from app.repositories.d1 import keywords as keyword_repo
 from app.repositories.d1 import sql, youtube_hashtag_stats
-from app.services.crawl.scheduler import crawl_slots
+from app.workers.scheduler import crawl_slots
 
 
 async def test_creates_title_and_new_hashtag_keywords_only_once(monkeypatch):

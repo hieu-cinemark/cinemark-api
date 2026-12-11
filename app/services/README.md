@@ -15,5 +15,3 @@ Nghiệp vụ của service, gọi xuống `repositories`, `clients` và `ai`. L
 | `stats/` | Số liệu tổng hợp theo ngày |
 | `press/` | Tin báo chí sau công chiếu: Google News/Search, trích bài, gom nguồn, chấm độ liên quan |
 | `ops/` | Cảnh báo, số liệu vận hành, đồng bộ cấu hình AI |
-
-Các file lẻ ở gốc (`release_date_check.py`, `youtube_hashtag_stats.py`) là tiện ích nhỏ dùng bởi route và scheduler.

@@ -9,9 +9,9 @@ from app.core.logging import get_logger
 from app.core.time import now_vn
 from app.services.accounts.config_db.omar import get_discovery_settings
 from app.services.crawl import threads_channels
-from app.services.crawl.scheduler.core import KEY_PREFIX, is_due, spawn
 from app.services.crawl.source_pages import review_suggestions as review_source_pages
 from app.services.discovery.query_discovery import run_query_discovery
+from app.workers.scheduler.core import KEY_PREFIX, is_due, spawn
 
 logger = get_logger(__name__)
 

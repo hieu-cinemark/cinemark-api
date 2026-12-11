@@ -15,7 +15,7 @@ from app.clients.utils import kafka
 from app.repositories.d1 import sql as d1_sql
 from app.services.crawl import comment_planner as cp
 from app.services.crawl import crawl_jobs
-from app.services.crawl.scheduler import crawl_slots as scheduler
+from app.workers.scheduler import crawl_slots as scheduler
 
 NOW = datetime(2026, 11, 2, 12, 0, tzinfo=UTC)
 

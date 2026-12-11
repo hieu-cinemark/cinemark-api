@@ -12,7 +12,7 @@ from app.services.accounts.config_db.schedules import (
 )
 from app.services.crawl.comment_planner import run_comment_round, run_youtube_comment_round
 from app.services.crawl.platforms import COMMENT_CRAWL_PLATFORMS
-from app.services.crawl.scheduler.core import spawn
+from app.workers.scheduler.core import spawn
 
 logger = get_logger(__name__)
 

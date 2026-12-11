@@ -36,7 +36,7 @@ Cùng lúc có hai kho cấu hình/trạng thái mà MỌI chặng dùng chung:
 
 ## 3. Từng chặng
 
-### A. Lập lịch (cinemark-api, `app/services/crawl/scheduler/`)
+### A. Lập lịch (cinemark-api, `app/workers/scheduler/`)
 - Một vòng lặp chạy các nhịp trong `TICKS` (`crawl`, `comments`, `public_pages`, `omar`, `omar_hashtag_stats`, `ai_jobs`, `stats_reconcile`, `comment_hourly`, `attack_detect`...). Mỗi nhịp có timeout; lỗi một nhịp không giết vòng lặp.
 - Nhịp quyết định "cào gì, khi nào" bằng cách đọc D1 (phim, từ khoá, giờ trong `crawl_schedules`), rồi **giao việc** theo một trong ba đường:
   1. **Kafka `crawl_requests`** (và `crawl_requests.facebook_public_comments`): lệnh cào theo từ khoá, giữ thứ tự theo `nền tảng:keyword_id`.

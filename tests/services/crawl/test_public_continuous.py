@@ -42,7 +42,7 @@ def _setup(monkeypatch, redis, keywords):
     monkeypatch.setattr(pc, "get_redis_client", lambda: redis)
     monkeypatch.setattr(pc, "publish_crawl_request", publish)
     monkeypatch.setattr(pc, "get_enabled_keywords", get_keywords)
-    monkeypatch.setattr("app.services.crawl.scheduler.crawl_slots.ensure_youtube_keywords", ensure)
+    monkeypatch.setattr("app.workers.scheduler.crawl_slots.ensure_youtube_keywords", ensure)
     switch = {"on": True}
 
     async def setting(name):

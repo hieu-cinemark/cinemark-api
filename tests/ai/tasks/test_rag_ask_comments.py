@@ -11,7 +11,6 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from qdrant_client import AsyncQdrantClient
 
-from app.ai.rag import ask_comments as service
 from app.ai.retrieval import factory, qdrant_store
 from app.ai.retrieval.base import Document, ScoredDocument
 from app.ai.retrieval.qdrant_store import QdrantVectorStore
@@ -199,22 +198,22 @@ def filled(qstore, monkeypatch):
     ]
     run(store.upsert(items, embedder.embed([d.text for d in items])))
     retriever = VectorRetriever(embedder, store)
-    monkeypatch.setattr(service, "get_retriever", AsyncMock(return_value=retriever))
+    monkeypatch.setattr(task, "get_retriever", AsyncMock(return_value=retriever))
     return retriever
 
 
 @pytest.mark.parametrize("raw", ["", "   ", None, "[9]"])
 def test_service_rejects_empty_model_answer(filled, monkeypatch, raw):
     """Model trả rỗng (hoặc chỉ còn trích dẫn bịa) là lỗi, không phải câu trả lời 200 rỗng."""
-    monkeypatch.setattr(service, "call_llm", AsyncMock(return_value=raw))
+    monkeypatch.setattr(task, "call_llm", AsyncMock(return_value=raw))
     with pytest.raises(RuntimeError, match="empty answer"):
-        run(service.ask_comments("nhạc phim thế nào", movie_id="m1", limit=5))
+        run(task.ask_comments("nhạc phim thế nào", movie_id="m1", limit=5))
 
 
 def test_service_answers_with_valid_citations_and_filters(filled, monkeypatch):
     llm = AsyncMock(return_value="Khen nhạc phim [1], và một ý bịa [9].")
-    monkeypatch.setattr(service, "call_llm", llm)
-    result = run(service.ask_comments("nhạc phim thế nào", movie_id="m1", limit=5))
+    monkeypatch.setattr(task, "call_llm", llm)
+    result = run(task.ask_comments("nhạc phim thế nào", movie_id="m1", limit=5))
     assert result["answer"] == "Khen nhạc phim [1], và một ý bịa ."
     assert {s["id"] for s in result["sources"]} == {"c1", "c2"}  # chỉ phim m1, không lẫn c3 của m2
     assert [s["index"] for s in result["sources"]] == [1, 2]
@@ -223,14 +222,14 @@ def test_service_answers_with_valid_citations_and_filters(filled, monkeypatch):
     assert kwargs["max_tokens"] >= 2000  # 700 từng bị model dùng hết cho phần suy nghĩ -> câu trả lời rỗng
     assert "[1] nhạc phim rất cuốn" in kwargs["user_prompt"]
 
-    only_neg = run(service.ask_comments("phim", movie_id="m1", sentiment="negative"))
+    only_neg = run(task.ask_comments("phim", movie_id="m1", sentiment="negative"))
     assert [s["id"] for s in only_neg["sources"]] == ["c2"]
 
 
 def test_service_without_results_skips_the_llm(filled, monkeypatch):
     llm = AsyncMock()
-    monkeypatch.setattr(service, "call_llm", llm)
-    result = run(service.ask_comments("nhạc phim", movie_id="khong-co"))
+    monkeypatch.setattr(task, "call_llm", llm)
+    result = run(task.ask_comments("nhạc phim", movie_id="khong-co"))
     assert result == {"answer": task.NO_DATA, "sources": []}
     llm.assert_not_called()
 

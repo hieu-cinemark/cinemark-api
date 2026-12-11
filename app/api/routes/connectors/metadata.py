@@ -15,7 +15,7 @@ from app.clients.connectors import omdb, tmdb, trakt, trakt_detail, wikidata
 from app.core.errors import NotFoundError
 from app.core.time import today_vn
 from app.schemas.metadata import ReleaseCheckRequest
-from app.services import release_date_check
+from app.services.press import release_date_check
 
 router = APIRouter(prefix="/metadata", tags=["metadata"])
 

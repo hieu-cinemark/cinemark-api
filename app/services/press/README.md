@@ -10,6 +10,7 @@ Tin báo chí về phim sau công chiếu (gộp từ các file `news_*`, `press
 | `press_relevance.py` | Chấm độ liên quan của bài báo với phim |
 | `news_articles.py` | Tải và trích nội dung bài (trafilatura), dựng `analysis_input` |
 | `news_images.py` | Lấy ảnh đại diện bài, kiểm tra nguồn được phép |
+| `release_date_check.py` | Đối chiếu ngày chiếu của phim với TMDB (route metadata gọi), chỉ gợi ý |
 | `post_release_news.py` | Vòng lấy tin định kỳ cho phim đã khởi chiếu (scheduler gọi `start_tick` / `stop`) |
 
 ## Tin sau công chiếu (Google Search + News Light, lưu D1)

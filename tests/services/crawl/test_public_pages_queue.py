@@ -11,7 +11,7 @@ import pytest
 from app.core.time import VN_TZ
 from app.repositories.d1 import sql as d1_sql
 from app.services.crawl import source_pages as sp
-from app.services.crawl.scheduler import comments as scheduler
+from app.workers.scheduler import comments as scheduler
 
 NOW = datetime(2026, 11, 3, 8, 0, tzinfo=UTC)
 

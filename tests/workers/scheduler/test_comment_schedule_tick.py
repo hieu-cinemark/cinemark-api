@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from app.core.time import VN_TZ
-from app.services.crawl.scheduler import comments as scheduler
+from app.workers.scheduler import comments as scheduler
 
 
 @pytest.mark.parametrize(

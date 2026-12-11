@@ -79,7 +79,7 @@ async def omar_status() -> dict[str, Any]:
 
 @router.post("/run")
 async def omar_run() -> dict[str, bool]:
-    from app.services.crawl.scheduler import trigger_omar_now
+    from app.workers.scheduler import trigger_omar_now
 
     # Bấm "Chạy ngay" là bỏ trạng thái dừng (vd. vừa nâng gói / đổi key) - lượt tự kiểm tra lại hạn mức.
     await omar_pause.clear_pause()
@@ -101,7 +101,7 @@ async def omar_stop() -> dict[str, bool]:
 async def omar_comments_run() -> dict[str, Any]:
     """Xếp hàng bình luận tuần ngay (không đợi mốc tuần) rồi mở lượt Omar nếu đang rảnh - lượt đang chạy thì hàng đợi được
     xử lý ở lượt kế tiếp."""
-    from app.services.crawl.scheduler import trigger_omar_now
+    from app.workers.scheduler import trigger_omar_now
 
     job = await omar_comments.enqueue_weekly_job(trigger="manual")
     started = trigger_omar_now()

@@ -9,7 +9,7 @@ from app.clients.databases.redis import get_redis_client
 from app.core.config import settings
 from app.core.logging import get_logger
 from app.services.ai_jobs import author_classify, channel_niches, review_angles
-from app.services.crawl.scheduler.core import claim, spawn
+from app.workers.scheduler.core import claim, spawn
 
 logger = get_logger(__name__)
 

@@ -8,8 +8,8 @@ from app.clients.connectors import google_drive
 from app.core.config import settings
 from app.core.logging import get_logger
 from app.core.time import DAY_SECONDS, now_vn
-from app.services.crawl.scheduler.core import claim, spawn
 from app.services.media_faces import job
+from app.workers.scheduler.core import claim, spawn
 
 logger = get_logger(__name__)
 

@@ -34,7 +34,7 @@ class CrawlScheduleOut(BaseModel):
 
 
 class CrawlScheduleUpdate(BaseModel):
-    # "HH:MM", 24 giờ, được app/services/crawl/scheduler/ hiểu theo giờ Asia/Ho_Chi_Minh - xem
+    # "HH:MM", 24 giờ, được app/workers/scheduler/ hiểu theo giờ Asia/Ho_Chi_Minh - xem
     # module đó để biết vì sao một múi giờ cố định là đủ (một người vận hành, không cần múi
     # giờ riêng theo nền tảng).
     # Client cũ gửi một giờ ở run_time; mới gửi run_times (1-3 giờ). Validator gộp về run_times.

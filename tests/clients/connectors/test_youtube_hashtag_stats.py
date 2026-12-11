@@ -4,7 +4,7 @@ import httpx
 import pytest
 
 from app.clients.connectors import youtube
-from app.services import youtube_hashtag_stats
+from app.services.omar import youtube_hashtag_stats
 
 
 def _page(text: str | None) -> str:

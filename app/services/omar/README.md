@@ -29,4 +29,6 @@ Còn hai nơi khác gọi Omar: `app/services/crawl/channel_profiles.py` (follow
 - **Bản chụp hằng ngày** (`snapshot_all`, tick `omar_hashtag_stats` từ 06:00 giờ Việt Nam): mỗi hashtag TikTok đang theo dõi một dòng `tiktok_hashtag_stats(day, keyword_id, ...)`
   trong D1 chính. Cinemark Worker đọc bảng này cho thẻ "Quy mô TikTok" ở Social Topic (cần ít nhất hai ngày chụp để vẽ mức tăng). Chụp ngay: `python -m scripts.tools.run_now hashtag_stats`.
 
+Quy mô hashtag YouTube (`youtube_hashtag_stats.py`, cùng giờ chụp 06:00): mỗi hashtag phim một GET trang youtube.com/hashtag, bảng `youtube_hashtag_stats`; chụp ngay: `python -m scripts.tools.run_now youtube_hashtag_stats`.
+
 Mỗi lần chụp tốn một request cho mỗi hashtag, tính vào hạn mức ngày chung của Omar; đang tạm dừng vì hạn mức/key thì bỏ qua.

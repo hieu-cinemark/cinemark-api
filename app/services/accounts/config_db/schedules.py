@@ -3,7 +3,7 @@
 Dữ liệu ở D1, cài đặt chi tiết ở d1_ops.py.
 
 - filter_keywords: bộ lọc nội dung chung (không theo nền tảng), spider-hub đọc để quyết định một bài/comment có đáng giữ không.
-- crawl_schedules: giờ cào hằng ngày theo nền tảng, scheduler (app/services/crawl/scheduler/) đọc.
+- crawl_schedules: giờ cào hằng ngày theo nền tảng, scheduler (app/workers/scheduler/) đọc.
 - comment_crawl_schedules: bật/tắt cào comment theo nền tảng. Chạy mỗi giờ (xem _comments_tick và comment_planner.py):
   top_n = số bài nóng mỗi phim được theo dõi, run_time = giờ chạy lượt mẫu phân tầng (và 12 tiếng sau)."""
 

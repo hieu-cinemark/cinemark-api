@@ -1,6 +1,6 @@
 import asyncio
 
-from app.services.crawl.scheduler import discovery as scheduler
+from app.workers.scheduler import discovery as scheduler
 
 
 def test_discovery_enabled_reads_the_toggle(monkeypatch):

@@ -6,7 +6,7 @@ import pytest
 
 from app.clients.connectors import tmdb
 from app.core.errors import UpstreamError
-from app.services import release_date_check as check_module
+from app.services.press import release_date_check as check_module
 
 
 def movie(i, title, day, original=None):

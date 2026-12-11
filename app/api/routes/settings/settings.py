@@ -450,7 +450,7 @@ def _crawl_schedule_out(row: dict[str, Any]) -> CrawlScheduleOut:
 @router.put("/crawl-schedule/{platform}", response_model=CrawlScheduleOut)
 async def set_crawl_schedule(platform: str, payload: CrawlScheduleUpdate) -> CrawlScheduleOut:
     """Upsert - một nền tảng chưa có dòng nào cho tới khi lịch của nó được lưu lần đầu (xem
-    app/services/crawl/scheduler/, chỗ đó chỉ bỏ qua nền tảng chưa có dòng chứ không coi đó
+    app/workers/scheduler/, chỗ đó chỉ bỏ qua nền tảng chưa có dòng chứ không coi đó
     là "mỗi nửa đêm" hay một mặc định ngầm nào khác)."""
     row = await schedules_db.upsert_crawl_schedule(
         platform,

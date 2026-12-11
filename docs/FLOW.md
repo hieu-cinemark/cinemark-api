@@ -8,7 +8,7 @@ spider-hub ([../../spider-hub/docs/FLOW.md](../../spider-hub/docs/FLOW.md)).
 | Tiến trình | Lệnh | Việc |
 |---|---|---|
 | Web API | `uvicorn app.main:app` | Route HTTP cho dashboard spider-hub (`app/api/routes/`) |
-| Scheduler | `python -m app.workers.scheduler.main` | Nguồn duy nhất quyết định khi nào cào và khi nào chạy job nền (`app/services/crawl/scheduler/`) |
+| Scheduler | `python -m app.workers.scheduler.main` | Nguồn duy nhất quyết định khi nào cào và khi nào chạy job nền (`app/workers/scheduler/`) |
 | Ingest consumer | `python -m app.workers.ingest_consumer.main` | Nhận bài/bình luận từ Kafka, lọc, ghi D1 (`app/workers/ingest_consumer/`) |
 | Lake writer | `app/workers/lake_writer/` | Lưu mọi message Kafka thô lên R2 (tầng bronze của data lake), theo ngày và topic |
 | Timer systemd | `deploy/systemd/*.timer` | Việc nặng (model ViSoBERT, embedding, ảnh, báo cáo) chạy theo giờ - xem `deploy/systemd/README.md` |
@@ -29,7 +29,7 @@ scheduler/crawl_slots.crawl_tick  (giờ trong bảng crawl_schedules)
 ```
 
 Các nhịp khác (bình luận, trang nguồn, YouTube liên tục, Omar...) đi cùng kiểu: nhịp -> `publish_crawl_request` hoặc nạp hàng đợi Redis mà
-spider-hub đọc. Danh sách nhịp và cách thêm nhịp: [../app/services/crawl/scheduler/README.md](../app/services/crawl/scheduler/README.md).
+spider-hub đọc. Danh sách nhịp và cách thêm nhịp: [../app/workers/scheduler/README.md](../app/workers/scheduler/README.md).
 
 ### 2.2 Từ bài thô tới D1
 
@@ -67,7 +67,7 @@ vào `max_tokens`, nên client tự cộng thêm hạn mức khi provider có `r
 ## 4. Đọc code theo thứ tự nào
 
 1. `app/workers/ingest_consumer/main.py` `handle_post` (thấy cả chuỗi lọc/ghi) -> `app/services/crawl/platforms.py`.
-2. `app/services/crawl/scheduler/__init__.py` (`TICKS`) -> README thư mục đó.
+2. `app/workers/scheduler/__init__.py` (`TICKS`) -> README thư mục đó.
 3. `app/repositories/d1/README.md` + `tables.py` (các bảng) -> `sql.py` (cách gọi D1).
 4. Một job AI tiêu biểu: `app/services/ai_jobs/review_angles.py` + `app/ai/tasks/review_angles.py` + `app/ai/prompts/review_angles.py`.
 5. `app/api/routes/` khi cần biết dashboard gọi gì.

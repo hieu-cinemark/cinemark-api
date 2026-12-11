@@ -20,7 +20,7 @@ của nhóm chủ đề AI, không phải mục này.
 **Luồng:**
 
 ```
-scheduler (_ai_jobs_tick, app/services/crawl/scheduler/)
+scheduler (_ai_jobs_tick, app/workers/scheduler/)
   ├─ có focus (Redis social_crawler:review_angles:focus) -> run_focus mỗi ~60 giây, chỉ phim đó, tới khi hết tokenBudget
   └─ không focus -> run_tick mỗi ~200 giây: xoay vòng phim đã qua Premiere trong 60 ngày, trần 300 lô/ngày
         └─ analyze_next_batch(movie_id)          app/services/ai_jobs/review_angles.py
@@ -393,7 +393,7 @@ app/services/attack/
 app/services/ai_jobs/attack_detect.py   run_tick(): mỗi giờ, cho từng phim đang chiếu
 ```
 
-- Gắn vào `ai_jobs_tick` trong `app/services/crawl/scheduler/ai_jobs.py` như `channel_niches`
+- Gắn vào `ai_jobs_tick` trong `app/workers/scheduler/ai_jobs.py` như `channel_niches`
   (`AI_JOB_EVERY["attack_detect"] = 3600`, dùng `claim(...)` để chỉ một tiến trình chạy), chạy sau khi embedding cập
   nhật (phút 15 mỗi giờ nếu timer embed chạy phút 0).
 - Chế độ `--dry-run` để chạy tay: in trạng thái và dấu hiệu, không ghi D1:

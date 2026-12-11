@@ -6,7 +6,6 @@ from app.clients.databases.redis import get_redis_client
 from app.core.config import settings
 from app.core.logging import get_logger
 from app.core.time import now_vn
-from app.services.crawl.scheduler.core import KEY_PREFIX, spawn
 from app.services.omar import omar_comments, omar_hashtag_stats
 from app.services.omar.omar_pause import clear_pause as clear_omar_pause
 from app.services.omar.omar_pause import get_pause as get_omar_pause
@@ -14,6 +13,7 @@ from app.services.omar.omar_pause import pause_over as omar_pause_over
 from app.services.omar.omar_tiktok import claim_round as claim_omar_round
 from app.services.omar.omar_tiktok import is_running as omar_is_running
 from app.services.omar.omar_tiktok import run_omar_round_tracked
+from app.workers.scheduler.core import KEY_PREFIX, spawn
 
 logger = get_logger(__name__)
 

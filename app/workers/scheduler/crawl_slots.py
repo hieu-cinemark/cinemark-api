@@ -25,8 +25,8 @@ from app.schemas.settings import parse_run_times
 from app.services.accounts.config_db.schedules import list_crawl_schedules, mark_crawl_schedule_triggered
 from app.services.crawl import crawl_lanes
 from app.services.crawl.keyword_yield import plan_crawl as plan_keyword_crawl
-from app.services.crawl.scheduler.core import KEY_PREFIX, is_due, spawn
 from app.services.crawl.youtube_focus import prefer_hashtag_keywords
+from app.workers.scheduler.core import KEY_PREFIX, is_due, spawn
 
 logger = get_logger(__name__)
 

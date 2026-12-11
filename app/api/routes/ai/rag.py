@@ -5,7 +5,7 @@ from typing import Any
 
 from fastapi import APIRouter
 
-from app.ai.rag.ask_comments import ask_comments
+from app.ai.tasks.ask_comments import ask_comments
 from app.core.errors import UpstreamError
 from app.core.logging import get_logger
 from app.schemas.scraper import AskCommentsRequest

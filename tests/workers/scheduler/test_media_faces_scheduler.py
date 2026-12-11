@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from app.services.crawl.scheduler import media_faces as sched
+from app.workers.scheduler import media_faces as sched
 
 
 @pytest.fixture

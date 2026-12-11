@@ -18,7 +18,7 @@ from app.schemas.settings import (
 )
 from app.services.accounts.config_db import cleanup as cleanup_db
 from app.services.accounts.config_db import omar as omar_db
-from app.services.crawl.scheduler import purge_in_progress, run_purge_now
+from app.workers.scheduler import purge_in_progress, run_purge_now
 
 logger = get_logger(__name__)
 router = APIRouter(prefix="/settings", tags=["settings"])
@@ -132,8 +132,8 @@ async def set_omar_api_settings(payload: OmarApiSettingsUpdate) -> OmarApiSettin
     tục, tự đi tiếp tới hết hạn mức ngày (key sai thì chỉ báo key_valid=false, không mở lượt)."""
     from app.clients.connectors.omar import fetch_usage
     from app.core.config import settings as app_settings
-    from app.services.crawl.scheduler import trigger_omar_now
     from app.services.omar import omar_pause
+    from app.workers.scheduler import trigger_omar_now
 
     if payload.api_key is not None:
         await omar_db.upsert_omar_api_key(payload.api_key.strip())

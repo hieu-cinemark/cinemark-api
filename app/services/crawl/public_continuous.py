@@ -41,7 +41,7 @@ async def youtube_idle_tick(now: datetime | None = None) -> int:
     for key in YOUTUBE_QUEUE_KEYS:
         if await redis.llen(key):
             return 0
-    from app.services.crawl.scheduler.crawl_slots import ensure_youtube_keywords
+    from app.workers.scheduler.crawl_slots import ensure_youtube_keywords
 
     await ensure_youtube_keywords()
     keywords = await prefer_hashtag_keywords(await get_enabled_keywords(platform="youtube"))
