@@ -67,10 +67,8 @@ _NOT_A_PAGE = {
 
 _running = False
 
-
 def is_running() -> bool:
     return _running
-
 
 async def _active_rows() -> list[dict[str, Any]]:
     try:
@@ -97,12 +95,10 @@ async def _active_rows() -> list[dict[str, Any]]:
 
     return out
 
-
 def _tiktok_id(url: str) -> str | None:
     match = re.search(r"/(?:video|photo)/(\d+)", url)
 
     return match.group(1) if match else None
-
 
 def _fb_page_slug(url: str | None) -> str | None:
     if not url or "facebook.com" not in url:
@@ -114,12 +110,10 @@ def _fb_page_slug(url: str | None) -> str | None:
 
     return path[0]
 
-
 async def _keyword_id(movie_id: str, platform: str, title: str) -> str | None:
     keyword = await get_or_create_keyword(movie_id, platform, title)
 
     return keyword["id"] if keyword else None
-
 
 async def _refresh_tiktok(rows: list[dict[str, Any]], stats: dict[str, Any]) -> None:
     api_key = (((await get_omar_api_settings()) or {}).get("api_key") or "").strip()
@@ -154,7 +148,6 @@ async def _refresh_tiktok(rows: list[dict[str, Any]], stats: dict[str, Any]) -> 
                 value={"platform": "tiktok", "keyword_id": keywords[movie_id], "source": "tracked", **mapped},
             )
             stats["tiktok_sent"] = stats.get("tiktok_sent", 0) + int(ok)
-
 
 async def _queue_facebook(rows: list[dict[str, Any]], stats: dict[str, Any]) -> set[str]:
     """Bài đã có trong D1 -> một job post_metrics (không đăng nhập). Bài chưa có trong D1 thì chưa xếp được (trang không
@@ -224,7 +217,6 @@ async def _queue_facebook(rows: list[dict[str, Any]], stats: dict[str, Any]) -> 
 
     return deferred
 
-
 async def run_daily() -> dict[str, Any]:
     """Một lượt cào lại mọi bài đang theo dõi (gọi mỗi ngày từ scheduler)."""
     global _running
@@ -263,19 +255,16 @@ async def run_daily() -> dict[str, Any]:
     finally:
         _running = False
 
-
-# --- Ingest: ép gán bài theo dõi vào phim ---------------------------------------------------------------------------------
+# Ingest: ép gán bài theo dõi vào phim
 
 _TOKEN_TTL_SECONDS = 300
 _token_cache: tuple[float, dict[str, tuple[str, str]]] | None = None
-
 
 def _link_tokens(text: str) -> set[str]:
     album = set(re.findall(r"set=a\.(\d+)", text))
     tokens = set(re.findall(r"pfbid[0-9A-Za-z]+", text)) | set(re.findall(r"(?<!\d)\d{9,}(?!\d)", text))
 
     return tokens - album
-
 
 async def _tracked_tokens() -> dict[str, tuple[str, str]]:
     """mã trong link / mã bài đã khớp -> (movie_id, tên phim) của các bài đang theo dõi; cache vài phút."""
@@ -292,7 +281,6 @@ async def _tracked_tokens() -> dict[str, tuple[str, str]]:
     _token_cache = (now, tokens)
 
     return tokens
-
 
 async def tracked_keyword_for(platform: str, payload: dict[str, Any]) -> str | None:
     """keyword_id của phim khi bài này là một bài booking đang theo dõi (khớp mã bài / mã trong link), không thì None."""

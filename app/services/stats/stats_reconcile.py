@@ -31,7 +31,7 @@ from app.services.stats.stats_tables import (
 
 logger = get_logger(__name__)
 
-# --- các câu tổng hợp (INSERT ... SELECT ... ON CONFLICT) --------------------
+# các câu tổng hợp (INSERT ... SELECT ... ON CONFLICT)
 # Ngày của một dòng = 10 ký tự đầu của first_seen_at, không có thì scraped_at (dòng cũ hơn
 # cột first_seen_at). Ngày tính bằng SQL để INDEX (day, ...) dùng được.
 _DAY = literal_column("1")
@@ -40,12 +40,10 @@ _DAY_LEN = literal_column("10")
 
 _ZERO = literal_column("0")
 
-
 def _day_of(first_seen: Any, scraped: Any) -> Any:
     """substr(COALESCE(first_seen_at, scraped_at), 1, 10) - ngày (UTC) của một dòng."""
 
     return func.substr(func.coalesce(first_seen, scraped), _DAY, _DAY_LEN)
-
 
 def _platform_posts_insert() -> Any:
     """Bài theo (day, platform) - upsert, ghi đè posts/last_scraped_at (dòng cũ có thể đã có)."""
@@ -69,7 +67,6 @@ def _platform_posts_insert() -> Any:
         index_elements=["day", "platform"],
         set_={"posts": stmt.excluded.posts, "last_scraped_at": stmt.excluded.last_scraped_at},
     )
-
 
 def _platform_comments_insert() -> Any:
     """Comment theo (day, platform) - CỘNG DỒN vào dòng bài đã có (comments = cũ + excluded)."""
@@ -98,7 +95,6 @@ def _platform_comments_insert() -> Any:
         },
     )
 
-
 def _keyword_posts_insert() -> Any:
     """Bài theo (day, keyword_id) - upsert, ghi đè posts/last_scraped_at."""
     day = _day_of(posts_table.c.first_seen_at, posts_table.c.scraped_at)
@@ -126,7 +122,6 @@ def _keyword_posts_insert() -> Any:
         index_elements=["day", "keyword_id"],
         set_={"posts": stmt.excluded.posts, "last_scraped_at": stmt.excluded.last_scraped_at},
     )
-
 
 def _keyword_comments_insert() -> Any:
     """Comment theo (day, keyword_id), qua bài cha - CỘNG DỒN vào dòng bài đã có."""
@@ -162,7 +157,6 @@ def _keyword_comments_insert() -> Any:
             "last_scraped_at": case((newer, stmt.excluded.last_scraped_at), else_=keyword_daily.c.last_scraped_at),
         },
     )
-
 
 async def rebuild_from_source() -> dict[str, int]:
     """Xoá sạch + điền lại cả hai bảng tổng hợp từ posts/comments. Chạy bằng tay
@@ -216,7 +210,6 @@ async def rebuild_from_source() -> dict[str, int]:
         "keyword_days": keyword_count,
     }
 
-
 async def subtract_deleted(posts: list[dict[str, Any]], comments: list[dict[str, Any]]) -> None:
     """Trừ các bài/comment vừa bị xoá khỏi hai bảng tổng hợp (theo ngày first_seen_at, không có thì scraped_at - cùng cách
     rebuild_from_source xếp ngày), không bao giờ xuống dưới 0. Rẻ hơn hẳn dựng lại toàn bộ sau mỗi lượt dọn."""
@@ -262,7 +255,6 @@ async def subtract_deleted(posts: list[dict[str, Any]], comments: list[dict[str,
             .values(**{kind: func.max(_ZERO, table.c[kind] - count)})
         )
         await run_stats_query(sql, params)
-
 
 def _reconcile_statements(since: str) -> tuple[tuple[Any, str], ...]:
     """Bốn câu upsert GHI ĐÈ (không cộng dồn, không DELETE) cho các ngày gần nhất.
@@ -369,7 +361,6 @@ def _reconcile_statements(since: str) -> tuple[tuple[Any, str], ...]:
         (keyword(keyword_posts, "posts"), "keyword posts"),
         (keyword(keyword_comments, "comments"), "keyword comments"),
     )
-
 
 async def reconcile_recent_days(days: int = 2) -> bool:
     """Tính lại hai bảng tổng hợp cho `days` ngày gần nhất (UTC, giống cột day) từ posts/comments - bản nhẹ của

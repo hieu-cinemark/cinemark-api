@@ -39,7 +39,6 @@ TIER_CHUNK = 90
 # v2/v3 của Worker. Phải chuyển quy tắc đó sang Python trước khi mode "live" ghi version, nếu không Worker sẽ không bao giờ dựng
 # lại những ngày này (version đã bằng bản của Worker).
 
-
 async def load_computed(mode: str) -> dict[str, int] | None:
     """Ngày đăng -> lúc tính gần nhất (mili giây). None khi D1 lỗi."""
     rows = await d1_query(f"SELECT day, computed_at FROM {TABLES[mode][1]}", timeout=30.0)
@@ -48,7 +47,6 @@ async def load_computed(mode: str) -> dict[str, int] | None:
         return None
 
     return {row["day"]: int(row["computed_at"]) for row in rows}
-
 
 async def _load_tiers(handles: list[str]) -> dict[str, str] | None:
     """Hạng tác giả (cinemark-db) theo handle - như loadTiers của Worker: không lọc theo nền tảng."""
@@ -71,7 +69,6 @@ async def _load_tiers(handles: list[str]) -> dict[str, str] | None:
             tiers[row["handle"]] = row["tier"]
 
     return tiers
-
 
 async def load_day(day: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, str]] | None:
     """Bài liên quan có ngày đăng (giờ VN) là `day`, các bản chụp của chúng và hạng tác giả. None khi D1 lỗi.
@@ -108,7 +105,6 @@ async def load_day(day: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]]
         return None
 
     return posts, snapshots, tiers
-
 
 async def write_day(mode: str, day: str, rows: list[RollupRow], computed_at: int) -> bool:
     """Ghi các dòng của một ngày rồi đánh dấu đã tính. False khi D1 lỗi (giữ số cũ của ngày đó, lượt sau tính lại)."""
@@ -161,12 +157,10 @@ async def write_day(mode: str, day: str, rows: list[RollupRow], computed_at: int
 
     return True
 
-
-# --- đọc chuỗi theo ngày của một phim (prefix sum, app/services/stats/rollup/movie_series.py) ---
+# đọc chuỗi theo ngày của một phim (prefix sum, app/services/stats/rollup/movie_series.py)
 
 POST_METRICS = ("posts", "replies", "shares", "views", "organic_posts")
 COMMENT_METRICS = ("comments", "meaningful", "positive", "negative", "neutral", "watched", "anticipating")
-
 
 async def load_movie_post_days(movie_id: str) -> list[dict[str, Any]] | None:
     """Số hiện tại (seen_age = -1) theo ngày đăng của một phim, cộng mọi nền tảng. replies = discussions - posts (bảng tính mỗi
@@ -179,7 +173,6 @@ async def load_movie_post_days(movie_id: str) -> list[dict[str, Any]] | None:
         [movie_id],
         timeout=30.0,
     )
-
 
 async def load_movie_comment_days(movie_id: str) -> list[dict[str, Any]] | None:
     """Bình luận theo ngày của một phim (movie_comment_daily): tổng, có nghĩa (không phải nhãn quy tắc), theo cảm xúc (chỉ bình
@@ -196,7 +189,6 @@ async def load_movie_comment_days(movie_id: str) -> list[dict[str, Any]] | None:
         [movie_id],
         timeout=30.0,
     )
-
 
 async def load_computed_post_days(mode: str = "live") -> list[str] | None:
     """Các ngày đăng đã có trong bảng tổng hợp bài - để biết một khoảng ngày đã đủ dữ liệu chưa."""

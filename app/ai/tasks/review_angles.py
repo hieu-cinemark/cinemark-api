@@ -15,7 +15,6 @@ from app.ai.domain.aspects import REVIEW_ASPECTS
 from app.ai.prompts.review_angles import STANCES
 from app.core.text import fold_vietnamese
 
-
 def stance_of(value: Any) -> str | None:
     """'khen' | 'che' | 'trung_tinh', hoặc None khi model trả giá trị lạ / thiếu (trang tính là chưa rõ)."""
     text = str(value or "").strip().lower().replace(" ", "_")
@@ -24,12 +23,10 @@ def stance_of(value: Any) -> str | None:
 
     return text if text in STANCES else None
 
-
 def fold(value: str) -> str:
     text = fold_vietnamese(value)
 
     return " ".join(text.split())
-
 
 def verbatim_quote(quote: str, caption: str) -> str | None:
     """Đoạn nguyên văn của caption ứng với quote, hoặc None. Model hay gộp khoảng trắng / xuống dòng hoặc đổi nháy cong
@@ -63,7 +60,6 @@ def verbatim_quote(quote: str, caption: str) -> str | None:
 
     return match.group(0)
 
-
 def _find_catalog_angle(angle_id: Any, aspect: str, name: str, catalog: list[dict[str, Any]]) -> dict[str, Any] | None:
     """Góc đã có trong catalog mà câu trả lời AI nhắc tới: khớp id (cùng khía cạnh), không thì khớp tên (đã fold) cùng khía
     cạnh. id lạ (model bịa) hoặc id của góc khác khía cạnh thì coi như góc mới. Trả về góc trong catalog hoặc None."""
@@ -78,7 +74,6 @@ def _find_catalog_angle(angle_id: Any, aspect: str, name: str, catalog: list[dic
             return catalog_angle
 
     return None
-
 
 def _parse_evidence(
     evidence: list[Any], by_id: dict[str, dict[str, Any]], key: str, assignments: dict[str, set[str]]
@@ -111,7 +106,6 @@ def _parse_evidence(
         refs.append({"postId": post_id, "quote": quote, "stance": stance_of(ref.get("stance"))})
 
     return refs
-
 
 def _parse_angle(
     item: Any, by_id: dict[str, dict[str, Any]], catalog: list[dict[str, Any]], assignments: dict[str, set[str]]
@@ -168,7 +162,6 @@ def _parse_angle(
         "evidence": refs,
     }
 
-
 def parse_batch(raw: Any, posts: list[dict[str, Any]], catalog: list[dict[str, Any]]) -> dict[str, Any] | None:
     """Phần hợp lệ của câu trả lời AI, hoặc None khi không đọc được (không phải JSON đúng dạng).
 
@@ -199,28 +192,23 @@ def parse_batch(raw: Any, posts: list[dict[str, Any]], catalog: list[dict[str, A
 
     return {"summary": summary_text, "angles": angles}
 
-
 def has_text(content: str | None) -> bool:
     """Caption có chữ thật không (bỏ link, hashtag, @tên rồi cần ít nhất 2 chữ cái liền nhau). Trả về True/False."""
     stripped = re.sub(r"https?://\S+|#\w+|@[\w.]+", " ", content or "")
 
     return bool(re.search(r"[^\W\d_]{2}", stripped))
 
-
 def js_json(value: Any) -> str:
     """JSON.stringify của JS cho dict/chuỗi thường - để id góc băm giống bản TS."""
 
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
-
 
 def angle_id_of(aspect: str, name: str) -> str:
     """Id góc nhìn ổn định theo (khía cạnh, tên đã fold): 24 ký tự đầu của sha256, giống bản TS. Trả về chuỗi."""
 
     return hashlib.sha256(js_json({"aspect": aspect, "name": fold(name)}).encode()).hexdigest()[:24]
 
-
-# --- dọn góc cũ (scripts/tools/review_angles_cleanup.py) ---
-
+# dọn góc cũ (scripts/tools/review_angles_cleanup.py)
 
 def _union_refs(members: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Dẫn chứng của các góc được gộp, bỏ trùng theo id bài (giữ thứ tự gặp đầu tiên)."""
@@ -235,7 +223,6 @@ def _union_refs(members: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
     return refs
 
-
 def _text_or_default(value: Any, limit: int, default: Any) -> Any:
     """Chuỗi AI trả (đã strip, cắt còn `limit` ký tự) khi không rỗng, ngược lại giá trị mặc định."""
 
@@ -243,7 +230,6 @@ def _text_or_default(value: Any, limit: int, default: Any) -> Any:
         return value.strip()[:limit]
 
     return default
-
 
 def _merge_group(
     group: Any,
@@ -286,7 +272,6 @@ def _merge_group(
     for member in members[1:]:
         absorbed.add(member["id"])
 
-
 def merge_groups(angles: list[dict[str, Any]], aspect: str, raw: Any) -> list[dict[str, Any]] | None:
     """Danh sách góc mới sau khi gộp các góc của `aspect` theo nhóm AI trả, hoặc None khi câu trả lời không dùng được.
 
@@ -318,7 +303,6 @@ def merge_groups(angles: list[dict[str, Any]], aspect: str, raw: Any) -> list[di
             result.append(merged.get(angle["id"], angle))
 
     return result
-
 
 def parse_stances(raw: Any, count: int) -> dict[int, str]:
     """{i: stance} hợp lệ từ câu trả lời gắn stance (mục thiếu / lạ bị bỏ, lần chạy sau thử lại)."""

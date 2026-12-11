@@ -71,15 +71,12 @@ TICK_SECONDS = 170
 _PREFIX = f"{REDIS_KEY_PREFIX}review_angles:"
 REVIEW_FOCUS_KEY = f"{_PREFIX}focus"
 
-
-# --- hàm thuần ---
-
+# hàm thuần
 
 def premiere_start(day: str) -> str:
     """Đầu ngày VN theo UTC, dạng posted_at đã lưu (giây, +00:00)."""
 
     return vn_midnight_utc(date.fromisoformat(day)).isoformat(timespec="seconds")
-
 
 def _valid_day(value: Any) -> str | None:
     """Lấy 10 ký tự đầu của value làm ngày YYYY-MM-DD hợp lệ. Trả về chuỗi ngày hoặc None nếu sai định dạng."""
@@ -93,15 +90,12 @@ def _valid_day(value: Any) -> str | None:
     except ValueError:
         return None
 
-
-# --- lưu trữ ---
-
+# lưu trữ
 
 def angles_dir(movie_id: str) -> str:
     """Thư mục R2 chứa state và các trang bài của một phim. Trả về đường dẫn dạng chuỗi."""
 
     return f"analysis/review-angles/v2/{movie_id}"
-
 
 async def read_json(key: str) -> Any:
     """Đọc file JSON từ R2. Trả về None nếu file chưa có; lỗi khác thì raise."""
@@ -113,11 +107,9 @@ async def read_json(key: str) -> Any:
             return None
         raise
 
-
 async def write_json(key: str, value: Any) -> None:
     """Ghi value thành file JSON lên R2. Không trả gì."""
     await lake.put_object(key, json.dumps(value, ensure_ascii=False).encode(), "application/json")
-
 
 def empty_state() -> dict[str, Any]:
     """State rỗng (version 2) cho một phim chưa đọc lô nào. Trả về dict mới."""
@@ -138,7 +130,6 @@ def empty_state() -> dict[str, Any]:
         "angles": [],
     }
 
-
 _movies: dict[str, tuple[float, dict[str, Any] | None]] = {}
 _MOVIE = movies.alias("m")
 _SETTINGS = movie_measure_settings.alias("s")
@@ -150,7 +141,6 @@ _SCAN_BASE = select(_POST.c.id, _POST.c.platform, _POST.c.posted_at).where(
 )
 _SCAN = _SCAN_BASE.order_by(_POST.c.posted_at, _POST.c.id)
 _SCAN_DESC = _SCAN_BASE.order_by(_POST.c.posted_at.desc(), _POST.c.id.desc())
-
 
 async def load_movie(movie_id: str) -> dict[str, Any] | None:
     """Đọc tên phim và ngày Premiere (hoặc ngày khởi chiếu) từ D1, cache 1 giờ. Trả về {"title", "premiereDate"} hoặc None
@@ -181,7 +171,6 @@ async def load_movie(movie_id: str) -> dict[str, Any] | None:
 
     return movie
 
-
 def _available(movie: dict[str, Any] | None) -> bool:
     """Phim đã tới ngày Premiere chưa. Trả về True khi có ngày Premiere và không muộn hơn hôm nay (giờ VN)."""
 
@@ -193,15 +182,12 @@ def _available(movie: dict[str, Any] | None) -> bool:
 
     return movie["premiereDate"] <= vn_day()
 
-
-# --- một lô ---
-
+# một lô
 
 def _iso_utc(moment: datetime) -> str:
     """Đổi thời điểm sang chuỗi ISO UTC chính xác tới giây (cùng dạng posted_at đã lưu). Trả về chuỗi."""
 
     return moment.astimezone(UTC).isoformat(timespec="seconds")
-
 
 def init_marks(state: dict[str, Any], start: str, now: datetime | None = None) -> None:
     """Đặt head/tail/cursor cho state chưa có (state mới, hoặc state của bản một con trỏ trước 16/11/2026)."""
@@ -212,7 +198,6 @@ def init_marks(state: dict[str, Any], start: str, now: datetime | None = None) -
     cursor = state.get("cursor") or _iso_utc(datetime.fromisoformat(start) - timedelta(seconds=1))
     head = max(cursor, start, _iso_utc((now or datetime.now(tz=UTC)) - NEW_WINDOW))
     state.update(cursor=cursor, head=head, tail=head, tailIds=[])
-
 
 async def _next_batch(movie_id: str, start: str, state: dict[str, Any]) -> tuple[list[dict[str, Any]], str]:
     """(bài của lô, "new" | "gap"): bài mới từ head trước, rồi bài về muộn, rồi đọc lùi khoảng cursor..tail."""
@@ -272,7 +257,6 @@ async def _next_batch(movie_id: str, start: str, state: dict[str, Any]) -> tuple
 
     return pending[:BATCH_SIZE], "gap"
 
-
 def mark_read(state: dict[str, Any], metas: list[dict[str, Any]], kind: str) -> None:
     """Dời mốc sau một lô: bài mới đẩy head lên; lô đọc lùi kéo tail xuống (nhớ id các bài đúng giờ tail để không đọc lại)."""
 
@@ -301,7 +285,6 @@ def mark_read(state: dict[str, Any], metas: list[dict[str, Any]], kind: str) -> 
             kept_recent[post_id] = posted_at
     state["recent"] = kept_recent
 
-
 def _words(text: str) -> set[str]:
     """Tách text thành tập từ chữ thường dài hơn 1 ký tự. Trả về set các từ."""
     words = set()
@@ -311,7 +294,6 @@ def _words(text: str) -> set[str]:
             words.add(word)
 
     return words
-
 
 def nearest_angle(angles: list[dict[str, Any]], aspect: str, name: str) -> dict[str, Any] | None:
     """Góc cùng khía cạnh gần tên nhất (trùng nhiều từ nhất, hoà thì góc đã có nhiều bài nhất)."""
@@ -334,7 +316,6 @@ def nearest_angle(angles: list[dict[str, Any]], aspect: str, name: str) -> dict[
 
     return max(same, key=closeness)
 
-
 def _num(value: Any) -> int:
     """Đổi value thành số nguyên không âm; không đổi được thì 0. Trả về int."""
 
@@ -342,7 +323,6 @@ def _num(value: Any) -> int:
         return max(0, int(value or 0))
     except TypeError, ValueError:
         return 0
-
 
 def youtube_caption(content: str, transcript: str | None) -> str:
     """Video YouTube: tiêu đề + mô tả (cắt) + đoạn đầu transcript - phần người nói mới là nội dung review."""
@@ -353,12 +333,10 @@ def youtube_caption(content: str, transcript: str | None) -> str:
 
     return text
 
-
 async def _transcripts(external_ids: list[str]) -> dict[str, str]:
     """{external_id: transcript} của video YouTube (post_transcripts). Lỗi / chưa có bảng thì rỗng - vẫn đọc tiêu đề."""
 
     return await load_transcripts("youtube", external_ids, TRANSCRIPT_CHARS)
-
 
 async def _load_posts(movie_id: str, ids: list[str]) -> list[dict[str, Any]]:
     """Đọc nội dung các bài (theo id) của phim từ D1, kèm transcript YouTube, dựng thành dòng bài cho trang Review Angles.
@@ -448,7 +426,6 @@ async def _load_posts(movie_id: str, ids: list[str]) -> list[dict[str, Any]]:
 
     return sorted(result, key=lambda post: post.get("postedAt") or "")
 
-
 def _angles_catalog(state: dict[str, Any]) -> list[dict[str, Any]]:
     """Danh mục góc nhìn đã có gửi kèm cho model: mô tả cắt ngắn và số bài, để model biết góc đã nói về ý gì mà tái sử
     dụng, thay vì chỉ thấy tên. Trả về list dict."""
@@ -467,7 +444,6 @@ def _angles_catalog(state: dict[str, Any]) -> list[dict[str, Any]]:
 
     return catalog
 
-
 def _batch_cache_key(movie_id: str, catalog: list[dict[str, Any]], readable: list[dict[str, Any]]) -> str:
     """Khoá cache Redis của một lô theo nội dung (phim, danh mục góc, caption từng bài). Trả về chuỗi khoá."""
     cache_posts = []
@@ -477,7 +453,6 @@ def _batch_cache_key(movie_id: str, catalog: list[dict[str, Any]], readable: lis
     payload = js_json({"movieId": movie_id, "catalog": catalog, "posts": cache_posts})
 
     return f"{_PREFIX}batch:" + hashlib.sha256(payload.encode()).hexdigest()
-
 
 def _batch_user_prompt(movie: dict[str, Any], catalog: list[dict[str, Any]], readable: list[dict[str, Any]]) -> str:
     """Dựng prompt người dùng (JSON) gửi model: phim, khía cạnh, góc đã có và các bài của lô. Trả về chuỗi JSON."""
@@ -508,7 +483,6 @@ def _batch_user_prompt(movie: dict[str, Any], catalog: list[dict[str, Any]], rea
         },
         ensure_ascii=False,
     )
-
 
 async def _ask_angles(
     movie_id: str,
@@ -560,7 +534,6 @@ async def _ask_angles(
     logger.warning("review_angles_batch_skipped", movie_id=movie_id, first_post=first_meta_id)
 
     return answer, True, tokens, False
-
 
 def _add_angles_to_state(
     state: dict[str, Any], answer: dict[str, Any], readable: list[dict[str, Any]], page: int
@@ -623,7 +596,6 @@ def _add_angles_to_state(
                 }
             )
 
-
 def _count_analyzed_posts(state: dict[str, Any], posts: list[dict[str, Any]]) -> None:
     """Cộng số bài đã đọc theo nền tảng và ghi nhớ khoá nguồn (kênh) mới vào state. Không trả gì."""
 
@@ -636,7 +608,6 @@ def _count_analyzed_posts(state: dict[str, Any], posts: list[dict[str, Any]]) ->
             sources = state["sources"].setdefault(platform, [])
             if source_key not in sources:
                 sources.append(source_key)
-
 
 async def analyze_next_batch(movie_id: str) -> dict[str, Any]:
     """Đọc tiếp MỘT lô bài Premiere của phim (khoá Redis chống chạy trùng): lấy lô kế tiếp theo thứ tự đầu/khe, hỏi AI
@@ -712,9 +683,7 @@ async def analyze_next_batch(movie_id: str) -> dict[str, Any]:
     finally:
         await redis.delete(lock_key)
 
-
-# --- lượt chạy ---
-
+# lượt chạy
 
 async def _add_tokens(movie_id: str, tokens: int) -> int:
     """Cộng token đã dùng cho phim vào bộ đếm Redis (tokens = 0 thì chỉ đọc). Trả về tổng token tới giờ."""
@@ -723,7 +692,6 @@ async def _add_tokens(movie_id: str, tokens: int) -> int:
         return int(await get_redis_client().get(f"{_PREFIX}tokens:{movie_id}") or 0)
 
     return int(await get_redis_client().incrby(f"{_PREFIX}tokens:{movie_id}", tokens))
-
 
 async def _active_movies() -> list[str]:
     """Id các phim đang bật có ngày mở trong ACTIVE_DAYS ngày gần đây (mới nhất trước), cache Redis 30 phút. Trả về list id."""
@@ -750,7 +718,6 @@ async def _active_movies() -> list[str]:
         await redis.set(f"{_PREFIX}active", json.dumps(ids), ex=1800)
 
     return ids
-
 
 async def run_focus(focus: dict[str, Any]) -> dict[str, Any]:
     """Đọc liên tục các lô của phim ưu tiên tới FOCUS_TICK_SECONDS, dừng khi hết bài hoặc hết ngân sách token (khi đó xoá
@@ -780,7 +747,6 @@ async def run_focus(focus: dict[str, Any]) -> dict[str, Any]:
         read += result["read"]
 
     return {"focus": movie_id, "used": used, "batches": batches, "read": read}
-
 
 async def run_tick() -> dict[str, Any] | None:
     """Một lượt: phim ưu tiên thì đọc liên tục tới FOCUS_TICK_SECONDS; không thì một lô của phim kế tiếp (xoay vòng)."""
@@ -834,7 +800,6 @@ async def run_tick() -> dict[str, Any] | None:
         summary["skipped"] = done[-1]["skipped"]
 
     return summary
-
 
 async def _one_rotation_step(redis: Any) -> dict[str, Any] | None:
     """Một lô của phim kế tiếp có bài chưa đọc (thử tối đa 4 phim). None khi không phim nào có việc."""

@@ -7,10 +7,9 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-# --- Cấu hình Omar API (dev.omar-thing.site) --------------------------------
+# Cấu hình Omar API (dev.omar-thing.site)
 # Dùng cho crawl video/hashtag thay vì spider-hub khi toggle bật trên dashboard.
 # API key được đọc từ D1 (bảng omar_api_settings), không từ env.
-
 
 class DiscoverySettings(BaseModel):
     """Công tắc AI tự thêm nguồn cào (hashtag TikTok, câu tìm kiếm FB/Threads, trang nguồn FB) - xem
@@ -19,10 +18,8 @@ class DiscoverySettings(BaseModel):
     enabled: bool
     updated_at: datetime | None = None
 
-
 class DiscoverySettingsUpdate(BaseModel):
     enabled: bool
-
 
 class OmarApiSettingsOut(BaseModel):
     # Có api_key hay chưa - không bao giờ trả về key thô.
@@ -37,7 +34,6 @@ class OmarApiSettingsOut(BaseModel):
     key_valid: bool | None = None
     usage: dict[str, Any] | None = None
     updated_at: datetime | None = None
-
 
 class OmarApiSettingsUpdate(BaseModel):
     api_key: str | None = Field(default=None, max_length=500)

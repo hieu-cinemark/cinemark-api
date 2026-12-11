@@ -19,7 +19,6 @@ from app.repositories.d1.tables import ai_accuracy_runs, ai_providers, ai_settin
 
 _ai_settings_seeded = False
 
-
 async def _run(stmt: Any) -> list[dict[str, Any]]:
     rows = await d1_exec(stmt, database="config", timeout=15.0)
 
@@ -28,10 +27,8 @@ async def _run(stmt: Any) -> list[dict[str, Any]]:
 
     return rows
 
-
 def _now() -> str:
     return datetime.now(UTC).isoformat()
-
 
 def to_datetime(value: Any) -> datetime | None:
     if not value:
@@ -39,7 +36,6 @@ def to_datetime(value: Any) -> datetime | None:
     parsed = datetime.fromisoformat(str(value))
 
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
-
 
 def _json(value: Any) -> Any:
     if isinstance(value, str):
@@ -49,7 +45,6 @@ def _json(value: Any) -> Any:
             return {}
 
     return value if value is not None else {}
-
 
 async def seed_ai_settings_row() -> None:
     """Gieo dòng ai_settings (id=1) nếu chưa có, một lần mỗi tiến trình. Đây là dữ liệu mặc định, không phải DDL."""
@@ -61,14 +56,11 @@ async def seed_ai_settings_row() -> None:
     await _run(seed.on_conflict_do_nothing(index_elements=["id"]))
     _ai_settings_seeded = True
 
-
 def reset_for_tests() -> None:
     global _ai_settings_seeded
     _ai_settings_seeded = False
 
-
-# --- ai_settings ---------------------------------------------------------------------------------------------------
-
+# ai_settings
 
 def _settings_row(row: dict[str, Any]) -> dict[str, Any]:
     return {
@@ -79,7 +71,6 @@ def _settings_row(row: dict[str, Any]) -> dict[str, Any]:
         "updated_at": to_datetime(row["updated_at"]),
     }
 
-
 _SETTINGS_COLUMNS = (
     ai_settings.c.id,
     ai_settings.c.enabled,
@@ -88,18 +79,15 @@ _SETTINGS_COLUMNS = (
     ai_settings.c.updated_at,
 )
 
-
 async def get_ai_settings() -> dict[str, Any] | None:
     await seed_ai_settings_row()
     rows = await _run(select(*_SETTINGS_COLUMNS).where(ai_settings.c.id == 1))
 
     return _settings_row(rows[0]) if rows else None
 
-
 async def set_active_ai_provider(key: str) -> None:
     await seed_ai_settings_row()
     await _run(update(ai_settings).where(ai_settings.c.id == 1).values(active_provider=key, updated_at=_now()))
-
 
 async def upsert_ai_settings(*, enabled_flag: bool, prompts: dict[str, str]) -> dict[str, Any]:
     await seed_ai_settings_row()
@@ -133,7 +121,7 @@ async def upsert_config_value(key: str, value: str) -> None:
     )
 
 
-# --- ai_providers --------------------------------------------------------------------------------------------------
+# ai_providers
 
 _PROVIDER_COLUMNS = (
     ai_providers.c.key,
@@ -144,20 +132,16 @@ _PROVIDER_COLUMNS = (
     ai_providers.c.updated_at,
 )
 
-
 def _provider_row(row: dict[str, Any]) -> dict[str, Any]:
     return {**row, "updated_at": to_datetime(row["updated_at"])}
 
-
 async def list_ai_providers() -> list[dict[str, Any]]:
     return [_provider_row(r) for r in await _run(select(*_PROVIDER_COLUMNS).order_by(ai_providers.c.key))]
-
 
 async def get_ai_provider(key: str) -> dict[str, Any] | None:
     rows = await _run(select(*_PROVIDER_COLUMNS).where(ai_providers.c.key == key))
 
     return _provider_row(rows[0]) if rows else None
-
 
 async def upsert_ai_provider(key: str, fields: dict[str, str]) -> dict[str, Any]:
     """fields: chỉ các cột cần ghi (base_url, model, và api_key/reasoning_effort khi có) - cột vắng giữ nguyên."""
@@ -169,15 +153,12 @@ async def upsert_ai_provider(key: str, fields: dict[str, str]) -> dict[str, Any]
 
     return _provider_row((await _run(stmt))[0])
 
-
 async def delete_ai_provider(key: str) -> bool:
     rows = await _run(delete(ai_providers).where(ai_providers.c.key == key).returning(ai_providers.c.key))
 
     return bool(rows)
 
-
-# --- ai_accuracy_runs ----------------------------------------------------------------------------------------------
-
+# ai_accuracy_runs
 
 async def insert_accuracy_run(*, labeled_at: str, sample_size: int, metrics: dict[str, Any], note: str | None) -> None:
     await _run(
@@ -189,7 +170,6 @@ async def insert_accuracy_run(*, labeled_at: str, sample_size: int, metrics: dic
             created_at=_now(),
         )
     )
-
 
 async def get_latest_accuracy_run() -> dict[str, Any] | None:
     cols = ai_accuracy_runs.c
@@ -211,9 +191,7 @@ async def get_latest_accuracy_run() -> dict[str, Any] | None:
         "created_at": to_datetime(row["created_at"]),
     }
 
-
-# --- proxy_settings ------------------------------------------------------------------------------------------------
-
+# proxy_settings
 
 async def get_proxy_settings() -> dict[str, Any] | None:
     rows = await _run(select(proxy_settings.c.settings, proxy_settings.c.updated_at).where(proxy_settings.c.id == 1))
@@ -222,7 +200,6 @@ async def get_proxy_settings() -> dict[str, Any] | None:
         return None
 
     return {"settings": _json(rows[0]["settings"]), "updated_at": to_datetime(rows[0]["updated_at"])}
-
 
 async def upsert_proxy_settings(values: dict[str, Any]) -> dict[str, Any]:
     now = _now()
