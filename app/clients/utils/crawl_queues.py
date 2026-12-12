@@ -11,6 +11,7 @@ lý (việc đang chạy) - bên này không đụng tới.
 | PUBLIC_PAGES_FACEBOOK | crawl_public_pages:facebook | đọc page Facebook không đăng nhập | `_run_public_pages_worker` |
 | PUBLIC_PAGES_THREADS | crawl_public_pages:threads | đọc kênh Threads không đăng nhập | `_run_threads_channel_worker` |
 | YOUTUBE_QUEUE_KEYS | crawl_youtube:search / :comments / :processing | YouTube tìm kiếm / bình luận | `_run_youtube_lane` |
+| TIKTOK_QUEUE | crawl_tiktok:queue (+ :processing:<instance> mỗi tiến trình một danh sách) | TikTok mọi loại job (vòng Kafka chuyển sang) | `run_tiktok_lane` |
 | THREADS_PROFILES | threads:profile_queue | hồ sơ kênh Threads (cinemark-api tự đọc) | (không) |
 
 Hai topic Kafka (`crawl_requests`, `crawl_requests.facebook_public_comments`) khai ở `app/clients/kafka.py`.
@@ -26,4 +27,8 @@ PUBLIC_PAGES_FACEBOOK = f"{REDIS_KEY_PREFIX}crawl_public_pages:facebook"
 PUBLIC_PAGES_THREADS = f"{REDIS_KEY_PREFIX}crawl_public_pages:threads"
 # Gồm cả khoá đang chạy: nhịp YouTube liên tục coi việc đang chạy là chưa rảnh (public_continuous).
 YOUTUBE_QUEUE_KEYS = tuple(f"{REDIS_KEY_PREFIX}crawl_youtube:{name}" for name in ("search", "comments", "processing"))
+# TikTok (12/12/2026): hàng chờ + các danh sách đang chạy. Danh sách đang chạy riêng theo instance của spider-hub
+# (`crawl_tiktok:queue:processing:<INSTANCE_ID>`, cộng khoá chung cũ không hậu tố) nên bên này quét theo mẫu, không biết trước tên.
+TIKTOK_QUEUE = f"{REDIS_KEY_PREFIX}crawl_tiktok:queue"
+TIKTOK_PROCESSING_PATTERN = f"{TIKTOK_QUEUE}:processing*"
 THREADS_PROFILES = f"{REDIS_KEY_PREFIX}threads:profile_queue"

@@ -47,10 +47,12 @@ _SCAN_COUNT = 5000
 
 
 async def _running_keys(client: Any, platform: str) -> list[str]:
-    """Key "đang chạy" của nền tảng. Chỉ Facebook có key phụ (làn, comment ẩn danh, cào page) nên nền tảng khác không phải quét."""
+    """Key "đang chạy" của nền tảng. Facebook (làn, comment ẩn danh, cào page), YouTube và TikTok (mỗi làn một key) có key phụ nên phải
+    quét; nền tảng khác chỉ có một key."""
     base = f"{REDIS_KEY_PREFIX}crawl_job:{platform}"
 
-    if platform not in ("facebook", "youtube"):  # YouTube: mỗi làn một key crawl_job:youtube:lane<N>
+    # YouTube / TikTok: mỗi làn một key crawl_job:<platform>:lane<N> (TikTok đánh số làn từ 1)
+    if platform not in ("facebook", "youtube", "tiktok"):
         return [base]
     extra = [key async for key in client.scan_iter(match=f"{base}:*", count=_SCAN_COUNT)]
 

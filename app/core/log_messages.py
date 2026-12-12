@@ -240,6 +240,7 @@ MESSAGES: dict[str, str] = {
     "scraper_run_triggered": "Đã kích hoạt cào",
     "scraper_stop_requested": "Có yêu cầu dừng cào",
     "telegram_send_failed": "Gửi Telegram thất bại",
+    "tiktok_continuous_queued": "TikTok: đã xếp hàng chạy liên tục",
     "tracked_posts_failed": "Cào lại bài theo dõi thất bại",
     "tracked_posts_firing": "Đến giờ cào lại bài theo dõi",
     "tracked_posts_refreshed": "Đã làm mới bài theo dõi",

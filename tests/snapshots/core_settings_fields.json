@@ -448,6 +448,22 @@
       "alias": null,
       "validation_alias": "None"
     },
+    "tiktok_continuous_batch": {
+      "annotation": "<class 'int'>",
+      "default": "8",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "tiktok_continuous_min_gap_hours": {
+      "annotation": "<class 'float'>",
+      "default": "3",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
     "threads_channels_auto_add": {
       "annotation": "<class 'int'>",
       "default": "20",

@@ -43,10 +43,15 @@ class CrawlSettings(BaseModel):
     #   (giống facebook_public_pages_min_gap_minutes của page Facebook);
     # - YouTube: hàng đợi tìm kiếm + bình luận đều trống thì mỗi nhịp scheduler xếp youtube_continuous_batch phim chạy lâu
     #   nhất, mỗi phim cách lần trước ít nhất youtube_continuous_min_gap_hours giờ.
-    # Bật/tắt từng loại ở dashboard (proxy_settings: youtube_continuous, threads_channels_continuous).
+    # - TikTok: hàng đợi crawl_tiktok:queue, các danh sách đang chạy và khoá job đang chạy đều trống thì mỗi nhịp xếp tìm kiếm cho
+    #   tiktok_continuous_batch từ khoá được xếp lâu nhất, mỗi từ khoá cách lần trước ít nhất tiktok_continuous_min_gap_hours giờ.
+    # Bật/tắt từng loại ở dashboard (proxy_settings: youtube_continuous, tiktok_continuous, threads_channels_continuous).
     threads_channels_min_gap_minutes: int = 60
     youtube_continuous_batch: int = 3
     youtube_continuous_min_gap_hours: float = 3
+    # Mặc định đủ lấp các làn TikTok (TIKTOK_MAX_LANES = 4, mỗi từ khoá một job; dư để làn không chờ giữa hai nhịp).
+    tiktok_continuous_batch: int = 8
+    tiktok_continuous_min_gap_hours: float = 3
 
     # Tự thêm tác giả Threads có nhiều bài liên quan (mỗi ngày, không dùng AI); 0 = tắt.
     threads_channels_auto_add: int = 20

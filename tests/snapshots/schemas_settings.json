@@ -2418,6 +2418,11 @@
           "title": "Youtube Continuous",
           "type": "boolean"
         },
+        "tiktok_continuous": {
+          "default": true,
+          "title": "Tiktok Continuous",
+          "type": "boolean"
+        },
         "threads_channels_continuous": {
           "default": true,
           "title": "Threads Channels Continuous",
@@ -3072,6 +3077,11 @@
             "youtube_continuous": {
               "default": true,
               "title": "Youtube Continuous",
+              "type": "boolean"
+            },
+            "tiktok_continuous": {
+              "default": true,
+              "title": "Tiktok Continuous",
               "type": "boolean"
             },
             "threads_channels_continuous": {

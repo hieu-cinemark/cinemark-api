@@ -77,6 +77,7 @@ class ProxySettings(BaseModel):
     # kênh Threads không đăng nhập (crawl/threads_channels.py).
     tiktok_combine_search: bool = True
     youtube_continuous: bool = True
+    tiktok_continuous: bool = True
     threads_channels_continuous: bool = True
     # spider-hub consumer/jobs/youtube.py lấy transcript cho video mới (lưu post_transcripts, dùng khi lọc liên quan).
     youtube_transcripts: bool = True

@@ -83,6 +83,7 @@ TICKS: list[tuple[str, Callable[[], Awaitable[None]], bool]] = [
     ("public_pages", fill_public_pages_queue, False),
     ("threads_channels", threads_channels.fill_queue, False),
     ("youtube_continuous", public_continuous.youtube_idle_tick, False),
+    ("tiktok_continuous", public_continuous.tiktok_idle_tick, False),
     ("hashtag", discovery.hashtag_tick, False),
     ("omar", omar.omar_tick, False),
     ("omar_hashtag_stats", omar.hashtag_stats_tick, False),

@@ -200,7 +200,7 @@ def test_queue_label_and_search_first_ordering(monkeypatch):
     assert [item["id"] for item in asyncio.run(task_queue.snapshot())["queued"]] == ["s1", "s2", "p", "c"]
 
 
-def test_only_facebook_scans_for_running_keys_and_uses_a_large_count():
+def test_only_platforms_with_lane_keys_scan_for_running_keys_and_use_a_large_count():
     from app.services.crawl.queue import crawl_jobs
 
     calls = []
@@ -215,7 +215,7 @@ def test_only_facebook_scans_for_running_keys_and_uses_a_large_count():
 
             return keys()
 
-    assert len(asyncio.run(crawl_jobs._running_keys(Client(), "tiktok"))) == 1
+    assert len(asyncio.run(crawl_jobs._running_keys(Client(), "threads"))) == 1
     assert calls == []
     keys = asyncio.run(crawl_jobs._running_keys(Client(), "facebook"))
     assert keys[1:] == ["a:public_page:15", "b:lane1"]

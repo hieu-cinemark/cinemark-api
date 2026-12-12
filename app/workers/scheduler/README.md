@@ -31,10 +31,10 @@ Một nhịp là hàm `async def <tên>_tick() -> None`. Nó tự quyết địn
 | `await core.claim(tên, giây)` (khoá Redis có hạn) | Việc chạy mỗi N giây, và chỉ một tiến trình chạy | `attack.comment_hourly_tick`, `ops.*` |
 | Mốc thời gian trong bộ nhớ (`_last_run`) | Job AI nhiều chu kỳ trong một file | `ai_jobs.ai_jobs_tick` |
 
-Danh sách nhịp (thứ tự = thứ tự chạy mỗi vòng): `crawl`, `cleanup`, `comments`, `public_pages`, `threads_channels`, `youtube_continuous`,
+Danh sách nhịp (thứ tự = thứ tự chạy mỗi vòng): `crawl`, `cleanup`, `comments`, `public_pages`, `threads_channels`, `youtube_continuous`, `tiktok_continuous`,
 `hashtag`, `omar`, `trend_posts`, `watch_pages`, `channel_profiles`, `comment_completions`, `ops_alerts`,
 `health_checks`, `tracked_posts`, `ai_jobs`, `ai_runtime`, `report_schedule`, `news`, `stats_reconcile`, `deep_crawl`, `comment_hourly`,
-`attack_detect`. Ba nhịp `public_pages`, `threads_channels`, `youtube_continuous` có phần việc nằm ngoài thư mục này (`app/services/crawl/`).
+`attack_detect`. Bốn nhịp `public_pages`, `threads_channels`, `youtube_continuous`, `tiktok_continuous` có phần việc nằm ngoài thư mục này (`app/services/crawl/`).
 
 ## Muốn sửa / thêm thì
 
