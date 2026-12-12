@@ -54,6 +54,18 @@
           "default": "",
           "title": "User Agent",
           "type": "string"
+        },
+        "pool_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pool Id"
         }
       },
       "required": [
@@ -63,7 +75,9 @@
       "title": "AccountCreate",
       "type": "object"
     },
-    "field_validators": [],
+    "field_validators": [
+      "_blank_pool_is_none"
+    ],
     "model_validators": []
   },
   "AccountCredentialsOut": {
@@ -256,6 +270,18 @@
           "default": null,
           "title": "Last Used At"
         },
+        "pool_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pool Id"
+        },
         "secrets_set": {
           "items": {
             "type": "string"
@@ -413,12 +439,26 @@
           ],
           "default": null,
           "title": "User Agent"
+        },
+        "pool_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pool Id"
         }
       },
       "title": "AccountUpdate",
       "type": "object"
     },
-    "field_validators": [],
+    "field_validators": [
+      "_blank_pool_is_none"
+    ],
     "model_validators": []
   },
   "AiActiveProviderUpdate": {
@@ -1435,6 +1475,18 @@
           },
           "title": "Rows",
           "type": "array"
+        },
+        "pool_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pool Id"
         }
       },
       "required": [
@@ -1445,7 +1497,9 @@
       "title": "ImportCommitRequest",
       "type": "object"
     },
-    "field_validators": [],
+    "field_validators": [
+      "_blank_pool_is_none"
+    ],
     "model_validators": []
   },
   "ImportCommitResponse": {
@@ -1459,11 +1513,16 @@
         "failed": {
           "title": "Failed",
           "type": "integer"
+        },
+        "without_pool": {
+          "title": "Without Pool",
+          "type": "integer"
         }
       },
       "required": [
         "created",
-        "failed"
+        "failed",
+        "without_pool"
       ],
       "title": "ImportCommitResponse",
       "type": "object"
@@ -1818,6 +1877,18 @@
           ],
           "default": null,
           "title": "Provider Ref"
+        },
+        "pool_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pool Id"
         }
       },
       "required": [
@@ -1827,6 +1898,7 @@
       "type": "object"
     },
     "field_validators": [
+      "_blank_pool_is_none",
       "_clean_credentials"
     ],
     "model_validators": []
@@ -1985,6 +2057,18 @@
           ],
           "default": null,
           "title": "Provider Last Status"
+        },
+        "pool_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pool Id"
         }
       },
       "required": [
@@ -2241,6 +2325,18 @@
           "minimum": 1,
           "title": "Tiktok Comments Max Attempts",
           "type": "integer"
+        },
+        "tiktok_comment_max_segments": {
+          "default": 2,
+          "maximum": 20,
+          "minimum": 0,
+          "title": "Tiktok Comment Max Segments",
+          "type": "integer"
+        },
+        "tiktok_comments_android_mode": {
+          "default": true,
+          "title": "Tiktok Comments Android Mode",
+          "type": "boolean"
         },
         "lanes_total": {
           "default": 16,
@@ -2885,6 +2981,18 @@
               "minimum": 1,
               "title": "Tiktok Comments Max Attempts",
               "type": "integer"
+            },
+            "tiktok_comment_max_segments": {
+              "default": 2,
+              "maximum": 20,
+              "minimum": 0,
+              "title": "Tiktok Comment Max Segments",
+              "type": "integer"
+            },
+            "tiktok_comments_android_mode": {
+              "default": true,
+              "title": "Tiktok Comments Android Mode",
+              "type": "boolean"
             },
             "lanes_total": {
               "default": 16,
@@ -3543,12 +3651,25 @@
           ],
           "default": null,
           "title": "Provider Ref"
+        },
+        "pool_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pool Id"
         }
       },
       "title": "ProxyUpdate",
       "type": "object"
     },
     "field_validators": [
+      "_blank_pool_is_none",
       "_clean_credentials"
     ],
     "model_validators": []

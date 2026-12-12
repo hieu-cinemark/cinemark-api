@@ -48,6 +48,7 @@ from app.schemas.settings import (
 )
 from app.services.accounts.account_health import evaluate_account_health
 from app.services.accounts.config_db import d1_accounts as accounts_db
+from app.services.accounts.config_db import d1_pools as pools_db
 from app.services.accounts.config_db import proxy_settings as proxy_settings_db
 from app.services.accounts.config_db import schedules as schedules_db
 from app.services.accounts.platform_token import account_key as _account_key
@@ -68,6 +69,9 @@ async def list_accounts(platform: str | None = Query(default=None)) -> list[Acco
 async def create_account(payload: AccountCreate) -> AccountOut:
     fields = with_user_agent(payload.model_dump())
     refuse_bad_cookie(fields["platform"], fields["account_id"], fields.get("cookie") or "")
+
+    if fields.get("pool_id"):
+        await pools_db.ensure_pool_matches(fields["pool_id"], fields["platform"])
     row = await accounts_db.create_account(fields)
     await record_cookie_saved(row)
 
@@ -88,6 +92,15 @@ async def update_account(account_id: int, payload: AccountUpdate) -> AccountOut:
     # đang lưu. Form sửa nhận cookie đã tách UA (get_account_credentials), nên cookie mới gửi lên mà không kèm UA thì
     # giữ UA đang lưu.
     user_agent = (changes.pop("user_agent", None) or "").strip()
+
+    if changes.get("pool_id"):
+        pool_account = await accounts_db.get_account(account_id)
+
+        if pool_account is None:
+            raise NotFoundError(
+                f"Account {account_id} not found.", error_code="account_not_found", params={"account_id": account_id}
+            )
+        await pools_db.ensure_pool_matches(changes["pool_id"], pool_account["platform"])
 
     if user_agent or "cookie" in changes:
         current = await accounts_db.get_account(account_id)
@@ -304,14 +317,34 @@ async def list_proxies(platform: str | None = Query(default=None)) -> list[Proxy
 
 @router.post("/proxies", response_model=ProxyOut)
 async def create_proxy(payload: ProxyCreate) -> ProxyOut:
-    row = await accounts_db.create_proxy(payload.model_dump())
+    fields = payload.model_dump()
+
+    if fields.get("pool_id"):
+        await pools_db.ensure_pool_matches(fields["pool_id"], fields["platform"])
+    row = await accounts_db.create_proxy(fields)
 
     return ProxyOut(**row)
 
 
 @router.patch("/proxies/{proxy_id}", response_model=ProxyOut)
 async def update_proxy(proxy_id: int, payload: ProxyUpdate) -> ProxyOut:
-    row = await accounts_db.update_proxy(proxy_id, payload.model_dump(exclude_unset=True))
+    changes = payload.model_dump(exclude_unset=True)
+
+    if "pool_id" in changes or "platform" in changes:
+        current = await accounts_db.get_proxy(proxy_id)
+
+        if current is None:
+            raise NotFoundError(
+                f"Proxy {proxy_id} not found", error_code="proxy_not_found", params={"proxy_id": proxy_id}
+            )
+        new_platform = changes.get("platform") or current["platform"]
+
+        if changes.get("pool_id"):
+            await pools_db.ensure_pool_matches(changes["pool_id"], new_platform)
+        elif "pool_id" not in changes and current.get("pool_id") and new_platform != current["platform"]:
+            # Đổi nền tảng mà pool cũ thuộc nền tảng khác: gỡ proxy khỏi pool để không lệch quy tắc "cùng nền tảng".
+            changes["pool_id"] = None
+    row = await accounts_db.update_proxy(proxy_id, changes)
 
     return ProxyOut(**row)
 

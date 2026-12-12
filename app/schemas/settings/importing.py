@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 
 from app.core.constants import ImportTarget
+from app.schemas.settings.accounts import _clean_pool_id
 
 # Import tài khoản/proxy có AI hỗ trợ - xem app/ai/tasks/import_parser.py
 
@@ -25,8 +26,16 @@ class ImportCommitRequest(BaseModel):
     target: ImportTarget
     platform: str
     rows: list[dict[str, Any]]
+    # Pool gán cho mọi tài khoản/proxy nhập vào (cùng nền tảng); không gửi = không gán pool.
+    pool_id: str | None = None
+
+    @field_validator("pool_id")
+    @classmethod
+    def _blank_pool_is_none(cls, value):
+        return _clean_pool_id(value)
 
 
 class ImportCommitResponse(BaseModel):
     created: int
     failed: int
+    without_pool: int

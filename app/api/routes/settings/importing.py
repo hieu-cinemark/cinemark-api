@@ -15,6 +15,7 @@ from app.schemas.settings import (
     ImportParseResponse,
 )
 from app.services.accounts.config_db.d1_accounts import create_account, create_proxy
+from app.services.accounts.config_db.d1_pools import ensure_pool_matches
 
 logger = get_logger(__name__)
 router = APIRouter(prefix="/settings", tags=["settings"])
@@ -52,13 +53,22 @@ async def import_commit(payload: ImportCommitRequest) -> ImportCommitResponse:
     nhận. Ghi từng dòng bằng create_account/create_proxy (cùng đường cột được cho phép
     mà form thêm tài khoản/proxy thông thường dùng, xem config_db/accounts.py) - dòng nào
     lỗi (ví dụ account_id trùng) thì bỏ qua, không làm hỏng phần còn lại của lô."""
+    # Pool phải tồn tại và cùng nền tảng - kiểm tra một lần trước khi ghi bất kỳ dòng nào.
+    if payload.pool_id:
+        await ensure_pool_matches(payload.pool_id, payload.platform)
     created = 0
     failed = 0
+    without_pool = 0
 
     for row in payload.rows:
         # Giữ "enabled" mà người vận hành đã đặt rõ khi sửa bản xem trước /import/parse (ví
         # dụ bỏ chọn một dòng đáng ngờ) - chỉ mặc định True khi dòng không có trường này.
         fields = {**row, "platform": payload.platform, "enabled": row.get("enabled", True)}
+        # Bỏ pool_id lẫn trong dòng thô (chưa được kiểm tra); chỉ pool_id đã validate ở payload mới được dùng.
+        fields.pop("pool_id", None)
+
+        if payload.pool_id:
+            fields["pool_id"] = payload.pool_id
 
         try:
             if payload.target == "accounts":
@@ -70,8 +80,11 @@ async def import_commit(payload: ImportCommitRequest) -> ImportCommitResponse:
             else:
                 await create_proxy(fields)
             created += 1
+
+            if not payload.pool_id:
+                without_pool += 1
         except Exception as exc:  # noqa: BLE001 - một dòng nhập lỗi chỉ tính vào số dòng thất bại, các dòng khác vẫn lưu
             logger.warning("import_commit_row_failed", target=payload.target, error=exc)
             failed += 1
 
-    return ImportCommitResponse(created=created, failed=failed)
+    return ImportCommitResponse(created=created, failed=failed, without_pool=without_pool)

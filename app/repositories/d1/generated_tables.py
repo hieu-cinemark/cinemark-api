@@ -1636,6 +1636,7 @@ platform_accounts = Table(
     Column("consecutive_failures", Integer, nullable=False),
     Column("last_used_at", Text),
     Column("nurture_only", Integer, nullable=False),
+    Column("pool_id", Text),
 )
 
 platform_proxies = Table(
@@ -1657,6 +1658,18 @@ platform_proxies = Table(
     Column("ip_type", Text, nullable=False),
     Column("provider_key", Text),
     Column("provider_ref", Text),
+    Column("pool_id", Text),
+)
+
+proxy_pools = Table(
+    "proxy_pools",
+    config_metadata,
+    Column("id", Text, primary_key=True),
+    Column("name", Text, nullable=False),
+    Column("platform", Text, nullable=False),
+    Column("note", Text),
+    Column("created_at", Text, nullable=False),
+    Column("updated_at", Text, nullable=False),
 )
 
 proxy_providers = Table(
@@ -1814,6 +1827,7 @@ TABLE_DATABASE = {
     "omar_api_settings": "config",
     "platform_accounts": "config",
     "platform_proxies": "config",
+    "proxy_pools": "config",
     "proxy_providers": "config",
     "proxy_settings": "config",
     "config_settings": "config",

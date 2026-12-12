@@ -134,6 +134,7 @@ CONFIG_SCHEMA = (
     consecutive_failures INTEGER DEFAULT 0 NOT NULL,
     last_used_at TEXT,
     nurture_only INTEGER DEFAULT 0 NOT NULL,
+    pool_id TEXT,
     PRIMARY KEY (id)
 )""",
     """CREATE TABLE platform_proxies (
@@ -153,6 +154,16 @@ CONFIG_SCHEMA = (
     ip_type TEXT DEFAULT 'unknown' NOT NULL,
     provider_key TEXT,
     provider_ref TEXT,
+    pool_id TEXT,
+    PRIMARY KEY (id)
+)""",
+    """CREATE TABLE proxy_pools (
+    id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    platform TEXT NOT NULL,
+    note TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
     PRIMARY KEY (id)
 )""",
     """CREATE TABLE proxy_providers (
@@ -182,6 +193,9 @@ CONFIG_SCHEMA = (
     """CREATE INDEX cleanup_run_history_started_at_idx ON cleanup_run_history (started_at)""",
     """CREATE INDEX platform_accounts_platform_idx ON platform_accounts (platform)""",
     """CREATE INDEX platform_proxies_platform_idx ON platform_proxies (platform)""",
+    """CREATE INDEX platform_accounts_pool_idx ON platform_accounts (pool_id)""",
+    """CREATE INDEX platform_proxies_pool_idx ON platform_proxies (pool_id)""",
+    """CREATE UNIQUE INDEX proxy_pools_platform_name_unique ON proxy_pools (platform, name)""",
 )
 
 

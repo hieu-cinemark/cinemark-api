@@ -387,6 +387,26 @@ ERROR_CATALOG: dict[str, dict[str, str]] = {
         "vi": "Không tìm thấy proxy {proxy_id}.",
         "en": "Proxy {proxy_id} not found",
     },
+    "proxy_pool_member_not_found": {
+        "vi": "Không tìm thấy thành viên pool: tài khoản {account_ids}, proxy {proxy_ids}.",
+        "en": "Pool members not found: accounts {account_ids}, proxies {proxy_ids}",
+    },
+    "proxy_pool_member_platform_mismatch": {
+        "vi": "Thành viên không thuộc nền tảng {platform} của pool: tài khoản {account_ids}, proxy {proxy_ids}.",
+        "en": "Members are not on platform {platform}: accounts {account_ids}, proxies {proxy_ids}",
+    },
+    "proxy_pool_name_duplicate": {
+        "vi": "Nền tảng {platform} đã có pool tên {name}.",
+        "en": "A {platform} pool named {name} already exists",
+    },
+    "proxy_pool_not_found": {
+        "vi": "Không tìm thấy pool {pool_id}.",
+        "en": "Pool {pool_id} not found",
+    },
+    "proxy_pool_platform_mismatch": {
+        "vi": "Pool {pool_id} thuộc nền tảng {pool_platform}, không phải {platform}.",
+        "en": "Pool {pool_id} is for {pool_platform}, not {platform}",
+    },
     "proxy_provider_in_use": {
         "vi": "Nhà cung cấp proxy {key} vẫn đang được {used} dòng proxy dùng.",
         "en": "Provider {key} is still used by {used} proxy row(s)",

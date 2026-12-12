@@ -27,6 +27,7 @@ from app.api.routes.settings.ai import router as settings_ai_router
 from app.api.routes.settings.general import router as settings_router
 from app.api.routes.settings.importing import router as settings_import_router
 from app.api.routes.settings.ops import router as settings_ops_router
+from app.api.routes.settings.pools import router as settings_pools_router
 from app.api.routes.utils.health import router as health_router
 from app.api.routes.utils.jobs import router as jobs_router
 from app.api.routes.utils.logs import router as logs_router
@@ -80,6 +81,8 @@ app.include_router(movies_router)
 app.include_router(settings_router)
 app.include_router(settings_ai_router)
 app.include_router(settings_ops_router)
+# Pool tài khoản + proxy: /settings/proxy-pools (cùng nhóm settings).
+app.include_router(settings_pools_router, prefix="/settings")
 app.include_router(settings_import_router)
 app.include_router(omar_router)
 app.include_router(research_router)

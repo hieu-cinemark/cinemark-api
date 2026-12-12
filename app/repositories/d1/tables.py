@@ -44,6 +44,7 @@ ai_accuracy_runs = generated_tables.ai_accuracy_runs
 proxy_settings = generated_tables.proxy_settings
 platform_accounts = generated_tables.platform_accounts
 platform_proxies = generated_tables.platform_proxies
+proxy_pools = generated_tables.proxy_pools
 proxy_providers = generated_tables.proxy_providers
 account_events = generated_tables.account_events
 filter_keywords = generated_tables.filter_keywords

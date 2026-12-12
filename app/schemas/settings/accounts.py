@@ -46,6 +46,8 @@ class AccountOut(BaseModel):
     cooldown_until: datetime | None = None
     consecutive_failures: int | None = 0
     last_used_at: datetime | None = None
+    # Pool (nhóm tài khoản + proxy) mà tài khoản thuộc về; null = chưa có pool nên KHÔNG chạy (xem proxy_pools).
+    pool_id: str | None = None
     # Client duy nhất được dùng phiên này (manual | browser | http); null = chưa khai báo, Facebook không gửi gì.
     # Tên các trường bí mật đang có giá trị. Các trường đó luôn trả về rỗng ở đây (xem
     # AccountOut.masked) - giá trị thật chỉ lấy qua GET /settings/accounts/{id}/credentials.
@@ -91,6 +93,13 @@ class AccountCreate(BaseModel):
     enabled: bool = True
     # UA trình duyệt đã tạo cookie (Facebook/Threads) - được ghép vào cookie dạng useragent=<base64>.
     user_agent: str = ""
+    # Pool của tài khoản (phải cùng nền tảng); null = chưa có pool, tài khoản sẽ không chạy.
+    pool_id: str | None = None
+
+    @field_validator("pool_id")
+    @classmethod
+    def _blank_pool_is_none(cls, value):
+        return _clean_pool_id(value)
 
 
 class AccountSetEnabled(BaseModel):
@@ -107,6 +116,13 @@ class AccountUpdate(BaseModel):
     email_password: str | None = None
     enabled: bool | None = None
     user_agent: str | None = None
+    # Gửi pool_id = null để gỡ tài khoản khỏi pool; không gửi trường này thì giữ nguyên.
+    pool_id: str | None = None
+
+    @field_validator("pool_id")
+    @classmethod
+    def _blank_pool_is_none(cls, value):
+        return _clean_pool_id(value)
 
 
 class ProxyOut(BaseModel):
@@ -137,6 +153,8 @@ class ProxyOut(BaseModel):
     # Lần nguồn đó được gọi gần nhất + kết quả ("ok" / "error: ...").
     provider_last_used_at: datetime | None = None
     provider_last_status: str | None = None
+    # Pool mà proxy thuộc về; null = chưa thuộc pool nào nên không tài khoản nào dùng được.
+    pool_id: str | None = None
 
 
 def _clean_proxy_credential(value: str | None, field: str) -> str | None:
@@ -153,6 +171,19 @@ def _clean_proxy_credential(value: str | None, field: str) -> str | None:
     return value
 
 
+def _clean_pool_id(value: str | None) -> str | None:
+    """Chuỗi rỗng / toàn khoảng trắng coi như không có pool."""
+
+    if value is None:
+        return None
+    value = value.strip()
+
+    if not value:
+        return None
+
+    return value
+
+
 class ProxyCreate(BaseModel):
     platform: str = "all"
     proxy_url: str
@@ -165,11 +196,18 @@ class ProxyCreate(BaseModel):
     provider_key: str | None = Field(default=None, max_length=64)
     # Mã riêng của cổng trong hệ thống nhà cung cấp (placeholder {ref} của link reset).
     provider_ref: str | None = Field(default=None, max_length=200)
+    # Pool của proxy (phải cùng nền tảng); null = chưa thuộc pool nào.
+    pool_id: str | None = None
 
     @field_validator("username", "password")
     @classmethod
     def _clean_credentials(cls, value, info):
         return _clean_proxy_credential(value, info.field_name)
+
+    @field_validator("pool_id")
+    @classmethod
+    def _blank_pool_is_none(cls, value):
+        return _clean_pool_id(value)
 
 
 class ProxyUpdate(BaseModel):
@@ -182,11 +220,18 @@ class ProxyUpdate(BaseModel):
     enabled: bool | None = None
     provider_key: str | None = Field(default=None, max_length=64)
     provider_ref: str | None = Field(default=None, max_length=200)
+    # Gửi pool_id = null để gỡ proxy khỏi pool; không gửi trường này thì giữ nguyên.
+    pool_id: str | None = None
 
     @field_validator("username", "password")
     @classmethod
     def _clean_credentials(cls, value, info):
         return _clean_proxy_credential(value, info.field_name)
+
+    @field_validator("pool_id")
+    @classmethod
+    def _blank_pool_is_none(cls, value):
+        return _clean_pool_id(value)
 
 
 class FilterKeywordOut(BaseModel):

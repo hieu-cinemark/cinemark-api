@@ -51,6 +51,11 @@ class ProxySettings(BaseModel):
     # hết của MỘT cursor - gửi cursor lớn hơn vẫn ra video. Số request thăm dò cho mỗi lượt chạy, 0 = tắt.
     tiktok_probe_requests: int = Field(default=30, ge=0, le=500)
     tiktok_comments_max_attempts: int = Field(default=8, ge=1, le=50)
+    # Số đoạn đọc thêm sau lượt đọc comment cấp một đầu tiên của một video TikTok (mỗi đoạn dùng danh tính + proxy mới, bắt đầu ở
+    # cursor xa hơn để lấy phần TikTok không trả ở lượt đầu). 0 = tắt, chỉ đọc một lượt như trước.
+    tiktok_comment_max_segments: int = Field(default=2, ge=0, le=20)
+    # Chế độ "app Android" cho comment/list + reply của TikTok (spider-hub, không cần warm_session; 403/rỗng ở trang đầu thì tự về đường web).
+    tiktok_comments_android_mode: bool = True
     # Hiệu năng cào (13/11/2026) - spider-hub đọc trong vòng một phút, không cần restart. Đây là nguồn sự thật duy nhất: spider-hub chỉ đọc dòng
     # proxy_settings mà cinemark-api ghi đủ khi khởi động (config_db.proxy_settings.ensure_proxy_settings_complete).
     # Chia làn (spider-hub runtime/lane_budget.py): lanes_total chia đều cho YouTube / page Facebook công khai / kênh Threads /

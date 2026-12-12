@@ -58,6 +58,7 @@ _ACCOUNT_COLUMNS = (
     _A.cooldown_until,
     _A.consecutive_failures,
     _A.last_used_at,
+    _A.pool_id,
 )
 _ACCOUNT_WRITABLE = (
     "platform",
@@ -69,6 +70,7 @@ _ACCOUNT_WRITABLE = (
     "email",
     "email_password",
     "enabled",
+    "pool_id",
 )
 
 
@@ -245,6 +247,7 @@ _PROXY_COLUMNS = (
     _P.last_used_at,
     _P.provider_key,
     _P.provider_ref,
+    _P.pool_id,
 )
 _PROXY_WRITABLE = (
     "platform",
@@ -256,6 +259,7 @@ _PROXY_WRITABLE = (
     "enabled",
     "provider_key",
     "provider_ref",
+    "pool_id",
 )
 
 
@@ -286,6 +290,12 @@ async def list_proxies(platform: str | None = None) -> list[dict[str, Any]]:
     stmt = stmt.where(_P.platform == platform).order_by(_P.id) if platform else stmt.order_by(_P.platform, _P.id)
 
     return [_proxy_row(r) for r in await _run(stmt)]
+
+
+async def get_proxy(proxy_id: int) -> dict[str, Any] | None:
+    rows = await _run(select(*_PROXY_COLUMNS).where(_P.id == proxy_id))
+
+    return _proxy_row(rows[0]) if rows else None
 
 
 async def create_proxy(fields: dict[str, Any]) -> dict[str, Any]:
