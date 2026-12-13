@@ -13,7 +13,9 @@ repo="${1:-}"
 case "$repo" in
   cinemark-api)
     dir=/opt/cinemark-api
-    units="cinemark-api-web cinemark-scheduler cinemark-ingest cinemark-lake-writer cinemark-relabel"
+    # Có thể ghi đè bằng biến môi trường DEPLOY_UNITS (sudo cần giữ biến: sudo DEPLOY_UNITS="..." deploy-repo cinemark-api).
+    units="${DEPLOY_UNITS:-cinemark-web cinemark-scheduler cinemark-ingest cinemark-lake-writer cinemark-relabel}"
+    branch=main
     health=http://127.0.0.1:8000/health
     ;;
   spider-hub)
@@ -21,6 +23,7 @@ case "$repo" in
     # Tên unit trên VPS là spider-hub-crawl, file trong repo là spider-hub-crawl-consumer - unit nào đang chạy thì restart.
     units="spider-hub-crawl spider-hub-crawl-consumer"
     health=""
+    branch=""
     ;;
   *)
     echo "usage: deploy-repo cinemark-api|spider-hub" >&2
@@ -63,8 +66,25 @@ if [ -n "${DEPLOY_BEFORE:-}" ]; then
   # Lần chạy lại bằng bản script mới (xem bên dưới): code đã pull rồi.
   before=$DEPLOY_BEFORE
 else
-  before=$(as_owner git -C "$dir" rev-parse HEAD)
-  as_owner git -C "$dir" pull --ff-only
+  if [ -n "$branch" ]; then
+    # Deploy nhánh $branch rõ ràng: VPS có thể đang checkout nhánh khác thì pull --ff-only sẽ không đưa code mới về.
+    # Lấy mốc trước khi chuyển nhánh để bước so requirements bên dưới thấy cả phần khác giữa hai nhánh.
+    before=$(as_owner git -C "$dir" rev-parse HEAD)
+    as_owner git -C "$dir" fetch origin
+    current=$(as_owner git -C "$dir" rev-parse --abbrev-ref HEAD)
+    if [ "$current" != "$branch" ]; then
+      if [ -n "$(as_owner git -C "$dir" status --porcelain --untracked-files=no)" ]; then
+        echo "LỖI: $dir đang ở nhánh '$current' và có thay đổi chưa commit, không thể checkout $branch. Dọn working tree rồi chạy lại." >&2
+        exit 1
+      fi
+      echo "chuyển nhánh $current -> $branch"
+      as_owner git -C "$dir" checkout "$branch"
+    fi
+    as_owner git -C "$dir" pull --ff-only origin "$branch"
+  else
+    before=$(as_owner git -C "$dir" rev-parse HEAD)
+    as_owner git -C "$dir" pull --ff-only
+  fi
 fi
 after=$(as_owner git -C "$dir" rev-parse HEAD)
 
@@ -145,6 +165,6 @@ if [ -n "$health" ]; then
     sleep 2
   done
   echo "health check FAILED sau 60s" >&2
-  journalctl -u cinemark-api-web -n 40 --no-pager >&2 || true
+  journalctl -u cinemark-web -n 40 --no-pager >&2 || true
   exit 1
 fi

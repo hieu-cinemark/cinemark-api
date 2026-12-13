@@ -1,0 +1,20 @@
+[Unit]
+Description=cinemark-api web (FastAPI, route HTTP cho dashboard)
+# Dùng chung .env với scheduler: khi chạy cinemark-scheduler thì .env phải có SCHEDULER_IN_WEB=false.
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/cinemark-api
+ExecStart=/opt/cinemark-api/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000
+EnvironmentFile=/opt/cinemark-api/.env
+Restart=on-failure
+RestartSec=5
+User=app
+Group=app
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

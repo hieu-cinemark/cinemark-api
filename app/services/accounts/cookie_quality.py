@@ -7,19 +7,19 @@ dùng chung package nên sửa một bên thì sửa cả bên kia.
 from __future__ import annotations
 
 import json
-import os
 import re
 import time
 from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import unquote
 
+from app.core.config import settings
 from app.core.time import DAY_SECONDS
 from app.services.accounts.user_agent import split_user_agent
 
 REQUIRED_COOKIES = ("c_user", "xs", "datr")
 # Điểm xuất phát, chưa chứng minh là ngưỡng đúng: phiên 376 ngày đã bị Facebook đăng xuất ngay request đầu.
-MAX_XS_AGE_DAYS = int(os.getenv("FACEBOOK_COOKIE_MAX_AGE_DAYS", "180"))
+MAX_XS_AGE_DAYS = settings.facebook_cookie_max_age_days
 FIRST_BUILD_OF_CHROME_100 = 4896
 _CHROME_VERSION = re.compile(r"\bChrome/(\d+)\.\d+\.(\d+)\.\d+")
 

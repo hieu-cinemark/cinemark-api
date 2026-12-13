@@ -70,3 +70,13 @@ class CrawlSettings(BaseModel):
     facebook_watch_pages_per_round: int = 15
     facebook_watch_pages_max_pages: int = 5
     facebook_watch_pages_since_days: float = 14
+
+    # Tuổi tối đa (ngày) của cookie xs Facebook; cũ hơn thì coi là vấn đề của phiên (app/services/accounts/cookie_quality.py).
+    # Điểm xuất phát, chưa chứng minh là ngưỡng đúng: phiên 376 ngày đã bị Facebook đăng xuất ngay request đầu.
+    facebook_cookie_max_age_days: int = 180
+
+    # False: AI tìm câu mới chỉ thêm cho Facebook, không thêm cho Threads (app/services/discovery/query_discovery.py).
+    query_discovery_threads: bool = True
+
+    # Mỗi lượt khám phá thêm bù tối đa chừng này câu theo mẫu cho Threads (0 = tắt phần bù).
+    query_threads_backfill_per_run: int = 14

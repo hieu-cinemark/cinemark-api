@@ -1,6 +1,6 @@
 """Từ khoá theo dõi (bảng keywords): tạo, bật/tắt, đọc theo nền tảng/phim.
 
-Tách từ store.py (17/11/2026); store.py vẫn re-export mọi tên để code cũ chạy như cũ.
+Tách từ store.py cũ (17/11/2026); store.py đã xoá, code import thẳng từ module này.
 """
 
 from __future__ import annotations

@@ -9,9 +9,12 @@ import httpx
 from app.clients.connectors.omar import hashtag_info, hashtag_search_results, next_cursor, omar_get, videos_of
 from app.clients.utils.kafka import publish_raw_post
 from app.core.config import settings
+from app.core.logging import get_logger
 from app.services.accounts.config_db.omar import get_omar_api_settings
 from app.services.omar.budget import Pacer
 from app.services.omar.seen import claim_unseen, forget_seen
+
+logger = get_logger(__name__)
 
 
 async def publish_videos(mapped: list[dict[str, Any]], keyword_id: str, stats: dict[str, Any]) -> None:
@@ -67,7 +70,9 @@ async def hashtag_exists(hashtag: str) -> bool | None:
             )
         except httpx.HTTPStatusError as exc:
             return False if exc.response.status_code == 424 else None
-        except Exception:  # noqa: BLE001 - không kiểm tra được thì coi như chưa biết
+        except Exception as exc:  # noqa: BLE001 - không kiểm tra được thì coi như chưa biết
+            logger.warning("omar_hashtag_check_failed", error=exc, hashtag=hashtag)
+
             return None
 
     return bool(data and data.get("videos"))

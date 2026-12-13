@@ -57,3 +57,6 @@ class AiSettings(BaseModel):
     # khớp tên phim / viết tắt / từ khoá thì liên quan, phần chữ không có dấu tiếng Việt thì loại thẳng.
     # scripts/jobs/relabel_post_relevance.py khi đó tạm dừng phần AI; --rules áp luật cho bài đang chờ.
     relevance_rules_only: bool = False
+
+    # Số luồng CPU torch dùng khi nhúng e5 (app/ml/embedding.py).
+    embed_threads: int = 2

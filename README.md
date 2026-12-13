@@ -37,7 +37,17 @@ Biến môi trường đầy đủ ở `.env.example` và `app/core/config/` (pa
 
 ## Triển khai
 
-Push lên `main` thì GitHub Actions deploy lên VPS (`deploy/vps/deploy-repo.sh`). Các service systemd ở `deploy/systemd/`.
+Push lên `main` thì GitHub Actions chạy ruff + test, xanh thì SSH vào VPS gọi `deploy/vps/deploy-repo.sh`: script fetch,
+checkout `main` (từ chối nếu working tree bẩn), `git pull --ff-only origin main`, cài lại thư viện khi cần rồi restart 3 unit
+`cinemark-web`, `cinemark-scheduler`, `cinemark-ingest` (cộng lake-writer/relabel nếu đang chạy). Unit systemd ở `deploy/systemd/`.
+
+### VPS chuyển về main một lần
+
+VPS đang checkout nhánh `feat/rollup-prefix-sum` (đã merge hết vào main) nên bản cài cũ của script chỉ pull nhánh đó. Chạy tay một lần:
+
+```bash
+cd /opt/cinemark-api && sudo -u app git fetch && sudo -u app git checkout main && sudo -u app git pull --ff-only && systemctl restart cinemark-web cinemark-scheduler cinemark-ingest
+```
 
 ## Cấu trúc
 

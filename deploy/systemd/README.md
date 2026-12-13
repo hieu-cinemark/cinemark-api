@@ -2,7 +2,8 @@
 
 | Unit | Việc |
 |---|---|
-| `cinemark-ingest-consumer.service` | Ingest Kafka -> D1 |
+| `cinemark-web.service` | API web (uvicorn `app.main:app`, cổng 8000; nội dung file chưa đối chiếu với VPS) |
+| `cinemark-ingest.service` | Ingest Kafka -> D1 |
 | `cinemark-lake-writer.service` | Lưu trữ message Kafka thô lên R2 bronze (`app/workers/lake_writer/main.py`) |
 | `cinemark-scheduler.service` | Lịch cào và job nền |
 | `cinemark-relabel.service` | Gán lại độ liên quan bài đăng chạy nền (`scripts/jobs/relabel_post_relevance.py`) |

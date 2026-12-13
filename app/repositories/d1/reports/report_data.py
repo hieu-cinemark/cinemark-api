@@ -1,6 +1,6 @@
 """Dữ liệu cho báo cáo Social Topic: mẫu bình luận/bài, thống kê khía cạnh, đếm cảm xúc và ghi báo cáo.
 
-Tách từ store.py (17/11/2026); store.py vẫn re-export mọi tên để code cũ chạy như cũ.
+Tách từ store.py cũ (17/11/2026); store.py đã xoá, code import thẳng từ module này.
 """
 
 from __future__ import annotations

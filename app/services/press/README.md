@@ -52,7 +52,7 @@ Cấu hình lần đầu trên VPS:
 cd /opt/cinemark-api
 sudo nano .env
 # Thêm SERPAPI_API_KEY=<key của bạn>, không có dấu ngoặc nhọn.
-sudo systemctl restart cinemark-api-web cinemark-scheduler
+sudo systemctl restart cinemark-web cinemark-scheduler
 ```
 
 Nếu chưa có key, đọc bản tin vẫn hoạt động; chưa có dữ liệu thì giao diện báo chờ lần

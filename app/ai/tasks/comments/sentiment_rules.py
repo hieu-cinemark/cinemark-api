@@ -182,7 +182,9 @@ def _label_cache_key(message: str) -> str:
 async def cached_comment_labels(messages: list[str]) -> list[dict[str, Any] | None]:
     try:
         values = await get_redis_client().mget([_label_cache_key(m) for m in messages])
-    except Exception:  # noqa: BLE001 - Redis lỗi thì coi như cache trống
+    except Exception as exc:  # noqa: BLE001 - Redis lỗi thì coi như cache trống
+        logger.warning("comment_label_cache_read_failed", error=exc)
+
         return [None] * len(messages)
     result: list[dict[str, Any] | None] = []
 

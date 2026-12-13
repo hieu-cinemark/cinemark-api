@@ -12,8 +12,8 @@ EnvironmentFile=/opt/cinemark-api/.env
 Restart=on-failure
 RestartSec=5
 # Cùng user với các service cinemark-api khác trên VPS (chủ sở hữu /opt/cinemark-api).
-User=cinemark
-Group=cinemark
+User=app
+Group=app
 StandardOutput=journal
 StandardError=journal
 

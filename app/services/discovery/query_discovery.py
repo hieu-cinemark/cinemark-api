@@ -18,7 +18,6 @@ Quyết định nằm chung bảng hashtag_ai_decisions với tag "<nền tảng
 
 from __future__ import annotations
 
-import os
 import re
 from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
@@ -28,6 +27,7 @@ from sqlalchemy import func, select
 
 from app.ai.domain.movie_context import cast_list, movie_context_block
 from app.ai.runtime import call_llm, parse_json_response
+from app.core.config import settings
 from app.core.constants import META_PLATFORMS as PLATFORMS
 from app.core.logging import get_logger
 from app.repositories.d1.movies.keywords import add_keyword, enable_keyword
@@ -52,7 +52,7 @@ TASK = "query_discovery"
 # Nền tảng được THÊM câu mới. Threads chỉ nhận câu THEO MẪU (QUERY_TEMPLATES): câu AI tự sinh cho Threads gần như không ra
 # bài (log: "cừu Shaun Halloween", "Shaun quái thú", "Steve Cox Shaun"... 0-1 bài, 9-34 bài lạc đề mỗi câu) nên
 # bị tắt hẳn ngày 19/10; bật lại cho câu theo mẫu từ 20/10. QUERY_DISCOVERY_THREADS=0 tắt Threads.
-if os.getenv("QUERY_DISCOVERY_THREADS", "").lower() in ("0", "false", "no"):
+if not settings.query_discovery_threads:
     ADD_PLATFORMS = ("facebook",)
 else:
     ADD_PLATFORMS = ("facebook", "threads")
@@ -71,7 +71,7 @@ ACTIVE_AFTER_DAYS = 45
 # Tăng nhẹ Threads: quyết định duyệt câu lưu theo (phim, câu) không theo nền tảng, nên câu theo mẫu đã duyệt
 # cho Facebook trước khi Threads được nhận câu lại (20/10) không bao giờ tới Threads. Mỗi lượt thêm bù tối đa chừng này câu
 # (~20% số từ khoá Threads đang bật), ưu tiên phim gần ngày chiếu; câu kém vẫn bị _prune tắt như thường.
-THREADS_BACKFILL_PER_RUN = int(os.getenv("QUERY_THREADS_BACKFILL_PER_RUN", "14"))
+THREADS_BACKFILL_PER_RUN = settings.query_threads_backfill_per_run
 THREADS_BACKFILL_PER_MOVIE = 2
 PRUNE_AFTER_DAYS = 3
 # Câu chạy được chừng này ngày (đã qua vài lượt crawl) mà chưa lưu bài nào và spider chưa thấy bài nào khớp -> tắt luôn.

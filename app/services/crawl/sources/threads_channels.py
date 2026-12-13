@@ -70,7 +70,9 @@ async def _last_run(url: str) -> dict[str, Any]:
         raw = await get_redis_client().get(LAST_KEY_TMPL.format(url=url))
 
         return json.loads(raw) if raw else {}
-    except Exception:  # noqa: BLE001 - không đọc được thì coi như chưa có lần đọc nào
+    except Exception as exc:  # noqa: BLE001 - không đọc được thì coi như chưa có lần đọc nào
+        logger.warning("threads_channel_last_run_read_failed", error=exc, url=url)
+
         return {}
 
 

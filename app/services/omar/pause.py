@@ -122,7 +122,9 @@ async def last_round() -> dict[str, Any] | None:
         raw = await get_redis_client().get(LAST_ROUND_KEY)
 
         return json.loads(raw) if raw else None
-    except Exception:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001 - không đọc được thì coi như chưa có lượt nào
+        logger.warning("omar_last_round_read_failed", error=exc)
+
         return None
 
 

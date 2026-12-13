@@ -248,7 +248,9 @@ async def _update_quiet_runs(source: dict[str, Any]) -> None:
 
     try:
         raw = await get_redis_client().get(f"{REDIS_KEY_PREFIX}page_feed_last:{source['url']}")
-    except Exception:  # noqa: BLE001 - không đọc được thì giữ nhịp cũ
+    except Exception as exc:  # noqa: BLE001 - không đọc được thì giữ nhịp cũ
+        logger.warning("source_page_last_run_read_failed", error=exc, url=source["url"])
+
         return
 
     if not raw:
@@ -315,7 +317,9 @@ async def _public_since_days(url: str, now: datetime) -> int | None:
     try:
         raw = await get_redis_client().get(f"{REDIS_KEY_PREFIX}page_feed_last:{url}")
         last = json.loads(raw) if raw else {}
-    except Exception:  # noqa: BLE001 - không đọc được thì đọc đủ khoảng ngày
+    except Exception as exc:  # noqa: BLE001 - không đọc được thì đọc đủ khoảng ngày
+        logger.warning("source_page_since_days_read_failed", error=exc, url=url)
+
         return None
 
     if last.get("pagination_status") or last.get("stop_reason") not in ("exhausted", "since_days", "no_new_posts"):

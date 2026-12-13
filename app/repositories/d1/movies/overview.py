@@ -1,6 +1,6 @@
 """Số liệu tổng quan cho dashboard (đếm bài/bình luận theo nền tảng, chuỗi theo ngày) và hashtag đi kèm của từ khoá TikTok.
 
-Tách từ store.py (17/11/2026); store.py vẫn re-export mọi tên để code cũ chạy như cũ.
+Tách từ store.py cũ (17/11/2026); store.py đã xoá, code import thẳng từ module này.
 """
 
 from __future__ import annotations

@@ -34,7 +34,7 @@ __all__ = [
 logger = get_logger(__name__)
 
 _ai_cfg_cache: tuple[float, dict[str, Any]] | None = None
-# Đọc ai_settings tốn ~3 giây (kết nối Supabase mới) nên giữ 60 giây; API tự xoá cache khi lưu cấu hình.
+# Đọc ai_settings tốn ~3 giây (một lượt truy vấn D1 cấu hình) nên giữ 60 giây; API tự xoá cache khi lưu cấu hình.
 _AI_CFG_TTL_SECONDS = 60.0
 
 

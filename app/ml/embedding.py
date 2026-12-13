@@ -6,10 +6,11 @@ lựa chọn mặc định cho `Embedder` của RAG.
 
 from __future__ import annotations
 
-import os
 from functools import lru_cache
 
 import numpy as np
+
+from app.core.config import settings
 
 MODEL_ID = "intfloat/multilingual-e5-small"
 PREFIX = "query: "  # e5 yêu cầu tiền tố; "query:" cho câu ngắn kiểu comment
@@ -22,7 +23,7 @@ def _model():
     import torch
     from transformers import AutoModel, AutoTokenizer
 
-    torch.set_num_threads(int(os.getenv("EMBED_THREADS", "2")))
+    torch.set_num_threads(settings.embed_threads)
     device = "mps" if torch.backends.mps.is_available() else "cpu"
     tokenizer = AutoTokenizer.from_pretrained(MODEL_ID)
     model = AutoModel.from_pretrained(MODEL_ID).to(device).eval()

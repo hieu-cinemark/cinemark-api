@@ -80,7 +80,9 @@ async def _active_rows() -> list[dict[str, Any]]:
             .where(tracked.c.status == "active"),
             quiet=True,
         )
-    except Exception:  # noqa: BLE001 - bảng chưa có (chưa ai nhập sheet)
+    except Exception as exc:  # noqa: BLE001 - bảng chưa có (chưa ai nhập sheet) hoặc D1 lỗi: bỏ lượt này, lượt sau thử lại
+        logger.warning("tracked_posts_load_failed", error=exc)
+
         return []
     today = today_vn()
     out = []

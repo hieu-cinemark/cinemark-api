@@ -20,12 +20,12 @@ Restart=on-failure
 RestartSec=5
 
 # Run as a dedicated unprivileged user, not root - create it once with:
-#   sudo useradd --system --no-create-home cinemark
-User=cinemark
-Group=cinemark
+#   sudo useradd --system --no-create-home app
+User=app
+Group=app
 
 # journald captures this consumer's stdout (structlog's console output) -
-# view it with: journalctl -u cinemark-ingest-consumer -f
+# view it with: journalctl -u cinemark-ingest -f
 StandardOutput=journal
 StandardError=journal
 
