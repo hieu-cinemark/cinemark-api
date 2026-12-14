@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from pydantic import BaseModel
+from pydantic import BaseModel, SecretStr
 
 
 class AiSettings(BaseModel):
@@ -57,6 +57,13 @@ class AiSettings(BaseModel):
     # khớp tên phim / viết tắt / từ khoá thì liên quan, phần chữ không có dấu tiếng Việt thì loại thẳng.
     # scripts/jobs/relabel_post_relevance.py khi đó tạm dừng phần AI; --rules áp luật cho bài đang chờ.
     relevance_rules_only: bool = False
-
     # Số luồng CPU torch dùng khi nhúng e5 (app/ml/embedding.py).
     embed_threads: int = 2
+
+    # Kết nối trợ lý với MCP của Cinemark Worker.
+    cinemark_mcp_url: str = "http://127.0.0.1:8787/api/mcp"
+    cinemark_mcp_token: SecretStr | None = None
+    # Nhà cung cấp FreeLLM cho các luồng AI dùng tool.
+    freellm_api_url: str = "http://localhost:3001/v1"
+    freellm_api_key: SecretStr | None = None
+    freellm_model: str = "auto"

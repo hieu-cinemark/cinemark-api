@@ -6,7 +6,6 @@ from typing import Annotated, Any, Literal
 
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.tools import BaseTool, StructuredTool
-from langchain_openai import ChatOpenAI
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from app.ai.graphs.tool_graph import build_tool_graph
@@ -14,6 +13,7 @@ from app.ai.language import AnswerLang, with_answer_language
 from app.ai.providers.client import AIResponse, AIUsage, provider_slot, resolve_active_provider
 from app.ai.runtime import load_ai_runtime
 from app.ai.tasks.assistant_chat import strip_thinking
+from app.clients.connectors.free_llm import build_chat_model
 from app.core.logging import get_logger
 from app.schemas.assistant import AssistantChatTurn
 from app.services.accounts.config_db import d1_store
@@ -22,6 +22,24 @@ logger = get_logger(__name__)
 AGENTIC_TASK = "agentic_heat"
 
 AgenticWorkflow = Literal["heat"]
+
+# Workflow dùng cho trợ lý agent (khoá cấu hình `agentic:<workflow>` trong config DB).
+AGENTIC_WORKFLOW: AgenticWorkflow = "heat"
+
+# Số token đầu ra mặc định, độ dài tối đa của câu hỏi/chỉ dẫn, số lượt hội thoại cũ và số nhóm số liệu tối đa.
+DEFAULT_MAX_OUTPUT_TOKENS = 2000
+MAX_QUESTION_LENGTH = 12000
+MAX_HISTORY_TURNS = 12
+MAX_EVIDENCE_ITEMS = 4
+
+# Giới hạn số bước của đồ thị (gọi tool rồi trả lời) trong một lượt chạy.
+AGENT_RECURSION_LIMIT = 9
+
+# Mã lỗi (tiếng Anh) của luồng agent.
+ERROR_NOT_CONFIGURED = "agentic_not_configured"
+ERROR_DISABLED = "agentic_disabled"
+ERROR_EVIDENCE_NOT_USED = "agentic_evidence_not_used"
+ERROR_EMPTY_ANSWER = "agentic_empty_answer"
 NonEmptyString = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
 
@@ -34,7 +52,7 @@ class AgenticSettings(BaseModel):
     provider_key: NonEmptyString
     model: NonEmptyString
     prompt: NonEmptyString | None = None
-    max_output_tokens: int = Field(default=2000, gt=0)
+    max_output_tokens: int = Field(default=DEFAULT_MAX_OUTPUT_TOKENS, gt=0)
 
 
 class AgenticRequest(BaseModel):
@@ -42,7 +60,7 @@ class AgenticRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    question: NonEmptyString = Field(max_length=12000)
+    question: NonEmptyString = Field(max_length=MAX_QUESTION_LENGTH)
 
 
 EvidenceName = Literal["social_metrics", "social_posts_and_comments", "chart_metrics", "chart_posts"]
@@ -57,9 +75,9 @@ EVIDENCE_DESCRIPTIONS: dict[EvidenceName, str] = {
 class DashboardAgentRequest(AgenticRequest):
     """Yêu cầu nội bộ kèm số liệu mà Worker đã kiểm quyền truy cập."""
 
-    instructions: NonEmptyString = Field(max_length=12000)
-    evidence: dict[EvidenceName, Any] = Field(min_length=1, max_length=4)
-    history: list[AssistantChatTurn] = Field(default_factory=list, max_length=12)
+    instructions: NonEmptyString = Field(max_length=MAX_QUESTION_LENGTH)
+    evidence: dict[EvidenceName, Any] = Field(min_length=1, max_length=MAX_EVIDENCE_ITEMS)
+    history: list[AssistantChatTurn] = Field(default_factory=list, max_length=MAX_HISTORY_TURNS)
     # Ngôn ngữ câu trả lời ("vi" mặc định); chỉ dẫn được nối vào câu hỏi gửi model.
     lang: AnswerLang = "vi"
 
@@ -118,24 +136,22 @@ async def save_agentic_settings(workflow: AgenticWorkflow, config: AgenticSettin
 
 async def run_agentic(request: AgenticRequest, *, tools: list[BaseTool] | None = None) -> dict[str, str]:
     """Chạy trợ lý với cấu hình riêng và bộ công cụ phù hợp với nguồn yêu cầu."""
-    config = await get_agentic_settings("heat")
+    config = await get_agentic_settings(AGENTIC_WORKFLOW)
 
     if config is None:
-        raise RuntimeError("agentic_not_configured")
+        raise RuntimeError(ERROR_NOT_CONFIGURED)
     if not config.enabled:
-        raise RuntimeError("agentic_disabled")
+        raise RuntimeError(ERROR_DISABLED)
     # Công tắc AI chung (Admin › AI): tắt hoặc hết hạn mức thì agent cũng dừng như mọi tác vụ AI khác.
     runtime = await load_ai_runtime()
     if not runtime["enabled"]:
         raise RuntimeError("ai_temporarily_disabled")
     provider, model = await resolve_active_provider(provider=config.provider_key, model=config.model)
-    llm = ChatOpenAI(
+    llm = build_chat_model(
         base_url=provider.openai_base_url,
         api_key=provider.api_key,
         model=model,
         max_tokens=config.max_output_tokens,
-        timeout=60.0,
-        max_retries=2,
     )
 
     async def answer(
@@ -157,7 +173,7 @@ async def run_agentic(request: AgenticRequest, *, tools: list[BaseTool] | None =
         async with provider_slot(provider.key):
             state = await graph.ainvoke(
                 {"messages": [*history, HumanMessage(content=question)]},
-                config={"recursion_limit": 9},
+                config={"recursion_limit": AGENT_RECURSION_LIMIT},
             )
         latency_ms = int((time.perf_counter() - started) * 1000)
         messages = state["messages"]
@@ -167,10 +183,10 @@ async def run_agentic(request: AgenticRequest, *, tools: list[BaseTool] | None =
         if require_evidence and not any(
             isinstance(message, ToolMessage) and message.status == "success" for message in messages
         ):
-            raise RuntimeError("agentic_evidence_not_used")
+            raise RuntimeError(ERROR_EVIDENCE_NOT_USED)
         visible = strip_thinking(response.text).strip() if isinstance(response, AIMessage) else ""
         if not visible:
-            raise RuntimeError("agentic_empty_answer")
+            raise RuntimeError(ERROR_EMPTY_ANSWER)
         return {"answer": visible, "model": model}
 
     if isinstance(request, DashboardAgentRequest):

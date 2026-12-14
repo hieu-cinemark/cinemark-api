@@ -12,9 +12,13 @@ from app.ai.runtime import stream_llm_chat
 _CLOSED_THINK_RE = re.compile(r"<think>[\s\S]*?</think>", re.IGNORECASE)
 _OPEN_THINK_RE = re.compile(r"<think>[\s\S]*$", re.IGNORECASE)
 
-ASSISTANT_MAX_TOKENS = 1500
+# Đang thử 3500 (cũ 1500) trong lúc xây agentic AI; chốt lại giá trị khi xong.
+ASSISTANT_MAX_TOKENS = 3500
 ASSISTANT_TEMPERATURE = 0.4
 MAX_HISTORY_TURNS = 12
+
+# Tên task trong runtime AI. Trợ lý tôn trọng công tắc AI chung (Admin › AI): tắt hoặc hết hạn mức thì dừng.
+ASSISTANT_TASK_NAME = "assistant_chat"
 
 
 def strip_thinking(raw: str) -> str:
@@ -64,7 +68,7 @@ async def open_assistant_stream(
     """
     history_messages = build_history_messages(history)
     model_name, raw_stream = await stream_llm_chat(
-        task="assistant_chat",
+        task=ASSISTANT_TASK_NAME,
         system_prompt=ASSISTANT_CHAT_SYSTEM_PROMPT,
         user_prompt=with_answer_language(question, lang),
         history=history_messages,

@@ -632,6 +632,46 @@
       "alias": null,
       "validation_alias": "None"
     },
+    "cinemark_mcp_url": {
+      "annotation": "<class 'str'>",
+      "default": "'http://127.0.0.1:8787/api/mcp'",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "cinemark_mcp_token": {
+      "annotation": "pydantic.types.SecretStr | None",
+      "default": "None",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "freellm_api_url": {
+      "annotation": "<class 'str'>",
+      "default": "'http://localhost:3001/v1'",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "freellm_api_key": {
+      "annotation": "pydantic.types.SecretStr | None",
+      "default": "None",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "freellm_model": {
+      "annotation": "<class 'str'>",
+      "default": "'auto'",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
     "cloudflare_account_id": {
       "annotation": "str | None",
       "default": "None",

@@ -28,6 +28,7 @@ MESSAGES: dict[str, str] = {
     "shutdown_step_timeout": "Một bước tắt dịch vụ quá thời gian",
     "unhandled_error": "Lỗi không xử lý được",
     "websocket_close_failed": "Đóng WebSocket thất bại (đã đứt)",
+    # phân tích sức nóng
     # tài khoản / cấu hình
     "account_credentials_viewed": "Đã xem thông tin đăng nhập của tài khoản",
     "account_deleted_sessions_purged": "Đã xoá tài khoản và dọn phiên liên quan",
