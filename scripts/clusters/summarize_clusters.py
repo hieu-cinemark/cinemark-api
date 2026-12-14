@@ -148,7 +148,35 @@ async def main(args: argparse.Namespace) -> None:
         )
         group["summary"] = parse_summary(text)
 
-    await asyncio.gather(*(summarize(group) for group in targets))
+    async def summarize_safe(group: dict[str, Any]) -> bool:
+        """Tổng kết một nhóm; lỗi của nhóm chỉ log và để summary None. Công tắc AI tắt thì cho nổi lên để bỏ qua cả phim."""
+        try:
+            await summarize(group)
+        except RuntimeError as exc:
+            if str(exc) == "ai_temporarily_disabled":
+                raise
+
+            logger.error(
+                "cluster_summary_failed", cluster=group.get("cluster"), error_type=type(exc).__name__, error=exc
+            )
+            group["summary"] = None
+            return False
+        except Exception as exc:  # noqa: BLE001 - một nhóm lỗi không làm mất cả phim
+            logger.error(
+                "cluster_summary_failed", cluster=group.get("cluster"), error_type=type(exc).__name__, error=exc
+            )
+            group["summary"] = None
+            return False
+
+        return True
+
+    results = await asyncio.gather(*(summarize_safe(group) for group in targets))
+    failed = sum(1 for ok in results if not ok)
+
+    # Quá nửa nhóm lỗi thì không ghi kết quả gần như rỗng để đưa lên.
+    if failed * 2 > len(targets):
+        raise RuntimeError("cluster_summaries_failed")
+
     (OUT_DIR / f"{args.movie_id}.final.json").write_text(json.dumps(groups, ensure_ascii=False), encoding="utf-8")
     hidden = sum(
         len(members[str(row["cluster"])])

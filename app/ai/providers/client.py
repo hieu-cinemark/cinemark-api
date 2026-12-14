@@ -37,6 +37,8 @@ JSON_FENCE_RE = re.compile(r"^```(?:json)?\s*|\s*```$", re.IGNORECASE | re.MULTI
 _PROMPT_LOG_CHARS = 2000
 _CONTENT_LOG_CHARS = 4000
 _MAX_RATE_LIMIT_RETRIES = 3
+# Số lần thử lại thêm cho lỗi tạm thời của nhà cung cấp (mất kết nối, 5xx, APIError không mã trạng thái), tách khỏi đếm 429.
+_MAX_TRANSIENT_RETRIES = 2
 _RETRY_BASE_SECONDS = 2.0
 # Đọc ai_providers tốn ~3 giây nên cache 60 giây.
 _PROVIDER_CACHE_TTL_SECONDS = 60.0
@@ -424,6 +426,37 @@ async def _wait_before_retry(provider: str, task: str, attempt: int) -> None:
     await asyncio.sleep(delay)
 
 
+def _is_transient_error(exc: Exception) -> bool:
+    """Lỗi tạm thời của nhà cung cấp đáng thử lại: mất kết nối / timeout, 5xx, hoặc APIError không có mã trạng thái.
+    Không bao giờ retry 4xx (400/401/403/404/422...) và lỗi ngoài openai."""
+    if isinstance(exc, openai.RateLimitError):
+        return False
+
+    if isinstance(exc, openai.APIConnectionError):
+        return True
+
+    if isinstance(exc, openai.InternalServerError):
+        return True
+
+    if isinstance(exc, openai.APIStatusError):
+        return False
+
+    # APIError còn lại (không có mã trạng thái), ví dụ transform_error của stream.
+    return isinstance(exc, openai.APIError)
+
+
+async def _wait_before_transient_retry(provider: str, task: str, attempt: int, exc: Exception) -> None:
+    """Log rồi ngủ (cùng backoff với 429) trước lần retry sau lỗi tạm thời của nhà cung cấp."""
+    logger.warning(
+        "ai_transient_retrying",
+        provider=provider,
+        task=task,
+        attempt=attempt,
+        error_type=type(exc).__name__,
+    )
+    await _wait_before_retry(provider, task, attempt)
+
+
 async def _fail_call(provider: str, task: str, model: str, platform: str | None, exc: Exception) -> None:
     """Lỗi khác 429: ghi mốc ví hết tiền (402) cho cảnh báo Telegram (app.services.ops.ops_alerts) rồi log lỗi."""
     await note_ai_wallet_error(provider, exc)
@@ -449,7 +482,7 @@ async def call_ai(
     platform: str | None = None,
     image: bytes | None = None,
 ) -> str:
-    """Một lần chat completion qua nhà cung cấp `provider` (mặc định: nhà cung cấp đang chọn). Retry khi gặp 429 có backoff,
+    """Một lần chat completion qua nhà cung cấp `provider` (mặc định: nhà cung cấp đang chọn). Retry khi gặp 429 có backoff (và tối đa 2 lần cho lỗi tạm thời: mất kết nối, 5xx, APIError không mã),
     mỗi nhà cung cấp một semaphore giới hạn số lời gọi đồng thời. Raise RuntimeError nếu chưa cấu hình / thiếu model, hoặc
     raise lỗi OpenAI gốc sau khi retry hết - mọi bên gọi trong app/ai đều đã bắt rộng và fail open."""
     cfg = await load_provider(provider)
@@ -477,7 +510,10 @@ async def call_ai(
     )
 
     async with _concurrency_for(provider):
-        for attempt in range(1, _MAX_RATE_LIMIT_RETRIES + 1):
+        rate_attempt = 0
+        transient_attempt = 0
+
+        while True:
             try:
                 return await _call_once(
                     cfg,
@@ -492,14 +528,21 @@ async def call_ai(
                     image=image,
                 )
             except openai.RateLimitError as exc:
-                if attempt == _MAX_RATE_LIMIT_RETRIES:
-                    await _fail_rate_limited(provider, task, resolved_model, platform, exc, attempt)
+                rate_attempt += 1
+
+                if rate_attempt >= _MAX_RATE_LIMIT_RETRIES:
+                    await _fail_rate_limited(provider, task, resolved_model, platform, exc, rate_attempt)
                     raise
-                await _wait_before_retry(provider, task, attempt)
+
+                await _wait_before_retry(provider, task, rate_attempt)
             except Exception as exc:
+                if _is_transient_error(exc) and transient_attempt < _MAX_TRANSIENT_RETRIES:
+                    transient_attempt += 1
+                    await _wait_before_transient_retry(provider, task, transient_attempt, exc)
+                    continue
+
                 await _fail_call(provider, task, resolved_model, platform, exc)
                 raise
-    raise AssertionError("unreachable: retry loop always returns or raises")
 
 
 async def resolve_active_provider(provider: str | None = None, model: str | None = None) -> tuple[ProviderConfig, str]:
