@@ -23,24 +23,10 @@ from langgraph.runtime import Runtime
 from app.ai.graphs.agentic import AgenticRequest, run_agentic
 from app.ai.graphs.prompts import TOOL_CHOICE_REQUIRED
 from app.clients.connectors.free_llm import create_llm_client
-from app.clients.mcp import create_mcp_client, load_cinemark_tools
+from app.clients.mcp import cinemark_tools
 
 # Tên tool tìm phim mà bước kiểm tra LLM bắt buộc gọi.
 LLM_TOOL_NAME = "movie_list"
-
-# Các tool chỉ đọc được cấp cho agent khi kiểm tra.
-MCP_READ_TOOLS = frozenset(
-    {
-        "movie_list",
-        "movie_get_detail",
-        "analytics_get_heat",
-        "analytics_get_platform_stats",
-        "social_get_pulse",
-        "social_get_topic_insights",
-        "social_get_comments",
-        "press_get_review",
-    }
-)
 
 # System prompt của bước kiểm tra LLM gọi tool, và mẫu câu hỏi tìm phim.
 LLM_SYSTEM_PROMPT = (
@@ -83,17 +69,14 @@ def build_tool_arguments(args: argparse.Namespace) -> dict[str, Any]:
 
 async def run_connection(args: argparse.Namespace) -> None:
     """Mở phiên MCP, in danh sách công cụ và (tuỳ chọn) schema sau khi chuyển sang LangChain."""
-    async with create_mcp_client() as client:
+    async with cinemark_tools() as tools:
         print("[1] MCP CONNECTED")
-        mcp_tools = await client.list_tools()
-        print(f"Số công cụ: {len(mcp_tools)}")
+        print(f"Số công cụ: {len(tools)}")
 
-        for mcp_tool in mcp_tools:
-            print(f"- {mcp_tool.name}: {mcp_tool.description or ''}")
+        for tool in tools:
+            print(f"- {tool.name}: {tool.description}")
 
         if args.schema:
-            tools = await load_cinemark_tools(client)
-
             for tool in tools:
                 print(f"Schema {tool.name}: {tool.args}")
 
@@ -102,8 +85,7 @@ async def run_tool(args: argparse.Namespace) -> None:
     """Gọi trực tiếp một tool MCP với đối số cho trước và in kết quả."""
     arguments = build_tool_arguments(args)
 
-    async with create_mcp_client() as client:
-        tools = await load_cinemark_tools(client)
+    async with cinemark_tools() as tools:
         tool = load_tool(tools, args.name)
         result = await tool.ainvoke(arguments)
 
@@ -112,8 +94,7 @@ async def run_tool(args: argparse.Namespace) -> None:
 
 async def run_llm(args: argparse.Namespace) -> None:
     """Cho LLM bắt buộc gọi movie_list; với --execute thì chạy tool thật qua ToolNode."""
-    async with create_mcp_client() as client:
-        tools = await load_cinemark_tools(client)
+    async with cinemark_tools() as tools:
         movie_tool = load_tool(tools, LLM_TOOL_NAME)
 
         llm = create_llm_client()
@@ -145,14 +126,8 @@ async def run_llm(args: argparse.Namespace) -> None:
 
 
 async def run_agent(args: argparse.Namespace) -> None:
-    """Chạy agent với các tool chỉ đọc của MCP và in câu trả lời."""
-    async with create_mcp_client() as client:
-        tools = []
-
-        for tool in await load_cinemark_tools(client):
-            if tool.name in MCP_READ_TOOLS:
-                tools.append(tool)
-
+    """Chạy agent với các tool MCP mà token được cấp quyền và in câu trả lời."""
+    async with cinemark_tools() as tools:
         result = await run_agentic(AgenticRequest(question=args.question), tools=tools)
 
     print(json.dumps(result, ensure_ascii=False))

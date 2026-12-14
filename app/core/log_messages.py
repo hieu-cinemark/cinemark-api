@@ -82,6 +82,7 @@ MESSAGES: dict[str, str] = {
     "llm_json_unparsed": "Không phân tích được JSON AI trả về",
     "llm_sentiment_failed": "AI gán cảm xúc thất bại",
     "llm_sentiment_incomplete": "AI gán cảm xúc chưa đủ",
+    "mcp_agent_failed": "Trợ lý dùng tool MCP không trả được kết quả",
     # Attack / thống kê
     "attack_backfill_failed": "Tính lại Attack Detection quá khứ: một mốc lỗi",
     "attack_backfill_step": "Tính lại Attack Detection quá khứ: xong một mốc",

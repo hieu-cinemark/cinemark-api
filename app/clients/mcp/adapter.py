@@ -1,11 +1,12 @@
 """Chuyển tool từ Cinemark MCP sang LangChain."""
 
+from contextlib import asynccontextmanager
 from typing import Any
 
 from fastmcp import Client
 from langchain_core.tools import StructuredTool
 
-from .connect import call_mcp_tool
+from .connect import call_mcp_tool, create_mcp_client
 
 
 def create_tool_handler(client: Client, tool_name: str):
@@ -19,6 +20,17 @@ def create_tool_handler(client: Client, tool_name: str):
         )
 
     return handler
+
+
+@asynccontextmanager
+async def cinemark_tools():
+    """Mở phiên MCP tới Worker, trả mọi tool Worker cung cấp, đóng phiên khi xong.
+
+    Quyền dùng tool do scope của token MCP quyết định phía Worker, ở đây không lọc thêm."""
+    client = create_mcp_client()
+
+    async with client:
+        yield await load_cinemark_tools(client)
 
 
 async def load_cinemark_tools(

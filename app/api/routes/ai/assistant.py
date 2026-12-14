@@ -9,8 +9,10 @@ from typing import Any, NoReturn
 from fastapi import APIRouter
 from fastapi.responses import StreamingResponse
 
-from app.ai.graphs.agentic import DashboardAgentRequest, run_agentic
+from app.ai.graphs.agentic import AgenticRequest, DashboardAgentRequest, run_agentic
 from app.ai.tasks.assistant_chat import ask_assistant_chat, open_assistant_stream
+from app.clients.mcp import cinemark_tools
+from app.clients.mcp.connect import MCP_NOT_CONFIGURED_ERROR
 from app.core.error_messages import translate_error
 from app.core.errors import UpstreamError, ValidationError
 from app.core.logging import get_logger
@@ -33,9 +35,11 @@ def _is_not_configured_error(exc: BaseException) -> bool:
         return False
     text = str(exc)
 
-    return text in {"ai_provider_not_configured", "agentic_not_configured"} or text.startswith(
-        "ai_provider_model_not_configured:"
-    )
+    return text in {
+        "ai_provider_not_configured",
+        "agentic_not_configured",
+        MCP_NOT_CONFIGURED_ERROR,
+    } or text.startswith("ai_provider_model_not_configured:")
 
 
 def _raise_upstream_ai_error(exc: Exception) -> NoReturn:
@@ -56,6 +60,17 @@ async def dashboard_agent_route(body: DashboardAgentRequest) -> dict[str, str]:
         return await run_agentic(body)
     except Exception as exc:  # noqa: BLE001 - Giữ mã lỗi HTTP dùng chung cho Worker.
         logger.warning("dashboard_agent_failed", error_type=type(exc).__name__)
+        _raise_upstream_ai_error(exc)
+
+
+@router.post("/mcp-agent")
+async def mcp_agent(body: AgenticRequest) -> dict[str, str]:
+    """Trợ lý dùng tool thật của Cinemark qua MCP."""
+    try:
+        async with cinemark_tools() as tools:
+            return await run_agentic(body, tools=tools)
+    except Exception as exc:  # noqa: BLE001 - lỗi mạng tới Worker MCP cũng trả mã lỗi chung, không thành 500.
+        logger.warning("mcp_agent_failed", error_type=type(exc).__name__)
         _raise_upstream_ai_error(exc)
 
 
