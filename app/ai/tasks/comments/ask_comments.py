@@ -11,7 +11,7 @@ from app.ai.language import pick_text, with_answer_language
 from app.ai.prompts.comments.ask_comments import ASK_COMMENTS_SYSTEM_PROMPT
 from app.ai.retrieval.base import ScoredDocument, build_context
 from app.ai.retrieval.factory import get_retriever
-from app.ai.runtime import call_llm
+from app.ai.runtime import call_llm, chat_ai_is_enabled
 from app.core.logging import get_logger
 
 # Câu trả lời khi không truy hồi được bình luận nào, theo ngôn ngữ người dùng (NO_DATA là bản tiếng Việt).
@@ -80,6 +80,10 @@ async def ask_comments(
 ) -> dict[str, Any]:
     """Truy hồi bình luận gần câu hỏi nhất của phim rồi nhờ LLM trả lời có dẫn nguồn [i]. Trả {"answer", "sources"};
     `lang` ("vi"/"en") là ngôn ngữ câu trả lời (chỉ dẫn nằm trong user prompt, câu "không có dữ liệu" cũng theo lang)."""
+    # Hỏi đáp bình luận thuộc công tắc chatbot: tắt thì dừng luôn, không truy hồi dữ liệu.
+    if not await chat_ai_is_enabled():
+        raise RuntimeError("ai_temporarily_disabled")
+
     filters = {k: v for k, v in {"movie_id": movie_id, "platform": platform, "sentiment": sentiment}.items() if v}
     retriever = await get_retriever()
     found = [r for r in await retriever.retrieve(question, limit=limit, filters=filters) if r.score >= MIN_SCORE]
@@ -93,7 +97,6 @@ async def ask_comments(
         user_prompt=build_user_prompt(question, build_context(sources, max_chars=CONTEXT_CHARS), lang),
         max_tokens=ANSWER_MAX_TOKENS,
         temperature=0.2,
-        force=True,  # người dùng bấm hỏi: chạy cả khi công tắc AI chung đang tắt
     )
     answer = strip_invalid_citations((raw or "").strip(), len(sources))
 

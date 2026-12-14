@@ -85,6 +85,7 @@ def test_ask_comments_prompt_follows_lang(lang):
 def test_ask_comments_no_data_follows_lang(monkeypatch):
     retriever = SimpleNamespace(retrieve=AsyncMock(return_value=[]))
     monkeypatch.setattr(ask_task, "get_retriever", AsyncMock(return_value=retriever))
+    monkeypatch.setattr(ask_task, "chat_ai_is_enabled", AsyncMock(return_value=True))
 
     vi = asyncio.run(ask_task.ask_comments("câu hỏi", movie_id="m1", lang="vi"))
     en = asyncio.run(ask_task.ask_comments("câu hỏi", movie_id="m1", lang="en"))

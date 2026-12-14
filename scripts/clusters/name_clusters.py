@@ -53,13 +53,11 @@ async def main(args: argparse.Namespace) -> None:
     """Điểm vào dòng lệnh: đọc cụm bình luận của `--movie-id` từ data/clusters, nhờ AI đặt tên các cụm trong một lời
     gọi cho cả phim (để tên phân biệt được và chỉ ra cụm trùng ý) rồi ghi `.names.json` và `.names.md`."""
     clusters = read_json_file(OUT_DIR / f"{args.movie_id}.json")
-    # force: công tắc AI đang tắt cho ingest; đây là bản thử người vận hành yêu cầu.
     text = await call_llm(
         task=TASK,
         system_prompt=SYSTEM_PROMPT,
         user_prompt=build_prompt(args.title, clusters),
         max_tokens=16000,  # 30 cụm có lúc vượt 8.000 token, câu trả lời bị cắt ở cụm thứ 23 (09/11/2026)
-        force=True,
     )
     # Không dùng with_suffix: nó thay đuôi ".names" và ghi đè file cụm <movie_id>.json (09/11/2026).
     out = lambda ext: OUT_DIR / f"{args.movie_id}.names.{ext}"

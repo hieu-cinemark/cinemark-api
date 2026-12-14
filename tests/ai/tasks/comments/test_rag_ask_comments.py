@@ -199,6 +199,7 @@ def filled(qstore, monkeypatch):
     run(store.upsert(items, embedder.embed([d.text for d in items])))
     retriever = VectorRetriever(embedder, store)
     monkeypatch.setattr(task, "get_retriever", AsyncMock(return_value=retriever))
+    monkeypatch.setattr(task, "chat_ai_is_enabled", AsyncMock(return_value=True))
     return retriever
 
 
@@ -218,12 +219,26 @@ def test_service_answers_with_valid_citations_and_filters(filled, monkeypatch):
     assert {s["id"] for s in result["sources"]} == {"c1", "c2"}  # chỉ phim m1, không lẫn c3 của m2
     assert [s["index"] for s in result["sources"]] == [1, 2]
     kwargs = llm.call_args.kwargs
-    assert kwargs["task"] == "ask_comments" and kwargs["force"] is True
+    assert kwargs["task"] == "ask_comments"
+    assert "force" not in kwargs  # theo công tắc chatbot, không vượt công tắc
     assert kwargs["max_tokens"] >= 2000  # 700 từng bị model dùng hết cho phần suy nghĩ -> câu trả lời rỗng
     assert "[1] nhạc phim rất cuốn" in kwargs["user_prompt"]
 
     only_neg = run(task.ask_comments("phim", movie_id="m1", sentiment="negative"))
     assert [s["id"] for s in only_neg["sources"]] == ["c2"]
+
+
+def test_service_stops_before_retrieval_when_chatbot_switch_is_off(monkeypatch):
+    """Công tắc chatbot tắt: không truy hồi dữ liệu, không gọi LLM."""
+    get_retriever = AsyncMock()
+    llm = AsyncMock()
+    monkeypatch.setattr(task, "chat_ai_is_enabled", AsyncMock(return_value=False))
+    monkeypatch.setattr(task, "get_retriever", get_retriever)
+    monkeypatch.setattr(task, "call_llm", llm)
+    with pytest.raises(RuntimeError, match="ai_temporarily_disabled"):
+        run(task.ask_comments("nhạc phim", movie_id="m1"))
+    get_retriever.assert_not_called()
+    llm.assert_not_called()
 
 
 def test_service_without_results_skips_the_llm(filled, monkeypatch):

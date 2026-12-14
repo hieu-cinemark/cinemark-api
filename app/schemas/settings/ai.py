@@ -16,7 +16,10 @@ class AiPromptOut(BaseModel):
 
 
 class AiSettingsOut(BaseModel):
+    # Công tắc 1: AI gán nhãn & nhóm.
     enabled: bool
+    # Công tắc 2: AI chatbot (trợ lý chat, agentic). Chưa đặt riêng thì bằng `enabled`.
+    chat_enabled: bool = True
     # Model của nhà cung cấp đang chọn (rỗng nếu chưa chọn nhà cung cấp).
     model: str
     # Nhà cung cấp đang chọn đã có đủ base_url, api_key và model chưa.
@@ -33,6 +36,8 @@ class AiActiveProviderUpdate(BaseModel):
 
 class AiSettingsUpdate(BaseModel):
     enabled: bool
+    # Không gửi thì giữ nguyên công tắc AI chatbot.
+    chat_enabled: bool | None = None
     prompts: dict[str, str] = Field(default_factory=dict)
 
 

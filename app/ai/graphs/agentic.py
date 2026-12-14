@@ -10,10 +10,9 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from app.ai.graphs.tool_graph import build_tool_graph
 from app.ai.language import AnswerLang, with_answer_language
-from app.ai.providers.client import AIResponse, AIUsage, provider_slot, resolve_active_provider
-from app.ai.runtime import load_ai_runtime
+from app.ai.providers.client import AIResponse, AIUsage, chat_model_for, provider_slot, resolve_active_provider
+from app.ai.runtime import chat_ai_is_enabled
 from app.ai.tasks.assistant_chat import strip_thinking
-from app.clients.connectors.free_llm import build_chat_model
 from app.core.logging import get_logger
 from app.schemas.assistant import AssistantChatTurn
 from app.services.accounts.config_db import d1_store
@@ -142,17 +141,11 @@ async def run_agentic(request: AgenticRequest, *, tools: list[BaseTool] | None =
         raise RuntimeError(ERROR_NOT_CONFIGURED)
     if not config.enabled:
         raise RuntimeError(ERROR_DISABLED)
-    # Công tắc AI chung (Admin › AI): tắt hoặc hết hạn mức thì agent cũng dừng như mọi tác vụ AI khác.
-    runtime = await load_ai_runtime()
-    if not runtime["enabled"]:
+    # Công tắc 2 "AI chatbot" (Admin › AI): tắt thì agent dừng; độc lập với công tắc 1 (gán nhãn & nhóm).
+    if not await chat_ai_is_enabled():
         raise RuntimeError("ai_temporarily_disabled")
     provider, model = await resolve_active_provider(provider=config.provider_key, model=config.model)
-    llm = build_chat_model(
-        base_url=provider.openai_base_url,
-        api_key=provider.api_key,
-        model=model,
-        max_tokens=config.max_output_tokens,
-    )
+    llm = chat_model_for(provider, model, config.max_output_tokens)
 
     async def answer(
         tools: list[BaseTool], *, instructions: str = "", require_evidence: bool = False

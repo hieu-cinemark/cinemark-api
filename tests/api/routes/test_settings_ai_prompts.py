@@ -25,6 +25,17 @@ def _client(monkeypatch, stored_prompts: dict | None = None) -> tuple[TestClient
     monkeypatch.setattr(settings_ai.ai_config_db, "get_ai_provider", AsyncMock(return_value=None))
     monkeypatch.setattr("app.ai.providers.client.active_provider_key", AsyncMock(return_value=""))
     monkeypatch.setattr("app.ai.runtime.invalidate_ai_runtime_cache", lambda: None)
+    chat_store: dict = {}
+
+    async def fake_get(key):
+        return chat_store.get(key)
+
+    async def fake_upsert(key, value):
+        chat_store[key] = value
+
+    monkeypatch.setattr("app.services.accounts.config_db.d1_store.get_config_value", fake_get)
+    monkeypatch.setattr("app.services.accounts.config_db.d1_store.upsert_config_value", fake_upsert)
+    monkeypatch.setattr(settings_ai, "_test_chat_store", chat_store, raising=False)
     app = FastAPI()
     register_exception_handlers(app)
     app.include_router(settings_ai.router)
@@ -67,3 +78,28 @@ def test_get_returns_default_when_not_saved(monkeypatch):
     assert by_task[AI_PROMPT_TASKS[0]]["system_prompt"] == "Bản đã lưu"
     assert by_task[AI_PROMPT_TASKS[0]]["is_custom"] is True
     assert by_task[AI_PROMPT_TASKS[1]]["is_custom"] is False
+
+
+def test_chat_enabled_follows_labeling_switch_until_saved(monkeypatch):
+    client, _ = _client(monkeypatch)
+
+    assert client.get("/settings/ai").json()["chat_enabled"] is True
+
+
+def test_put_saves_chat_enabled_only_when_sent(monkeypatch):
+    client, _ = _client(monkeypatch)
+    store = settings_ai._test_chat_store
+
+    client.put("/settings/ai", json={"enabled": True, "prompts": {}})
+    assert store == {}
+
+    response = client.put("/settings/ai", json={"enabled": True, "chat_enabled": False, "prompts": {}})
+    assert response.json()["chat_enabled"] is False
+    assert store == {"ai:chat_enabled": "0"}
+    assert client.get("/settings/ai").json()["chat_enabled"] is False
+
+    client.put("/settings/ai", json={"enabled": True, "prompts": {}})
+    assert store == {"ai:chat_enabled": "0"}
+
+    client.put("/settings/ai", json={"enabled": True, "chat_enabled": True, "prompts": {}})
+    assert store == {"ai:chat_enabled": "1"}

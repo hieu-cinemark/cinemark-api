@@ -731,6 +731,11 @@
           "title": "Enabled",
           "type": "boolean"
         },
+        "chat_enabled": {
+          "default": true,
+          "title": "Chat Enabled",
+          "type": "boolean"
+        },
         "model": {
           "title": "Model",
           "type": "string"
@@ -784,6 +789,18 @@
         "enabled": {
           "title": "Enabled",
           "type": "boolean"
+        },
+        "chat_enabled": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Chat Enabled"
         },
         "prompts": {
           "additionalProperties": {

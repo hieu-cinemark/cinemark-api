@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import base64
 import json
 from datetime import UTC, datetime
 from typing import Any
@@ -19,7 +18,8 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.dialects.sqlite import insert
 
-from app.ai.providers.client import client_for, load_provider, parse_json_response
+from app.ai.providers.client import parse_json_response
+from app.ai.runtime import call_llm
 from app.clients.databases.lake import get_object
 from app.core.logging import get_logger
 from app.repositories.d1.sql import d1_exec
@@ -116,30 +116,25 @@ def parse_scene_reply(raw: str) -> dict[str, Any] | None:
 
 
 async def ask(text: str, image: bytes | None) -> dict[str, Any] | None:
-    cfg = await load_provider()
-    client = client_for(cfg)
-    content: Any = text
-    if image:
-        content = [
-            {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + base64.b64encode(image).decode()}},
-            {"type": "text", "text": text},
-        ]
+    """Hỏi AI tên cảnh qua runtime (tôn trọng công tắc 1); ảnh lỗi thì gửi lại chỉ chữ."""
 
-    def call(body: Any) -> str:
-        reply = client.chat.completions.create(
-            model=cfg.model,
-            messages=[{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": body}],
+    async def call(photo: bytes | None) -> str:
+        return await call_llm(
+            task="scene_names",
+            system_prompt=SYSTEM_PROMPT,
+            user_prompt=text,
             max_tokens=1500,
+            image=photo,
         )
-        return reply.choices[0].message.content or ""
 
     try:
-        raw = await asyncio.to_thread(call, content)
+        raw = await call(image)
     except Exception as exc:
-        if not image:
+        if not image or str(exc) == "ai_temporarily_disabled":
             raise
         logger.warning("scene_image_failed", error=exc, fallback="chỉ chữ")
-        raw = await asyncio.to_thread(call, text)
+        raw = await call(None)
+
     return parse_scene_reply(raw)
 
 
@@ -161,7 +156,14 @@ async def run(args: argparse.Namespace) -> None:
         samples = json.loads(scene["samples"] or "[]")
         comments = await top_comments([s["postId"] for s in samples if s.get("postId")][:20])
         image = await get_object(scene["r2_key"]) if scene.get("r2_key") else None
-        result = await ask(build_text(movie, scene, comments), image)
+        try:
+            result = await ask(build_text(movie, scene, comments), image)
+        except RuntimeError as exc:
+            if str(exc) != "ai_temporarily_disabled":
+                raise
+            # Công tắc 1 (AI gán nhãn & nhóm) đang tắt: dừng gọn, không tính là lỗi.
+            logger.info("scene_names_skipped_ai_disabled", movie_id=args.movie_id)
+            return
         if not result:
             logger.warning("scene_name_no_json", rank=scene["rank"])
             continue

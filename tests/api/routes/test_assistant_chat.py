@@ -65,7 +65,7 @@ def _fake_chunk(
 
 def _stub_runtime_and_provider(monkeypatch, chunks_or_error, *, provider_cfg="default", ai_enabled=True):
     """Giả lập cấu hình AI runtime + provider và client OpenAI để test toàn bộ đường gọi thật.
-    `ai_enabled` là công tắc AI chung (Admin › AI): trợ lý chat tôn trọng nó, tắt thì không gọi provider."""
+    `ai_enabled` là công tắc 2 "AI chatbot" (Admin › AI): trợ lý chat tôn trọng nó, tắt thì không gọi provider."""
     recorded_calls: list[dict] = []
 
     async def fake_load_runtime():
@@ -97,7 +97,11 @@ def _stub_runtime_and_provider(monkeypatch, chunks_or_error, *, provider_cfg="de
 
         return SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
 
+    async def fake_chat_enabled():
+        return ai_enabled
+
     monkeypatch.setattr(ai_runtime, "load_ai_runtime", fake_load_runtime)
+    monkeypatch.setattr(ai_runtime, "chat_ai_is_enabled", fake_chat_enabled)
     monkeypatch.setattr(ai_client, "load_provider", fake_load_provider)
     monkeypatch.setattr(ai_client, "client_for", fake_client_for)
     monkeypatch.setattr(ai_client, "_concurrency", {})
@@ -225,7 +229,7 @@ def test_assistant_chat_errors_when_ai_not_configured(monkeypatch):
 
 
 def test_assistant_chat_stops_without_calling_ai_when_ai_is_switched_off(monkeypatch):
-    """Công tắc AI chung tắt (hết hạn mức): trả lỗi tạm dừng song ngữ, không gửi request nào tới provider."""
+    """Công tắc 2 (AI chatbot) tắt: trả lỗi tạm dừng song ngữ, không gửi request nào tới provider."""
     calls = _stub_runtime_and_provider(monkeypatch, ["không được gọi"], ai_enabled=False)
     client = _make_client("secret-key")
 

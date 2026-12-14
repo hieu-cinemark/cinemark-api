@@ -83,6 +83,14 @@ async def run_clusters(args: argparse.Namespace) -> int:
         except NoEmbeddingsError:
             skipped += 1
             logger.info("topic_clusters_skipped_no_embeddings", movie_id=movie["id"])
+        except RuntimeError as exc:
+            if str(exc) != "ai_temporarily_disabled":
+                failed += 1
+                logger.warning("topic_clusters_failed", movie_id=movie["id"], error=exc)
+                continue
+            # Công tắc 1 (AI gán nhãn & nhóm) đang tắt: dừng gọn, không tính là lỗi.
+            logger.info("topic_clusters_skipped_ai_disabled", movie_id=movie["id"])
+            return 0
         except Exception as exc:  # noqa: BLE001 - một phim lỗi (thiếu embedding, AI hết hạn mức...) không được chặn phim sau
             failed += 1
             logger.warning("topic_clusters_failed", movie_id=movie["id"], error=exc)

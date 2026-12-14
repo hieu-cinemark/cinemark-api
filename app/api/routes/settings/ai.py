@@ -45,6 +45,13 @@ def prompts_to_store(prompts: dict[str, str], defaults: dict[str, str], allowed:
 async def _ai_settings_out(row: dict) -> AiSettingsOut:
     from app.ai.prompts.defaults import AI_PROMPT_TASKS, default_system_prompts
     from app.ai.providers.client import active_provider_key
+    from app.ai.runtime import read_chat_switch
+
+    # Công tắc AI chatbot: chưa lưu riêng thì bằng công tắc gán nhãn & nhóm.
+    chat_enabled = await read_chat_switch()
+
+    if chat_enabled is None:
+        chat_enabled = bool(row.get("enabled"))
 
     active = await active_provider_key()
     provider = await ai_config_db.get_ai_provider(active) if active else None
@@ -67,6 +74,7 @@ async def _ai_settings_out(row: dict) -> AiSettingsOut:
 
     return AiSettingsOut(
         enabled=bool(row.get("enabled")),
+        chat_enabled=chat_enabled,
         # Lấy thẳng từ ai_providers - rỗng nghĩa là "chưa đặt", không bao giờ đoán.
         model=str((provider or {}).get("model") or ""),
         configured=bool(provider and provider.get("base_url") and provider.get("api_key")),
@@ -85,14 +93,27 @@ async def get_ai_settings() -> AiSettingsOut:
 
 @router.put("/ai", response_model=AiSettingsOut)
 async def set_ai_settings(payload: AiSettingsUpdate) -> AiSettingsOut:
-    """Công tắc bật/tắt AI cho các bộ phân loại lúc ingest và prompt theo từng task (chỉ lưu prompt khác default hiện tại). Nhà cung cấp và model chọn ở /ai/providers."""
+    """Hai công tắc AI (gán nhãn & nhóm `enabled`; chatbot `chat_enabled`, không gửi thì giữ nguyên) và prompt theo từng task (chỉ lưu prompt khác default hiện tại). Nhà cung cấp và model chọn ở /ai/providers."""
     from app.ai.prompts.defaults import AI_PROMPT_TASKS, default_system_prompts
-    from app.ai.runtime import invalidate_ai_runtime_cache
+    from app.ai.runtime import CHAT_ENABLED_CONFIG_KEY, invalidate_ai_runtime_cache
+    from app.services.accounts.config_db import d1_store
 
     prompts = prompts_to_store(payload.prompts, default_system_prompts(), set(AI_PROMPT_TASKS))
     row = await ai_config_db.upsert_ai_settings(enabled=payload.enabled, prompts=prompts)
+
+    if payload.chat_enabled is not None:
+        if payload.chat_enabled:
+            chat_value = "1"
+        else:
+            chat_value = "0"
+        await d1_store.upsert_config_value(CHAT_ENABLED_CONFIG_KEY, chat_value)
     invalidate_ai_runtime_cache()
-    logger.info("ai_settings_updated", enabled=payload.enabled, prompt_tasks=sorted(prompts))
+    logger.info(
+        "ai_settings_updated",
+        enabled=payload.enabled,
+        chat_enabled=payload.chat_enabled,
+        prompt_tasks=sorted(prompts),
+    )
 
     return await _ai_settings_out(row)
 

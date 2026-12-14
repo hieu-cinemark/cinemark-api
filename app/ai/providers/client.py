@@ -8,6 +8,7 @@ gateway cắt request dài, ghi log token và parse JSON.
 from __future__ import annotations
 
 import asyncio
+import base64
 import contextvars
 import json
 import random
@@ -16,7 +17,7 @@ import time
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from types import SimpleNamespace
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import httpx
 import openai
@@ -25,6 +26,9 @@ from openai import OpenAI
 from app.core.config import settings
 from app.core.logging import get_logger
 from app.services.ops.ops_alerts import note_ai_wallet_error
+
+if TYPE_CHECKING:
+    from langchain_openai import ChatOpenAI
 
 logger = get_logger(__name__)
 
@@ -216,6 +220,19 @@ def client_for(cfg: ProviderConfig) -> OpenAI:
     return client
 
 
+def chat_model_for(cfg: ProviderConfig, model: str, max_tokens: int | None) -> ChatOpenAI:
+    """Mô hình LangChain của cùng nhà cung cấp: cùng base_url, api_key và timeout (`ai_request_timeout_seconds`) với `client_for`."""
+    from app.clients.connectors.free_llm import build_chat_model
+
+    return build_chat_model(
+        base_url=cfg.openai_base_url,
+        api_key=cfg.api_key,
+        model=model,
+        max_tokens=max_tokens,
+        timeout=settings.ai_request_timeout_seconds,
+    )
+
+
 def _concurrency_for(key: str) -> asyncio.Semaphore:
     sem = _concurrency.get(key)
 
@@ -232,14 +249,30 @@ def provider_slot(key: str) -> asyncio.Semaphore:
 
 
 def _invoke(
-    cfg: ProviderConfig, *, model: str, system_prompt: str, user_prompt: str, temperature: float, max_tokens: int | None
+    cfg: ProviderConfig,
+    *,
+    model: str,
+    system_prompt: str,
+    user_prompt: str,
+    temperature: float,
+    max_tokens: int | None,
+    image: bytes | None = None,
 ) -> Any:
     client = client_for(cfg)
+    user_content: Any = user_prompt
+
+    if image:
+        # Có ảnh: nội dung user là danh sách [ảnh, chữ] theo định dạng vision của OpenAI.
+        encoded = base64.b64encode(image).decode()
+        user_content = [
+            {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + encoded}},
+            {"type": "text", "text": user_prompt},
+        ]
     params: dict[str, Any] = {
         "model": model,
         "messages": [
             {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_prompt},
+            {"role": "user", "content": user_content},
         ],
         "temperature": temperature,
     }
@@ -311,19 +344,23 @@ async def _call_once(
     temperature: float,
     max_tokens: int | None,
     platform: str | None,
+    image: bytes | None = None,
 ) -> str:
     """Một lần gọi model (chạy _invoke trong thread), log kết quả, ghi last_call_usage và trả về nội dung. Lỗi của provider
     được ném thẳng lên cho vòng retry của call_ai."""
     started = time.perf_counter()
-    completion = await asyncio.to_thread(
-        _invoke,
-        cfg,
-        model=model,
-        system_prompt=system_prompt or "",
-        user_prompt=user_prompt,
-        temperature=temperature,
-        max_tokens=max_tokens,
-    )
+    invoke_args: dict[str, Any] = {
+        "model": model,
+        "system_prompt": system_prompt or "",
+        "user_prompt": user_prompt,
+        "temperature": temperature,
+        "max_tokens": max_tokens,
+    }
+
+    if image:
+        # Chỉ truyền `image` khi có ảnh, để lời gọi chỉ chữ giữ nguyên như cũ.
+        invoke_args["image"] = image
+    completion = await asyncio.to_thread(_invoke, cfg, **invoke_args)
     latency_ms = int((time.perf_counter() - started) * 1000)
 
     choice = completion.choices[0] if completion.choices else None
@@ -410,6 +447,7 @@ async def call_ai(
     temperature: float = 0.0,
     max_tokens: int | None = None,
     platform: str | None = None,
+    image: bytes | None = None,
 ) -> str:
     """Một lần chat completion qua nhà cung cấp `provider` (mặc định: nhà cung cấp đang chọn). Retry khi gặp 429 có backoff,
     mỗi nhà cung cấp một semaphore giới hạn số lời gọi đồng thời. Raise RuntimeError nếu chưa cấu hình / thiếu model, hoặc
@@ -451,6 +489,7 @@ async def call_ai(
                     temperature=temperature,
                     max_tokens=max_tokens,
                     platform=platform,
+                    image=image,
                 )
             except openai.RateLimitError as exc:
                 if attempt == _MAX_RATE_LIMIT_RETRIES:

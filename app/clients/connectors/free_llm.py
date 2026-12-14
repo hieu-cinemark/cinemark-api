@@ -21,15 +21,16 @@ def build_chat_model(
     model: str,
     temperature: float | None = None,
     max_tokens: int | None = None,
+    timeout: float = LLM_TIMEOUT_SECONDS,
 ) -> ChatOpenAI:
-    """Dựng ChatOpenAI với timeout và số lần thử lại thống nhất."""
+    """Dựng ChatOpenAI với timeout (mặc định 60 giây) và số lần thử lại thống nhất."""
     return ChatOpenAI(
         base_url=base_url,
         api_key=api_key,
         model=model,
         temperature=temperature,
         max_tokens=max_tokens,
-        timeout=LLM_TIMEOUT_SECONDS,
+        timeout=timeout,
         max_retries=LLM_MAX_RETRIES,
     )
 

@@ -22,8 +22,11 @@ from app.ai.providers.client import (
 from app.core.logging import get_logger
 
 __all__ = [
+    "CHAT_ENABLED_CONFIG_KEY",
+    "CHAT_TASKS",
     "ai_is_enabled",
     "call_llm",
+    "chat_ai_is_enabled",
     "invalidate_ai_runtime_cache",
     "load_ai_runtime",
     "parse_json_response",
@@ -33,9 +36,17 @@ __all__ = [
 
 logger = get_logger(__name__)
 
+# Công tắc 2 "AI chatbot" lưu ở bảng cấu hình key-value (D1 config) với giá trị chuỗi "1" (bật) hoặc "0" (tắt).
+# Chưa có key thì theo công tắc 1 (`ai_settings.enabled`) để hành vi cũ không đổi.
+CHAT_ENABLED_CONFIG_KEY = "ai:chat_enabled"
+
+# Các task thuộc công tắc 2 (trợ lý chat, agentic, hỏi đáp bình luận); mọi task khác (gán nhãn, nhóm, báo cáo...) theo công tắc 1.
+CHAT_TASKS = frozenset({"chat", "assistant_chat", "agentic_heat", "ask_comments"})
+
 _ai_cfg_cache: tuple[float, dict[str, Any]] | None = None
 # Đọc ai_settings tốn ~3 giây (một lượt truy vấn D1 cấu hình) nên giữ 60 giây; API tự xoá cache khi lưu cấu hình.
 _AI_CFG_TTL_SECONDS = 60.0
+_chat_enabled_cache: tuple[float, bool] | None = None
 
 
 def _normalize_prompts(raw: object) -> dict[str, str]:
@@ -76,13 +87,65 @@ async def load_ai_runtime() -> dict[str, Any]:
 
 
 def invalidate_ai_runtime_cache() -> None:
-    global _ai_cfg_cache
+    global _ai_cfg_cache, _chat_enabled_cache
     _ai_cfg_cache = None
+    _chat_enabled_cache = None
     invalidate_provider_cache()
 
 
 async def ai_is_enabled() -> bool:
     return bool((await load_ai_runtime())["enabled"])
+
+
+async def read_chat_switch() -> bool | None:
+    """Đọc thẳng công tắc 2 từ cấu hình (không cache). Trả None khi chưa lưu key hoặc giá trị lạ."""
+    from app.services.accounts.config_db import d1_store
+
+    value = await d1_store.get_config_value(CHAT_ENABLED_CONFIG_KEY)
+
+    if value is None:
+        return None
+
+    text = str(value).strip()
+
+    if text == "1":
+        return True
+
+    if text == "0":
+        return False
+
+    return None
+
+
+async def chat_ai_is_enabled() -> bool:
+    """Công tắc 2 "AI chatbot" (trợ lý chat và agentic). Chưa lưu key thì trả đúng công tắc 1; cache như `load_ai_runtime`."""
+    global _chat_enabled_cache
+    now = time.monotonic()
+
+    if _chat_enabled_cache is not None and now - _chat_enabled_cache[0] < _AI_CFG_TTL_SECONDS:
+        return _chat_enabled_cache[1]
+
+    try:
+        stored = await read_chat_switch()
+    except Exception as exc:  # noqa: BLE001 - đọc công tắc lỗi thì theo công tắc 1, không làm hỏng lời gọi AI
+        logger.warning("ai_settings_load_failed", error=exc)
+        stored = None
+
+    if stored is None:
+        enabled = await ai_is_enabled()
+    else:
+        enabled = stored
+    _chat_enabled_cache = (now, enabled)
+
+    return enabled
+
+
+async def _switch_allows(task: str, cfg: dict[str, Any]) -> bool:
+    """Task chatbot theo công tắc 2, task còn lại theo công tắc 1 (đã đọc sẵn trong `cfg`)."""
+    if task in CHAT_TASKS:
+        return await chat_ai_is_enabled()
+
+    return bool(cfg["enabled"])
 
 
 def resolve_system_prompt(task: str, fallback: str | None, stored: dict[str, str]) -> str:
@@ -106,15 +169,16 @@ async def call_llm(
     force: bool = False,
     task: str = "chat",
     platform: str | None = None,
+    image: bytes | None = None,
 ) -> str:
-    """Một lần chat completion, trả nội dung trả lời.
+    """Một lần chat completion, trả nội dung trả lời (`image`: ảnh JPEG đính kèm câu hỏi, tuỳ chọn).
 
     `force=True` chạy cả khi AI đang tắt (thao tác người vận hành bấm, job nền). Raise khi AI tắt, cấu hình sai hoặc
     provider lỗi; bên gọi tự bắt và fail open.
     """
     cfg = await load_ai_runtime()
 
-    if not cfg["enabled"] and not force:
+    if not force and not await _switch_allows(task, cfg):
         raise RuntimeError("ai_temporarily_disabled")
     resolved = resolve_system_prompt(task, system_prompt, cfg["prompts"])
 
@@ -125,6 +189,7 @@ async def call_llm(
         temperature=temperature,
         max_tokens=max_tokens,
         platform=platform,
+        image=image,
     )
 
 
@@ -170,7 +235,7 @@ async def prepare_llm_chat(
     """Chuẩn bị cấu hình provider, tên model và system prompt trước khi mở phiên chat hoặc stream."""
     cfg = await load_ai_runtime()
 
-    if not cfg["enabled"] and not force:
+    if not force and not await _switch_allows(task, cfg):
         raise RuntimeError("ai_temporarily_disabled")
     resolved_prompt = resolve_system_prompt(task, system_prompt, cfg["prompts"])
     provider_cfg, resolved_model = await resolve_active_provider(provider, model)

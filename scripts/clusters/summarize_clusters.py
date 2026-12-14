@@ -140,13 +140,11 @@ async def main(args: argparse.Namespace) -> None:
     targets = [group for group in groups if group["comments"] >= MIN_SUMMARY_COMMENTS][:MAX_SUMMARIES]
 
     async def summarize(group: dict[str, Any]) -> None:
-        # force: công tắc AI đang tắt cho ingest; đây là bản thử người vận hành yêu cầu.
         text = await call_llm(
             task=TASK,
             system_prompt=SYSTEM_PROMPT,
             user_prompt=build_prompt(args.title, group, details),
             max_tokens=4000,
-            force=True,
         )
         group["summary"] = parse_summary(text)
 
