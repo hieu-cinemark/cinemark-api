@@ -46,11 +46,18 @@ POST_PLATFORMS = ("facebook", "threads")
 POST_TEXT_LIMIT = 600
 
 
+class NoEmbeddingsError(Exception):
+    """Phim chưa có embedding bình luận nào (chưa chạy embed, hoặc chưa có bình luận): bỏ qua phim, không phải lỗi."""
+
+
 def load_vectors(movie_id: str) -> tuple[list[str], np.ndarray]:
+    """Đọc embedding bình luận của phim, chuẩn hoá độ dài. Raise NoEmbeddingsError khi phim chưa có embedding nào."""
     conn = sqlite3.connect(f"file:{DB_PATH}?mode=ro", uri=True)
     rows = conn.execute(
         "SELECT comment_id, embedding FROM comment_embeddings WHERE movie_id = ?", (movie_id,)
     ).fetchall()
+    if not rows:
+        raise NoEmbeddingsError(f"no comment embeddings for {movie_id}")
     ids = [row[0] for row in rows]
     x = np.frombuffer(b"".join(row[1] for row in rows), dtype=np.float16).reshape(len(rows), -1).astype(np.float32)
     return ids, x / np.linalg.norm(x, axis=1, keepdims=True).clip(1e-6)

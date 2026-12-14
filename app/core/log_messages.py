@@ -510,6 +510,7 @@ MESSAGES: dict[str, str] = {
     "stats_summaries_rebuilt": "Thống kê: đã dựng lại bảng tổng hợp",
     "topic_clusters_failed": "Cụm chủ đề: có phim bị lỗi",
     "topic_clusters_plan": "Cụm chủ đề: kế hoạch chạy",
+    "topic_clusters_skipped_no_embeddings": "Cụm chủ đề: bỏ qua phim chưa có embedding bình luận",
     "visobert_eval_matrix_row": "ViSoBERT đo thử: một hàng ma trận nhầm (hàng là nhãn cũ)",
     "visobert_eval_summary": "ViSoBERT đo thử: tóm tắt",
     "visobert_eval_threshold": "ViSoBERT đo thử: độ phủ và độ khớp theo ngưỡng tin cậy",

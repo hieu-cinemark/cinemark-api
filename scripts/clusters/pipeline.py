@@ -70,13 +70,23 @@ async def run_clusters(args: argparse.Namespace) -> int:
     min_age = 0 if args.force else args.min_age_hours
     chosen = pick_movies(movies, generated, now=now, min_age_hours=min_age, max_films=args.max_films)
     logger.info("topic_clusters_plan", showing=len(movies), chosen=[m["title"] for m in chosen], dry_run=args.dry_run)
+    # Import muộn như run_movie: module gom cụm kéo numpy/sklearn, chỉ cần khi thật sự chạy.
+    from scripts.clusters.cluster_film_comments import NoEmbeddingsError
+
     failed = 0
+    skipped = 0
     for movie in chosen:
         if args.dry_run:
             continue
         try:
             await run_movie(movie, args.k)
+        except NoEmbeddingsError:
+            skipped += 1
+            logger.info("topic_clusters_skipped_no_embeddings", movie_id=movie["id"])
         except Exception as exc:  # noqa: BLE001 - một phim lỗi (thiếu embedding, AI hết hạn mức...) không được chặn phim sau
             failed += 1
             logger.warning("topic_clusters_failed", movie_id=movie["id"], error=exc)
-    return 1 if failed and failed == len(chosen) else 0
+    attempted = len(chosen) - skipped
+    if failed > 0 and failed == attempted:
+        return 1
+    return 0
