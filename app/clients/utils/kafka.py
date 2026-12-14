@@ -433,6 +433,24 @@ async def publish_restore_session_request(platform: str, account_key: str, run_i
     return run_id if ok else None
 
 
+async def _group_member_count(admin: AIOKafkaAdminClient, group_id: str) -> int | None:
+    """Số consumer đang ở trong group (0 = không có tiến trình nào đọc, ví dụ nền tảng đang tắt trên VPS).
+    None khi broker không trả lời được: dashboard khi đó vẫn coi lag cao là tắc như trước."""
+    try:
+        responses = await admin.describe_consumer_groups([group_id])
+    except Exception as exc:  # noqa: BLE001 - thiếu số member thì vẫn trả lag, không làm lỗi cả dòng
+        logger.warning("kafka_lag_members_failed", group_id=group_id, error=exc)
+        return None
+
+    for response in responses:
+        groups = response.to_object().get("groups", [])
+        for group in groups:
+            if group.get("group") == group_id and group.get("error_code") == 0:
+                return len(group.get("members") or [])
+
+    return None
+
+
 async def get_consumer_lag() -> list[dict[str, Any]]:
     """Số tồn đọng thật cho từng mục trong CONSUMER_GROUPS: offset cuối hiện tại của topic
     (high watermark) trừ đi offset đã *commit* gần nhất của group, cộng dồn qua các
@@ -503,7 +521,10 @@ async def get_consumer_lag() -> list[dict[str, Any]]:
                     meta = committed.get(tp)
                     committed_offset = meta.offset if meta and meta.offset >= 0 else 0
                     lag += max(0, end - committed_offset)
-                results.append({"label": label, "topic": topic, "group_id": group_id, "lag": lag, "error": None})
+                members = await _group_member_count(admin, group_id)
+                results.append(
+                    {"label": label, "topic": topic, "group_id": group_id, "lag": lag, "members": members, "error": None}
+                )
             except Exception as exc:  # noqa: BLE001 - một nhóm consumer đo lỗi không chặn các nhóm khác
                 logger.warning("kafka_lag_query_failed", label=label, topic=topic, group_id=group_id, error=exc)
                 results.append({"label": label, "topic": topic, "group_id": group_id, "lag": None, "error": str(exc)})

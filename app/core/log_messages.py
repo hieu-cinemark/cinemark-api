@@ -164,6 +164,7 @@ MESSAGES: dict[str, str] = {
     "kafka_connection_error": "Lỗi kết nối Kafka",
     "kafka_lag_admin_connect_failed": "Không kết nối admin Kafka để đo độ trễ",
     "kafka_lag_consumer_connect_failed": "Không kết nối consumer Kafka để đo độ trễ",
+    "kafka_lag_members_failed": "Không đọc được số consumer của group Kafka",
     "kafka_lag_query_failed": "Đo độ trễ Kafka thất bại",
     "kafka_producer_not_started": "Kafka producer chưa khởi động",
     "kafka_publish_failed": "Gửi Kafka thất bại",

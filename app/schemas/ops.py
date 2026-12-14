@@ -47,6 +47,8 @@ class KafkaLagEntry(BaseModel):
     topic: str
     group_id: str
     lag: int | None
+    # Số consumer đang đọc group; 0 = không ai đọc (nền tảng tắt), None = không hỏi được broker
+    members: int | None = None
     error: str | None = None
 
 
