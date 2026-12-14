@@ -14,7 +14,7 @@ case "$repo" in
   cinemark-api)
     dir=/opt/cinemark-api
     # Có thể ghi đè bằng biến môi trường DEPLOY_UNITS (sudo cần giữ biến: sudo DEPLOY_UNITS="..." deploy-repo cinemark-api).
-    units="${DEPLOY_UNITS:-cinemark-web cinemark-scheduler cinemark-ingest cinemark-lake-writer cinemark-relabel}"
+    units="${DEPLOY_UNITS:-cinemark-api-web cinemark-scheduler cinemark-ingest cinemark-lake-writer cinemark-relabel}"
     branch=main
     health=http://127.0.0.1:8000/health
     ;;
@@ -165,6 +165,6 @@ if [ -n "$health" ]; then
     sleep 2
   done
   echo "health check FAILED sau 60s" >&2
-  journalctl -u cinemark-web -n 40 --no-pager >&2 || true
+  journalctl -u cinemark-api-web -n 40 --no-pager >&2 || true
   exit 1
 fi
