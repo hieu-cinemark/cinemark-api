@@ -70,7 +70,6 @@ async def open_assistant_stream(
         history=history_messages,
         max_tokens=ASSISTANT_MAX_TOKENS,
         temperature=ASSISTANT_TEMPERATURE,
-        force=True,
     )
 
     async def iterator() -> AsyncIterator[tuple[str, str]]:

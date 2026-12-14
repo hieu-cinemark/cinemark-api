@@ -1,6 +1,7 @@
 """Chạy workflow Agentic bằng cấu hình riêng trong config DB."""
 
 import json
+import time
 from typing import Annotated, Any, Literal
 
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
@@ -10,10 +11,15 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from app.ai.graphs.tool_graph import build_tool_graph
 from app.ai.language import AnswerLang, with_answer_language
-from app.ai.providers.client import resolve_active_provider
+from app.ai.providers.client import AIResponse, AIUsage, provider_slot, resolve_active_provider
+from app.ai.runtime import load_ai_runtime
 from app.ai.tasks.assistant_chat import strip_thinking
+from app.core.logging import get_logger
 from app.schemas.assistant import AssistantChatTurn
 from app.services.accounts.config_db import d1_store
+
+logger = get_logger(__name__)
+AGENTIC_TASK = "agentic_heat"
 
 AgenticWorkflow = Literal["heat"]
 NonEmptyString = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
@@ -68,6 +74,37 @@ def _evidence_tool(name: EvidenceName, data: Any) -> StructuredTool:
     return StructuredTool.from_function(coroutine=read, name=name, description=EVIDENCE_DESCRIPTIONS[name])
 
 
+def _sum_usage(messages: list[Any]) -> AIUsage:
+    """Cộng token của mọi lượt model trong một lần chạy đồ thị (mỗi AIMessage mang usage_metadata của lượt đó)."""
+    prompt_tokens = 0
+    completion_tokens = 0
+    total_tokens = 0
+    for message in messages:
+        if not isinstance(message, AIMessage):
+            continue
+        usage = message.usage_metadata
+        if not usage:
+            continue
+        prompt_tokens += usage.get("input_tokens", 0)
+        completion_tokens += usage.get("output_tokens", 0)
+        total_tokens += usage.get("total_tokens", 0)
+    return AIUsage(prompt_tokens=prompt_tokens, completion_tokens=completion_tokens, total_tokens=total_tokens)
+
+
+def _log_agent_call(provider_key: str, model: str, messages: list[Any], content: str, latency_ms: int) -> None:
+    """Ghi log ai_call_finished cùng định dạng với call_ai để thống kê token gom chung với các tác vụ AI khác."""
+    result = AIResponse(
+        ok=bool(content),
+        provider=provider_key,
+        task=AGENTIC_TASK,
+        model=model,
+        content=content,
+        usage=_sum_usage(messages),
+        latency_ms=latency_ms,
+    )
+    logger.info("ai_call_finished", **result.as_log_fields())
+
+
 async def get_agentic_settings(workflow: AgenticWorkflow) -> AgenticSettings | None:
     """Đọc cấu hình mới nhất để áp dụng từ lượt chạy kế tiếp."""
     value = await d1_store.get_config_value(f"agentic:{workflow}")
@@ -87,6 +124,10 @@ async def run_agentic(request: AgenticRequest, *, tools: list[BaseTool] | None =
         raise RuntimeError("agentic_not_configured")
     if not config.enabled:
         raise RuntimeError("agentic_disabled")
+    # Công tắc AI chung (Admin › AI): tắt hoặc hết hạn mức thì agent cũng dừng như mọi tác vụ AI khác.
+    runtime = await load_ai_runtime()
+    if not runtime["enabled"]:
+        raise RuntimeError("ai_temporarily_disabled")
     provider, model = await resolve_active_provider(provider=config.provider_key, model=config.model)
     llm = ChatOpenAI(
         base_url=provider.openai_base_url,
@@ -111,12 +152,18 @@ async def run_agentic(request: AgenticRequest, *, tools: list[BaseTool] | None =
         question = request.question
         if isinstance(request, DashboardAgentRequest):
             question = with_answer_language(question, request.lang)
-        state = await graph.ainvoke(
-            {"messages": [*history, HumanMessage(content=question)]},
-            config={"recursion_limit": 9},
-        )
+        started = time.perf_counter()
+        # Dùng chung giới hạn số lời gọi đồng thời của nhà cung cấp với call_ai.
+        async with provider_slot(provider.key):
+            state = await graph.ainvoke(
+                {"messages": [*history, HumanMessage(content=question)]},
+                config={"recursion_limit": 9},
+            )
+        latency_ms = int((time.perf_counter() - started) * 1000)
         messages = state["messages"]
         response = messages[-1]
+        final_text = response.text if isinstance(response, AIMessage) else ""
+        _log_agent_call(provider.key, model, messages, final_text, latency_ms)
         if require_evidence and not any(
             isinstance(message, ToolMessage) and message.status == "success" for message in messages
         ):

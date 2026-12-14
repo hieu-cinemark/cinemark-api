@@ -226,6 +226,11 @@ def _concurrency_for(key: str) -> asyncio.Semaphore:
     return sem
 
 
+def provider_slot(key: str) -> asyncio.Semaphore:
+    """Semaphore giới hạn số lời gọi đồng thời tới một nhà cung cấp, dùng chung với call_ai (vd agent LangGraph)."""
+    return _concurrency_for(key)
+
+
 def _invoke(
     cfg: ProviderConfig, *, model: str, system_prompt: str, user_prompt: str, temperature: float, max_tokens: int | None
 ) -> Any:

@@ -52,6 +52,7 @@ async def test_run_applies_updated_agentic_config_without_using_active_provider(
     )
     load_provider = AsyncMock(return_value=provider)
     monkeypatch.setattr(providers, "load_provider", load_provider)
+    monkeypatch.setattr(agentic, "load_ai_runtime", AsyncMock(return_value={"enabled": True, "prompts": {}}))
 
     request_tool = AIMessage(content="", tool_calls=[{"name": "chart_metrics", "id": "chart", "args": {}}])
     first_model = Mock()
@@ -111,3 +112,33 @@ async def test_run_stops_before_provider_if_missing_or_disabled(config_db, monke
         await agentic.run_agentic(REQUEST)
 
     load_provider.assert_not_awaited()
+
+
+async def test_run_stops_before_provider_when_ai_is_switched_off(config_db, monkeypatch):
+    """Công tắc AI chung tắt (hết hạn mức) thì agent dừng trước khi gọi provider, như mọi tác vụ AI khác."""
+    load_provider = AsyncMock()
+    monkeypatch.setattr(providers, "load_provider", load_provider)
+    monkeypatch.setattr(agentic, "load_ai_runtime", AsyncMock(return_value={"enabled": False, "prompts": {}}))
+    await agentic.save_agentic_settings(
+        "heat", agentic.AgenticSettings(enabled=True, provider_key="agentic-provider", model="film-v1")
+    )
+
+    with pytest.raises(RuntimeError, match="ai_temporarily_disabled"):
+        await agentic.run_agentic(REQUEST)
+
+    load_provider.assert_not_awaited()
+
+
+def test_sum_usage_adds_every_model_turn():
+    """Token của mọi lượt model trong một lần chạy được cộng lại để ghi log."""
+    messages = [
+        AIMessage(content="", usage_metadata={"input_tokens": 100, "output_tokens": 10, "total_tokens": 110}),
+        ToolMessage(content="{}", tool_call_id="chart"),
+        AIMessage(content="Trả lời", usage_metadata={"input_tokens": 300, "output_tokens": 50, "total_tokens": 350}),
+    ]
+
+    usage = agentic._sum_usage(messages)
+
+    assert usage.prompt_tokens == 400
+    assert usage.completion_tokens == 60
+    assert usage.total_tokens == 460

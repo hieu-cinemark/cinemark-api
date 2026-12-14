@@ -63,12 +63,13 @@ def _fake_chunk(
     return SimpleNamespace(choices=choices, usage=usage_obj)
 
 
-def _stub_runtime_and_provider(monkeypatch, chunks_or_error, *, provider_cfg="default"):
-    """Giả lập cấu hình AI runtime + provider và client OpenAI để test toàn bộ đường gọi thật."""
+def _stub_runtime_and_provider(monkeypatch, chunks_or_error, *, provider_cfg="default", ai_enabled=True):
+    """Giả lập cấu hình AI runtime + provider và client OpenAI để test toàn bộ đường gọi thật.
+    `ai_enabled` là công tắc AI chung (Admin › AI): trợ lý chat tôn trọng nó, tắt thì không gọi provider."""
     recorded_calls: list[dict] = []
 
     async def fake_load_runtime():
-        return {"enabled": False, "prompts": {}, "updated_at": None}
+        return {"enabled": ai_enabled, "prompts": {}, "updated_at": None}
 
     if provider_cfg == "default":
         cfg = ai_client.ProviderConfig(
@@ -221,6 +222,22 @@ def test_assistant_chat_errors_when_ai_not_configured(monkeypatch):
         body = res.json()
         assert body["error_code"] == "ai_not_configured"
         assert "Chưa cấu hình" in body["message_vi"]
+
+
+def test_assistant_chat_stops_without_calling_ai_when_ai_is_switched_off(monkeypatch):
+    """Công tắc AI chung tắt (hết hạn mức): trả lỗi tạm dừng song ngữ, không gửi request nào tới provider."""
+    calls = _stub_runtime_and_provider(monkeypatch, ["không được gọi"], ai_enabled=False)
+    client = _make_client("secret-key")
+
+    for stream_flag in (False, True):
+        res = client.post(
+            "/assistant/chat",
+            headers={"X-API-Key": "secret-key"},
+            json={"question": "Hỏi thử", "stream": stream_flag},
+        )
+        assert res.status_code == 502
+        assert res.json()["error_code"] == "ai_temporarily_unavailable"
+    assert calls == []
 
 
 def test_assistant_chat_json_and_stream_handle_upstream_failure(monkeypatch):
