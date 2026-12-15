@@ -25,7 +25,7 @@ from app.services.relevance.release_window import (
     in_release_window,
     short_title_names,
 )
-from app.services.relevance.text_rules import contains_phrase, extract_hashtags, normalize_title, squash
+from app.services.relevance.text_rules import _VI_CHARS, contains_phrase, extract_hashtags, normalize_title, squash
 
 
 def mentions_other_film(
@@ -437,6 +437,317 @@ def mentions_short_title(content: str | None, movie: dict | None, posted_at: obj
     tags = extract_hashtags(content)
 
     return any(contains_phrase(text, name) or squash(name) in tags for name in short_title_names(movie.get("title")))
+
+
+# Bài chỉ gắn tên phim bằng hashtag (hashtag_only, 15/12/2026)
+# Trang showbiz nhét hashtag phim (#MeMin, #PhimMeMin) vào tin đồn không liên quan, và caption chỉ bình luận ảnh/clip
+# ("Dữ dữ #minhhang #memin") cũng lọt vào "related" vì cổng tên/từ khoá chấp nhận tên phim nằm trong hashtag. Luật này
+# xét RIÊNG phần chữ (đã bỏ URL, @mention, hashtag): phần chữ phải nhắc phim (tên/từ khoá/viết tắt/tên rút gọn) hoặc có
+# từ ngữ điện ảnh, không thì chỉ là bài ké hashtag.
+HASHTAG_ONLY_REASON = "hashtag_only"
+
+NO_MENTION_REASON = "no_mention"
+
+BEFORE_CAMPAIGN_REASON = "before_campaign"
+
+# Bài đăng sớm hơn ngày công chiếu chừng này ngày thì không thể nói về phim (quảng bá thường chỉ vài tháng trước chiếu).
+BEFORE_CAMPAIGN_DAYS = 365
+
+# Từ ngữ điện ảnh bổ sung ngoài STRONG_FILM_PHRASES (đã bỏ dấu). "phim" đứng một mình chấp nhận được ở đây vì phần chữ đã
+# bỏ hashtag; "rạp" và "vé" xét riêng có dấu (_ACCENTED_FILM_RE) vì bỏ dấu thì trùng "rap" (nhạc) và "về".
+_HASHTAG_ONLY_FILM_PHRASES = (
+    *STRONG_FILM_PHRASES,
+    "phim",
+    "dang chieu",
+    "vo vai",
+    "dong vai",
+    "canh quay",
+    "movie",
+    "film",
+    "cinema",
+    "review",
+    "suat chieu",
+    "cinetour",
+    "khung hinh",
+    "premiere",
+    "fim",
+)
+
+# "rạp", "vé", "vai" xét có dấu: bỏ dấu thì trùng "rap" (nhạc), "về", "vài".
+_ACCENTED_FILM_RE = re.compile(r"(?<!\w)(?:rạp|vé|vai)(?!\w)")
+
+# Từ điện ảnh nằm TRONG hashtag (đã bỏ dấu, viết liền): #phimkinhdi, #reviewphim, #rapphim, #dienanhviet, #movie, #cinetour.
+_HASHTAG_FILM_PARTS = (
+    "phim",
+    "movie",
+    "film",
+    "cinema",
+    "cinetour",
+    "dienanh",
+    "rapchieu",
+    "rapphim",
+    "review",
+    "trailer",
+    "teaser",
+    "premiere",
+)
+
+# Hashtag mở đầu bằng tên cụm rạp: #cgv, #cinestar, #lottecinema, #galaxycinema, #bhdstar, #betacinemas, #megags.
+_CINEMA_CHAIN_PREFIXES = ("cgv", "cinestar", "lotte", "galaxy", "bhd", "beta", "megags")
+
+_URL_MENTION_RE = re.compile(r"https?://\S+|www\.\S+|@\S+")
+
+_HASHTAG_RE = re.compile(r"#\S+")
+
+# Dấu trang trí chen giữa hai chữ cái của tên in kiểu cách ("MÌ:N", "Q.U.Ỷ", "M*Ẹ").
+_STYLISED_PUNCT_RE = re.compile(r"(?<=\w)[:.*_·'’`~^\-](?=\w)")
+
+
+def plain_text_without_hashtags(content: str | None) -> str:
+    """Phần chữ của bài sau khi bỏ URL, @mention và mọi hashtag, rồi gỡ dấu trang trí chen giữa chữ cái ("MÌ:N" -> "MÌN",
+    "Q.U.Ỷ" -> "QUỶ"). Chưa bỏ dấu tiếng Việt (NFC, giữ hoa thường)."""
+    text = unicodedata.normalize("NFC", content or "")
+    text = _URL_MENTION_RE.sub(" ", text)
+    text = _HASHTAG_RE.sub(" ", text)
+
+    return _STYLISED_PUNCT_RE.sub("", text)
+
+
+def _squash_keep_accents(text: str) -> str:
+    """Chữ thường, bỏ mọi khoảng trắng/dấu câu nhưng GIỮ dấu tiếng Việt - để "mẹ min" không khớp "mẹ mìn"."""
+
+    return re.sub(r"[\W_]+", "", unicodedata.normalize("NFC", text).lower())
+
+
+def _plain_mentions_name(plain: str, name: str | None) -> bool:
+    """Phần chữ có chứa `name` (tên phim hoặc từ khoá, nối bằng "+" thì cần đủ mọi phần). Khớp theo dạng viết liền: có dấu
+    thì phải đúng dấu; phần chữ hoàn toàn không có dấu tiếng Việt (gõ không dấu) thì so theo dạng bỏ dấu."""
+    parts = [part for part in str(name or "").split("+") if part.strip()]
+
+    if not parts:
+        return False
+    has_accents = any(ch in _VI_CHARS for ch in plain.lower())
+
+    for part in parts:
+        if has_accents:
+            matched = _squash_keep_accents(part) in _squash_keep_accents(plain)
+        else:
+            matched = squash(normalize_title(part)) in squash(normalize_title(plain))
+
+        if not matched:
+            return False
+
+    return True
+
+
+def plain_has_film_word(plain: str) -> bool:
+    """Phần chữ (đã bỏ hashtag) có từ ngữ điện ảnh: phim, rạp, vé, đang chiếu, trailer, vô vai..."""
+    folded = normalize_title(plain)
+
+    if any(contains_phrase(folded, phrase) for phrase in _HASHTAG_ONLY_FILM_PHRASES):
+        return True
+
+    return bool(_ACCENTED_FILM_RE.search(plain.lower()))
+
+
+def hashtag_has_film_word(content: str | None) -> bool:
+    """Có hashtag mang từ điện ảnh (#phimkinhdi, #reviewphim, #rapphim, #movie, #cinetour) hoặc tên cụm rạp (#cinestar, #cgv)."""
+
+    for tag in extract_hashtags(content):
+        if any(part in tag for part in _HASHTAG_FILM_PARTS):
+            return True
+
+        if tag.startswith(_CINEMA_CHAIN_PREFIXES):
+            return True
+
+    return False
+
+
+def _mention_handles(content: str | None) -> set[str]:
+    """Các @handle của bài ở dạng bỏ dấu, viết liền (không có dấu @)."""
+    raw = unicodedata.normalize("NFC", content or "")
+
+    return {squash(normalize_title(handle)) for handle in re.findall(r"@([\w.]+)", raw)} - {""}
+
+
+def _within_one_edit(left: str, right: str) -> bool:
+    """Hai chuỗi giống nhau hoặc khác đúng một ký tự (thêm / bớt / đổi) - bắt hashtag gõ sai "#giaokevoiquy"."""
+
+    if left == right:
+        return True
+
+    if abs(len(left) - len(right)) > 1:
+        return False
+
+    if len(left) > len(right):
+        left, right = right, left
+    i = 0
+
+    while i < len(left) and left[i] == right[i]:
+        i += 1
+
+    if len(left) == len(right):
+        return left[i + 1 :] == right[i + 1 :]
+
+    return left[i:] == right[i + 1 :]
+
+
+# Tên tài khoản chính thức của phim: @meminmovie, @phimmemin, @meminofficial.
+_FILM_ACCOUNT_SUFFIXES = ("movie", "phim", "film", "official")
+
+_TYPO_MIN_LEN = 10
+
+
+def film_specific_hashtag(content: str | None, movie: dict | None) -> bool:
+    """Bài có hashtag chỉ trỏ tới đúng phim: hashtag tên phim (#phimmemin, #meminmovie, #giaokeovoiquy), hashtag trùng từ khoá
+    đặc trưng, hoặc hashtag chiến dịch "<tên phim>by<agency>". Dùng để soi các bài hashtag_only có thể bị ẩn nhầm."""
+    movie = movie or {}
+    tags = extract_hashtags(content)
+    title = squash(normalize_title(movie.get("title")))
+    bare = {title, *(squash(variant) for variant in full_title_variants(movie.get("title")))}
+    # Từng phần của tên chia bởi ":" / "(" ("Mẹ Mìn", "Giao Kèo Với Quỷ"): #giaokeovoiquy đứng một mình là đặc trưng, còn
+    # #memin đứng một mình thì chung chung - chỉ dạng #phimmemin / #meminmovie mới tính cho tên ngắn.
+    pieces = [normalize_title(piece) for piece in re.split(r"[:(（)）]", str(movie.get("title") or ""))]
+    prefixed = {squash(piece) for piece in pieces if piece}
+    bare |= {squash(piece) for piece in pieces if len(piece.split()) >= 3}
+    bare -= {""}
+
+    if tags & bare:
+        return True
+
+    for name in prefixed | bare:
+        if ("phim" + name) in tags or (name + "movie") in tags:
+            return True
+    # Hashtag tên phim gõ sai một ký tự (#giaokevoiquy cho "Giao Kèo Với Quỷ"): chỉ với dạng viết liền từ 10 ký tự.
+    for name in bare:
+        if len(name) >= _TYPO_MIN_LEN and any(_within_one_edit(tag, name) for tag in tags):
+            return True
+    # @tài khoản chính thức của phim: chứa tên phim kèm hậu tố phim/movie/official.
+    for handle in _mention_handles(content):
+        for name in prefixed | bare:
+            if name in handle and any(suffix in handle for suffix in _FILM_ACCOUNT_SUFFIXES):
+                return True
+
+    if _film_specific_keyword_hashtag(tags, movie):
+        return True
+
+    return _agency_hashtag(tags, movie.get("title"))
+
+
+def cast_name_mentioned(content: str | None, movie: dict | None) -> bool:
+    """Bài nhắc tên đạo diễn/diễn viên của phim ở BẤT KỲ đâu: trong chữ, @mention ("@Minh Hằng") hoặc hashtag
+    (#minhhang, #NhatKimAnh). Chỉ tin tên từ hai chữ trở lên (tên một chữ như "Linh" quá dễ trùng). Dữ liệu cast/director
+    lưu trong bảng movies (cast là chuỗi JSON)."""
+    movie = movie or {}
+    text = normalize_title(content)
+    tags = extract_hashtags(content)
+    handles = _mention_handles(content)
+
+    for key in ("director", "cast"):
+        for name in re.split(r"[,;/|&\[\]\n]|\s+(?:và|and)\s+", str(movie.get(key) or "")):
+            folded = normalize_title(name)
+
+            if len(folded.split()) < 2:
+                continue
+
+            if contains_phrase(text, folded) or squash(folded) in tags:
+                return True
+
+            # @minhhang2206, @casinhatkimanh: handle chứa tên viết liền.
+            if any(squash(folded) in handle for handle in handles):
+                return True
+
+    return False
+
+
+def mention_check(
+    content: str | None,
+    movie: dict | None,
+    keywords: Iterable[str | None] = (),
+    posted_at: object = None,
+    author_affinity: bool = False,
+) -> tuple[str | None, str | None]:
+    """(lý do ẩn, lý do giữ) của bài theo bằng chứng nói về phim; đúng một trong hai khác None. Theo thứ tự:
+      1. phần chữ (bỏ URL, @mention, hashtag) có tên phim đầy đủ, từ khoá không phải hashtag, tên viết tắt hoặc tên rút gọn
+         (cùng cửa sổ ngày với mentions_short_title) -> giữ "plain_mention";
+      2. phim không được nhắc ở đâu cả, kể cả hashtag: giữ "affinity" nếu tác giả hay nhắc phim (author_affinity), không
+         thì ẩn "no_mention";
+      3. phim chỉ nằm trong hashtag: giữ nếu có hashtag đặc trưng của phim ("film_hashtag"), có tên diễn viên/đạo diễn
+         ("cast"), phần chữ có từ ngữ điện ảnh ("film_word") hoặc tác giả hay nhắc phim ("affinity"); không thì ẩn
+         "hashtag_only".
+    `keywords`: từ khoá bắt đầu bằng "#" không tính ở bước 1, vì chính hashtag mới là thứ cần nghi ngờ. author_affinity do
+    bên gọi tính (cần dữ liệu nhiều bài, ingest không có)."""
+    movie = movie or {}
+    plain = plain_text_without_hashtags(content)
+    title = movie.get("title")
+    keyword_list = [str(keyword).strip() for keyword in keywords if keyword and str(keyword).strip()]
+
+    if _plain_mentions_name(plain, title):
+        return None, "plain_mention"
+
+    for keyword in keyword_list:
+        if keyword.startswith("#"):
+            continue
+
+        if _plain_mentions_name(plain, keyword):
+            return None, "plain_mention"
+    acronym = title_acronym(title)
+
+    if acronym and contains_phrase(normalize_title(plain), acronym):
+        return None, "plain_mention"
+
+    if mentions_short_title(plain, movie, posted_at):
+        return None, "plain_mention"
+    mentioned_anywhere = mentions_film_manual(content, keyword_list, title) or mentions_short_title(
+        content, movie, posted_at
+    )
+
+    if not mentioned_anywhere:
+        if author_affinity:
+            return None, "affinity"
+
+        return NO_MENTION_REASON, None
+
+    if film_specific_hashtag(content, movie):
+        return None, "film_hashtag"
+
+    if cast_name_mentioned(content, movie):
+        return None, "cast"
+
+    if plain_has_film_word(plain) or hashtag_has_film_word(content):
+        return None, "film_word"
+
+    if author_affinity:
+        return None, "affinity"
+
+    return HASHTAG_ONLY_REASON, None
+
+
+def hashtag_only_reason(
+    content: str | None,
+    movie: dict | None,
+    keywords: Iterable[str | None] = (),
+    posted_at: object = None,
+    author_affinity: bool = False,
+) -> str | None:
+    """ "hashtag_only" / "no_mention" khi bài không đủ bằng chứng nói về phim, ngược lại None - xem mention_check."""
+
+    return mention_check(content, movie, keywords, posted_at, author_affinity)[0]
+
+
+def before_campaign_reason(posted_at: object, movie: dict | None) -> str | None:
+    """ "before_campaign" khi bài đăng sớm hơn ngày công chiếu hơn BEFORE_CAMPAIGN_DAYS ngày (bài cũ trùng hashtag). Thiếu
+    ngày đăng hoặc ngày công chiếu thì None."""
+    released = parse_day((movie or {}).get("released_at"))
+    posted = parse_day(posted_at)
+
+    if not released or not posted:
+        return None
+
+    if posted < released - timedelta(days=BEFORE_CAMPAIGN_DAYS):
+        return BEFORE_CAMPAIGN_REASON
+
+    return None
 
 
 # 26/11/2026 - video YouTube chỉ trùng tên phim: phim bộ chia tập ("Nữ Binh Phong Hỏa - Tập 12", anime "[Việt sub]"), truyện

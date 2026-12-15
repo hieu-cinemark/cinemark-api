@@ -45,9 +45,14 @@ from app.repositories.d1.tables import movies as movies_table
 from app.services.crawl.posts.tracked_posts import tracked_keyword_for
 from app.services.crawl.queue.platforms import get_comment_mapper, get_post_mapper
 from app.services.relevance.relevance_rules import (
+    BEFORE_CAMPAIGN_REASON,
+    HASHTAG_ONLY_REASON,
+    NO_MENTION_REASON,
+    before_campaign_reason,
     common_phrase_reason,
     find_film,
     has_film_context,
+    hashtag_only_reason,
     mentions_film_manual,
     mentions_keyword_or_title,
     mentions_other_film,
@@ -650,9 +655,22 @@ def _final_relevance(
     platform: str,
     strict: bool,
     has_keyword: bool,
+    keyword_text: str | None = None,
 ) -> tuple[bool | None, str | None, str | None]:
     """Quyết định (ai_relevant, nhãn, lý do ngữ cảnh) cuối cùng cho bài sẽ được lưu. AI "uncertain" / không kết luận / phim
-    "chặt": xem relevance_rules.resolve_relevance."""
+    "chặt": xem relevance_rules.resolve_relevance. Hai luật ẩn áp cho cả chế độ rules-only lẫn thường, chạy trước mọi luật
+    khác: bài đăng quá sớm so với ngày chiếu (before_campaign -> not_related) và bài chỉ gắn phim bằng hashtag
+    (hashtag_only -> uncertain)."""
+
+    if before_campaign_reason(draft.get("posted_at"), movie):
+        return False, "not_related", BEFORE_CAMPAIGN_REASON
+
+    weak_reason = hashtag_only_reason(
+        draft.get("content"), movie, [keyword_text, *movie.get("keywords", [])], draft.get("posted_at")
+    )
+
+    if weak_reason:
+        return False, "uncertain", weak_reason
 
     if settings.relevance_rules_only:
         # Đã qua cổng tên phim/viết tắt/từ khoá ở trên - chế độ thủ công coi vậy là liên quan.
@@ -687,6 +705,9 @@ def _final_relevance(
 def _kept_reason(no_film_context: bool, context: str | None, relevance_label: str | None) -> str:
     """Lý do giữ bài ghi vào ingest_decisions: ai_related, context_<lý do> khi tín hiệu phim quyết định thay AI, hoặc
     no_verdict khi AI đứng ngoài (tắt, vượt hạn mức ngày, lỗi) và chỉ mình kiểm tra từ khoá quyết định."""
+
+    if context in (BEFORE_CAMPAIGN_REASON, HASHTAG_ONLY_REASON, NO_MENTION_REASON):
+        return context
 
     if no_film_context:
         return "no_film_context"
@@ -784,6 +805,7 @@ async def handle_post(payload: dict[str, Any]) -> None:
         platform=platform,
         strict=strict,
         has_keyword=has_keyword,
+        keyword_text=keyword["keyword"],
     )
     no_film_context = ai_relevant is False
     # Sắp lưu ẩn dưới phim A vì thiếu tín hiệu phim A: bài nêu phim khác đang theo dõi thì chuyển sang phim đó.
@@ -791,6 +813,8 @@ async def handle_post(payload: dict[str, Any]) -> None:
         payload, draft, platform=platform, post_id=post_id, keyword=keyword, why="no_film_context"
     ):
         return
+    if context in (BEFORE_CAMPAIGN_REASON, HASHTAG_ONLY_REASON, NO_MENTION_REASON):
+        logger.info("post_hidden_by_rule", platform=platform, post_id=post_id, keyword_id=keyword_id, reason=context)
     await _persist_or_raise(
         platform=platform,
         post_id=post_id,
