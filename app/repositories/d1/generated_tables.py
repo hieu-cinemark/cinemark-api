@@ -434,6 +434,9 @@ movies = Table(
     Column("director", Text),
     Column("cast", Text),
     Column("distributor", Text),
+    Column("premiere_event_date", Text),
+    Column("age_rating", Text),
+    Column("origin", Text),
 )
 
 omar_comment_keywords = Table(
@@ -1004,6 +1007,7 @@ frame_drives = Table(
     Column("general_role", Text, nullable=False),
     Column("missing_at", Text),
     Column("writable", Integer),
+    Column("frame_project_id", Text),
 )
 
 frame_files = Table(
@@ -1637,6 +1641,7 @@ platform_accounts = Table(
     Column("last_used_at", Text),
     Column("nurture_only", Integer, nullable=False),
     Column("pool_id", Text),
+    Column("session_host", Text),
 )
 
 platform_proxies = Table(
@@ -1836,7 +1841,6 @@ TABLE_DATABASE = {
 
 def database_of(table: Table) -> str:
     """Alias database của một Table sinh ra (scraper / app / config)."""
-
     for database, metadata in (
         ("scraper", scraper_metadata),
         ("app", app_metadata),

@@ -41,20 +41,24 @@ def unpack(text: str) -> np.ndarray:
 
 
 async def active_projects() -> list[str]:
-    """Các project có ít nhất một drive còn kết nối."""
+    """Các project có ít nhất một drive còn kết nối.
+
+    Đọc frame_drives.frame_project_id (không phải project_id): project_id có khoá ngoại tới bảng phim nên drive của
+    dự án Media Assets mới (id fp_...) để project_id NULL.
+    """
     d = frame_drives.c
     stmt = (
-        select(d.project_id)
+        select(d.frame_project_id)
         .distinct()
         .where(
-            d.project_id.is_not(None),
+            d.frame_project_id.is_not(None),
             d.missing_at.is_(None),
         )
     )
 
     rows = await d1_exec(stmt, database=DB, timeout=30.0)
 
-    return [row["project_id"] for row in rows or []]
+    return [row["frame_project_id"] for row in rows or []]
 
 
 def model_for_kind(kind: str) -> str:
@@ -74,7 +78,7 @@ async def pending_files(project_id: str, limit: int, kind: str = "image") -> lis
         select(f.id, f.google_modified_at)
         .select_from(frame_files.join(frame_drives, d.id == f.drive_id).outerjoin(media_face_scans, s.file_id == f.id))
         .where(
-            d.project_id == project_id,
+            d.frame_project_id == project_id,
             d.missing_at.is_(None),
             f.kind == kind,
             or_(
