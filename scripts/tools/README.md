@@ -34,5 +34,22 @@ export TELEGRAM_BOT_TOKEN= TELEGRAM_CHAT_ID=
 .venv/bin/python -m scripts.tools.recheck_hashtag_only --revert ~/cinemark-ml/relevance_backups/<file>.csv --apply
 ```
 
+Khôi phục CHỌN LỌC sau khi luật được sửa (`--restore-from`, lặp lại được cho nhiều file): với mỗi dòng của CSV sao lưu, chạy lại
+luật hiện tại trên bài; bài giờ được giữ VÀ nhãn hiện tại vẫn bằng `new_label` của dòng đó (chưa ai đổi) thì trả về nhãn cũ.
+Bài booking `tracked_posts` bị bỏ qua. Mặc định chỉ in số bài theo phim / lý do giữ và bài mẫu (`--samples`); `--apply` ghi và
+lưu CSV sao lưu riêng (cùng định dạng, đưa lại được bằng `--revert`). Chưa tính "tác giả hay nhắc phim" (affinity).
+Chỉ khôi phục từ nhãn ẩn (`uncertain` / `not_related`) về nhãn hiện (`related`, hoặc nhãn rỗng khi bài có `keyword_match` > 0), nên
+đưa file `recheck_hashtag_restore_*.csv` vào cũng không ẩn lại bài. Nhiều file có cùng `post_id` được nối chuỗi (dòng sau có
+`old_label` = `new_label` dòng trước) và khôi phục về nhãn cũ nhất; câu `UPDATE` chỉ ghi khi nhãn hiện tại trong D1 vẫn là nhãn
+mong đợi, log báo số bài thực sự đổi.
+
+Lưu ý: `--restore-from` và `--revert` ghi lại cả `relevance_labeled_at` CŨ, nên các bảng tổng hợp (rollup) tính theo
+`relevance_labeled_at` có thể không nhận ra các bài vừa đổi nhãn; cần tính lại rollup của các ngày liên quan nếu số liệu lệch.
+
+```bash
+.venv/bin/python -m scripts.tools.recheck_hashtag_only --restore-from ~/cinemark-ml/relevance_backups/<file>.csv --samples 30
+.venv/bin/python -m scripts.tools.recheck_hashtag_only --restore-from ~/cinemark-ml/relevance_backups/<a>.csv --restore-from ~/cinemark-ml/relevance_backups/<b>.csv --apply
+```
+
 Tuỳ chọn khác: `--since YYYY-MM-DD` (chỉ bài đăng từ ngày đó), `--batch` (số bài mỗi trang đọc, mặc định 500; D1 báo quá tải
 thì giảm), `--kept-samples` (số mẫu bài được giữ nhờ tên diễn viên / tác giả quen).

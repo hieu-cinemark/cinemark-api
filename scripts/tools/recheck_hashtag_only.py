@@ -12,9 +12,14 @@ gắn phim (source_pages) KHÔNG nhận ra được từ dữ liệu đã lưu (
     python -m scripts.tools.recheck_hashtag_only --movie-id movie_a,movie_b --since 2026-08-01
     python -m scripts.tools.recheck_hashtag_only --movie-id movie_xxx --apply                 # ghi nhãn (có file sao lưu CSV)
     python -m scripts.tools.recheck_hashtag_only --revert ~/cinemark-ml/relevance_backups/xxx.csv [--apply]
+    python -m scripts.tools.recheck_hashtag_only --restore-from ~/cinemark-ml/relevance_backups/xxx.csv [--apply]
 
 --apply luôn ghi file CSV sao lưu (nhãn cũ) vào ~/cinemark-ml/relevance_backups/ TRƯỚC mỗi lô UPDATE; --revert khôi phục
 nhãn cũ từ file đó (mặc định chỉ in). Bài chỉ đổi nhãn, không bao giờ bị xoá.
+
+--restore-from <csv> (lặp lại được) khôi phục CHỌN LỌC: với mỗi dòng sao lưu, chạy lại luật HIỆN TẠI trên bài; bài giờ được giữ
+VÀ nhãn hiện tại vẫn bằng new_label của dòng sao lưu (chưa ai đổi) thì trả về nhãn cũ. Mặc định chỉ in thống kê + bài mẫu;
+--apply ghi, kèm file sao lưu riêng (cùng định dạng, khôi phục lại được bằng --revert).
 """
 
 from __future__ import annotations
@@ -24,6 +29,7 @@ import asyncio
 import csv
 import random
 from collections import Counter
+from collections.abc import Iterable
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -165,11 +171,14 @@ def other_film_title(row: dict, movie: dict, all_movies: dict[str, dict]) -> str
     return found.get("title")
 
 
-def decide(row: dict, movie: dict, author_affinity: bool = False) -> tuple[str | None, str | None]:
+def decide(
+    row: dict, movie: dict, author_affinity: bool = False, other_titles: Iterable[str | None] = ()
+) -> tuple[str | None, str | None]:
     """(lý do ẩn, lý do giữ) của bài theo các luật mới. Bài nhắc rõ phim (tên phim / hashtag riêng) thì giữ dù đăng sớm
-    (casting, công bố dự án); còn lại bài đăng quá sớm là before_campaign, rồi mới tới mention_check."""
+    (casting, công bố dự án); còn lại bài đăng quá sớm là before_campaign, rồi mới tới mention_check. `other_titles`: tên các
+    phim đang theo dõi khác (phần tên dùng chung trong loạt phim không tính là nhắc phim này)."""
     weak_reason, kept_by = mention_check(
-        row.get("content"), movie, movie["keywords"], row.get("posted_at"), author_affinity
+        row.get("content"), movie, movie["keywords"], row.get("posted_at"), author_affinity, other_titles
     )
 
     if kept_by in STRONG_MENTION_KEEPS:
@@ -193,7 +202,9 @@ def author_key(row: dict) -> tuple[str, str] | None:
     return (row["platform"], author)
 
 
-def authors_with_affinity(rows: list[dict], movie: dict) -> dict[tuple[str, str], int]:
+def authors_with_affinity(
+    rows: list[dict], movie: dict, other_titles: Iterable[str | None] = ()
+) -> dict[tuple[str, str], int]:
     """Số bài có phần chữ nhắc phim (plain_mention) của từng tác giả trong các bài đang hiển thị của phim."""
     counts: dict[tuple[str, str], int] = {}
 
@@ -202,7 +213,9 @@ def authors_with_affinity(rows: list[dict], movie: dict) -> dict[tuple[str, str]
 
         if key is None:
             continue
-        _, kept_by = mention_check(row.get("content"), movie, movie["keywords"], row.get("posted_at"))
+        _, kept_by = mention_check(
+            row.get("content"), movie, movie["keywords"], row.get("posted_at"), other_titles=other_titles
+        )
 
         if kept_by == "plain_mention":
             counts[key] = counts.get(key, 0) + 1
@@ -210,12 +223,12 @@ def authors_with_affinity(rows: list[dict], movie: dict) -> dict[tuple[str, str]
     return counts
 
 
-def new_backup_path() -> Path:
+def new_backup_path(prefix: str = "recheck_hashtag_only") -> Path:
     """File CSV sao lưu nhãn cũ của một lần chạy (một file mỗi lần, đặt tên theo giờ)."""
     BACKUP_DIR.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now(UTC).strftime("%Y%m%d_%H%M%S")
 
-    return BACKUP_DIR / f"recheck_hashtag_only_{stamp}.csv"
+    return BACKUP_DIR / f"{prefix}_{stamp}.csv"
 
 
 def append_backup(path: Path, rows: list[dict]) -> None:
@@ -257,34 +270,252 @@ async def apply_labels(hidden: dict[str, list[dict]], backup: Path) -> int:
     return written
 
 
-async def revert(csv_path: Path, apply: bool) -> None:
-    """Khôi phục relevance_label + relevance_labeled_at từ CSV sao lưu, mỗi lần CHUNK bài. Mặc định chỉ đếm."""
-    with csv_path.expanduser().open(newline="", encoding="utf-8") as handle:
-        rows = list(csv.DictReader(handle))
+async def write_old_labels(rows: list[dict], conditional: bool = False) -> int:
+    """Ghi lại relevance_label + relevance_labeled_at theo các dòng {post_id, old_label, old_labeled_at}, mỗi lần CHUNK bài.
+    `conditional=True` (--restore-from): dòng phải có thêm `expected_label`, chỉ ghi khi nhãn hiện tại trong D1 vẫn bằng nó
+    (không đè nhãn người khác vừa đổi) và đếm số dòng THỰC SỰ đổi (RETURNING). Ngược lại (--revert) ghi vô điều kiện và trả về
+    số bài đã gửi lệnh ghi."""
     restored = 0
-    logger.info("recheck_hashtag_revert_plan", rows=len(rows), apply=apply, path=str(csv_path))
-
-    if not apply:
-        return
 
     for i in range(0, len(rows), CHUNK):
         chunk = rows[i : i + CHUNK]
-        # Gom theo cặp (nhãn cũ, ngày gán nhãn cũ) để mỗi câu UPDATE khôi phục một nhóm bài giống nhau.
-        groups: dict[tuple[str, str], list[str]] = {}
+        # Gom theo (nhãn cũ, ngày gán nhãn cũ, nhãn hiện tại mong đợi) để mỗi câu UPDATE khôi phục một nhóm bài giống nhau.
+        groups: dict[tuple[str, str, str], list[str]] = {}
 
         for row in chunk:
-            key = (row["old_label"], row["old_labeled_at"])
+            key = (row["old_label"], row["old_labeled_at"], row.get("expected_label", "") if conditional else "")
             groups.setdefault(key, []).append(row["post_id"])
 
-        for (old_label, old_labeled_at), ids in groups.items():
+        for (old_label, old_labeled_at, expected), ids in groups.items():
             stmt = (
                 posts_table.update()
                 .where(posts_table.c.id.in_(ids))
                 .values(relevance_label=old_label or None, relevance_labeled_at=old_labeled_at or None)
             )
-            await d1_exec(stmt)
-            restored += len(ids)
+
+            if conditional:
+                stmt = stmt.where(posts_table.c.relevance_label == expected).returning(posts_table.c.id)
+                result = await d1_exec(stmt)
+                restored += len(result or [])
+            else:
+                await d1_exec(stmt)
+                restored += len(ids)
+
+    return restored
+
+
+async def revert(csv_path: Path, apply: bool) -> None:
+    """Khôi phục relevance_label + relevance_labeled_at từ CSV sao lưu, mỗi lần CHUNK bài. Mặc định chỉ đếm."""
+    with csv_path.expanduser().open(newline="", encoding="utf-8") as handle:
+        rows = list(csv.DictReader(handle))
+    logger.info("recheck_hashtag_revert_plan", rows=len(rows), apply=apply, path=str(csv_path))
+
+    if not apply:
+        return
+    restored = await write_old_labels(rows)
     logger.info("recheck_hashtag_reverted", restored=restored)
+
+
+# Nhãn ẩn (do recheck ghi) và nhãn hiện của bài: chỉ khôi phục từ nhãn ẩn về nhãn hiện, không bao giờ ngược lại.
+HIDDEN_LABELS = ("uncertain", "not_related")
+
+VISIBLE_OLD_LABELS = ("related", "")
+
+
+def build_restore_plan(rows: list[dict]) -> list[dict]:
+    """Gộp các dòng sao lưu (từ một hay nhiều CSV, theo thứ tự đọc) thành MỘT dòng cho mỗi bài. Nhiều dòng của cùng bài được
+    nối thành chuỗi khi dòng sau có old_label = new_label của dòng trước (hoặc ngược lại); chuỗi cho nhãn cũ NHẤT
+    (old_label / old_labeled_at của dòng đầu) và nhãn hiện tại mong đợi (new_label của dòng cuối). Dòng không nối được vào chuỗi
+    bị bỏ. Dòng kết quả có thêm `expected_label` (= new_label của dòng cuối)."""
+    by_post: dict[str, list[dict]] = {}
+
+    for row in rows:
+        by_post.setdefault(row["post_id"], []).append(row)
+    plan: list[dict] = []
+
+    for post_rows in by_post.values():
+        chain = [post_rows[0]]
+        used = {0}
+        changed = True
+
+        while changed:
+            changed = False
+
+            for index, row in enumerate(post_rows):
+                if index in used:
+                    continue
+
+                if row["old_label"] == chain[-1]["new_label"]:
+                    chain.append(row)
+                    used.add(index)
+                    changed = True
+                elif row["new_label"] == chain[0]["old_label"]:
+                    chain.insert(0, row)
+                    used.add(index)
+                    changed = True
+        first, last = chain[0], chain[-1]
+        plan.append(
+            {
+                "post_id": first["post_id"],
+                "movie_id": first["movie_id"],
+                "old_label": first["old_label"],
+                "old_labeled_at": first["old_labeled_at"],
+                "new_label": last["new_label"],
+                "expected_label": last["new_label"],
+            }
+        )
+
+    return plan
+
+
+def restore_decision(
+    backup_row: dict,
+    current: dict | None,
+    movie: dict | None,
+    other_titles: Iterable[str | None] = (),
+    tracked_tokens: set[str] | None = None,
+) -> tuple[bool, str]:
+    """Có nên trả bài về nhãn cũ trong dòng sao lưu không (không đụng DB). Trả về (khôi phục, lý do): khi khôi phục thì lý do
+    là lý do giữ của luật hiện tại (plain_mention, film_hashtag, cast...); khi bỏ qua là một trong "missing" (bài/phim không
+    còn), "not_restorable" (new_label không phải nhãn ẩn hoặc old_label không phải nhãn hiện - tránh ẩn lại bài), "changed"
+    (nhãn hiện tại khác new_label - đã có người đổi), "tracked" (bài booking đang theo dõi), "not_visible" (nhãn cũ rỗng nhưng
+    bài không có keyword_match nên vẫn ẩn), "still_hidden" (luật hiện tại vẫn ẩn)."""
+
+    if current is None or movie is None:
+        return False, "missing"
+    old_label = backup_row.get("old_label") or ""
+
+    if (backup_row.get("new_label") or "") not in HIDDEN_LABELS or old_label not in VISIBLE_OLD_LABELS:
+        return False, "not_restorable"
+
+    if (current.get("relevance_label") or "") != backup_row["new_label"]:
+        return False, "changed"
+
+    if is_tracked(current, tracked_tokens or set()):
+        return False, "tracked"
+
+    if old_label == "" and int(current.get("keyword_match") or 0) <= 0:
+        return False, "not_visible"
+    reason, kept_by = decide(current, movie, False, other_titles)
+
+    if reason is not None:
+        return False, "still_hidden"
+
+    return True, kept_by or "kept"
+
+
+async def fetch_posts_by_id(ids: list[str]) -> dict[str, dict]:
+    """Bài theo id (kể cả bài đang ẩn), mỗi lần CHUNK id."""
+    posts: dict[str, dict] = {}
+    p = posts_table
+
+    for i in range(0, len(ids), CHUNK):
+        chunk = ids[i : i + CHUNK]
+        stmt = select(
+            p.c.id,
+            p.c.platform,
+            p.c.external_id,
+            p.c.url,
+            p.c.author,
+            p.c.content,
+            p.c.posted_at,
+            p.c.relevance_label,
+            p.c.relevance_labeled_at,
+            p.c.keyword_match,
+        ).where(p.c.id.in_(chunk))
+
+        for row in await d1_exec(stmt, timeout=120.0) or []:
+            posts[row["id"]] = row
+
+    return posts
+
+
+async def restore_from(csv_paths: list[Path], apply: bool, samples: int) -> None:
+    """Đọc các CSV sao lưu, chạy lại luật hiện tại trên từng bài và trả về nhãn cũ cho bài giờ được giữ mà nhãn chưa bị đổi
+    (restore_decision). Mặc định chỉ in thống kê theo phim / lý do giữ + bài mẫu; --apply ghi (kèm CSV sao lưu riêng)."""
+    all_backup_rows: list[dict] = []
+
+    for path in csv_paths:
+        with path.expanduser().open(newline="", encoding="utf-8") as handle:
+            all_backup_rows.extend(csv.DictReader(handle))
+    all_movies = await load_movies(set())
+    by_movie: dict[str, list[dict]] = {}
+
+    for row in build_restore_plan(all_backup_rows):
+        by_movie.setdefault(row["movie_id"], []).append(row)
+    logger.info("recheck_hashtag_restore_plan", rows=len(all_backup_rows), movies=len(by_movie), apply=apply)
+    totals: Counter[str] = Counter()
+    kept_samples: list[tuple[str, str, str, str]] = []
+    backup = new_backup_path("recheck_hashtag_restore") if apply else None
+
+    for movie_id, rows in by_movie.items():
+        movie = all_movies.get(movie_id)
+        other_titles = tuple(m["title"] for mid, m in all_movies.items() if mid != movie_id)
+        tokens = await load_tracked_tokens(movie_id) if movie else set()
+        posts = await fetch_posts_by_id([row["post_id"] for row in rows])
+        counts: Counter[str] = Counter()
+        to_write: list[dict] = []
+
+        for row in rows:
+            current = posts.get(row["post_id"])
+            restore, why = restore_decision(row, current, movie, other_titles, tokens)
+
+            if not restore:
+                counts["skipped_" + why] += 1
+                continue
+            counts["restore"] += 1
+            counts["keep_" + why] += 1
+            to_write.append(
+                {
+                    "post_id": row["post_id"],
+                    "movie_id": movie_id,
+                    "old_label": row["old_label"],
+                    "old_labeled_at": row["old_labeled_at"],
+                    "expected_label": row["expected_label"],
+                    "current_label": current.get("relevance_label") or "",
+                    "current_labeled_at": current.get("relevance_labeled_at") or "",
+                    "reason": "restore:" + why,
+                }
+            )
+
+            if movie is not None:
+                kept_samples.append(sample_row(movie, current, f" [{why}]"))
+
+        if apply and backup is not None and to_write:
+            # Sao lưu nhãn HIỆN TẠI (đang ẩn) trước khi ghi, cùng định dạng để --revert đưa lại nhãn ẩn.
+            for i in range(0, len(to_write), CHUNK):
+                chunk = to_write[i : i + CHUNK]
+                append_backup(
+                    backup,
+                    [
+                        {
+                            "post_id": item["post_id"],
+                            "movie_id": item["movie_id"],
+                            "old_label": item["current_label"],
+                            "old_labeled_at": item["current_labeled_at"],
+                            "new_label": item["old_label"],
+                            "reason": item["reason"],
+                        }
+                        for item in chunk
+                    ],
+                )
+                changed = await write_old_labels(chunk, conditional=True)
+                counts["written"] += changed
+                counts["write_skipped_label_changed"] += len(chunk) - changed
+        totals.update(counts)
+        title = movie["title"] if movie else movie_id
+        logger.info("recheck_hashtag_restore_movie", movie=title, movie_id=movie_id, apply=apply, **counts)
+    logger.info("recheck_hashtag_restore_totals", apply=apply, movies=len(by_movie), **totals)
+
+    if apply:
+        logger.info("recheck_hashtag_restored", planned=totals["restore"], changed=totals["written"])
+    random.seed(7)
+
+    for title, platform, text, url in random.sample(kept_samples, min(samples, len(kept_samples))):
+        logger.info("recheck_hashtag_restore_sample", movie=title, platform=platform, text=text, url=url)
+
+    if backup is not None:
+        logger.info("recheck_hashtag_backup", path=str(backup))
 
 
 def sample_row(movie: dict, row: dict, note: str = "") -> tuple[str, str, str, str]:
@@ -331,7 +562,8 @@ async def run(movie_ids: set[str], since: str | None, apply: bool, samples: int,
         counts: Counter[str] = Counter()
         tokens = await load_tracked_tokens(movie_id)
         all_rows = await fetch_movie_rows(movie_id, since)
-        mention_counts = authors_with_affinity(all_rows, movie)
+        other_titles = tuple(m["title"] for mid, m in all_movies.items() if mid != movie_id)
+        mention_counts = authors_with_affinity(all_rows, movie, other_titles)
 
         for start in range(0, len(all_rows), PAGE):
             hidden: dict[str, list[dict]] = {"hashtag_only": [], "before_campaign": [], "no_mention": []}
@@ -345,11 +577,13 @@ async def run(movie_ids: set[str], since: str | None, apply: bool, samples: int,
                 own_mention = 0
 
                 if key is not None:
-                    _, own_kept = mention_check(row.get("content"), movie, movie["keywords"], row.get("posted_at"))
+                    _, own_kept = mention_check(
+                        row.get("content"), movie, movie["keywords"], row.get("posted_at"), other_titles=other_titles
+                    )
                     own_mention = 1 if own_kept == "plain_mention" else 0
                 # Tác giả hay nhắc phim: từ 2 bài KHÁC của chính tác giả này có phần chữ nhắc phim.
                 affinity = key is not None and mention_counts.get(key, 0) - own_mention >= 2
-                reason, kept_by = decide(row, movie, affinity)
+                reason, kept_by = decide(row, movie, affinity, other_titles)
 
                 if reason is None:
                     counts["kept"] += 1
@@ -382,7 +616,7 @@ async def run(movie_ids: set[str], since: str | None, apply: bool, samples: int,
                 if plain_has_film_word(plain_text_without_hashtags(row.get("content"))):
                     suspect_film_word.append(sample_row(movie, row, f" [{reason}]"))
 
-                if reason == "hashtag_only" and film_specific_hashtag(row.get("content"), movie):
+                if reason == "hashtag_only" and film_specific_hashtag(row.get("content"), movie, other_titles):
                     suspect_film_hashtag.append(sample_row(movie, row))
 
             if apply and backup is not None:
@@ -447,6 +681,12 @@ if __name__ == "__main__":
     parser.add_argument("--since", default=None, help="chỉ xét bài có posted_at từ ngày này (ISO)")
     parser.add_argument("--dry-run", action="store_true", default=True, help="chỉ in, không ghi (mặc định)")
     parser.add_argument("--revert", default=None, help="khôi phục nhãn từ file CSV sao lưu (cần --apply mới ghi)")
+    parser.add_argument(
+        "--restore-from",
+        action="append",
+        default=[],
+        help="CSV sao lưu (lặp lại được): trả về nhãn cũ cho bài giờ được giữ theo luật hiện tại và nhãn chưa bị đổi",
+    )
     parser.add_argument("--apply", action="store_true", help="ghi nhãn vào D1 (tắt dry-run)")
     parser.add_argument("--samples", type=int, default=30, help="in ngẫu nhiên N bài cho mỗi lý do ẩn")
     parser.add_argument(
@@ -455,6 +695,10 @@ if __name__ == "__main__":
     parser.add_argument("--batch", type=int, default=500, help="số bài mỗi trang đọc")
     args = parser.parse_args()
     PAGE = max(50, args.batch)
+    if args.restore_from:
+        asyncio.run(restore_from([Path(value) for value in args.restore_from], args.apply, args.samples))
+        raise SystemExit(0)
+
     if args.revert:
         asyncio.run(revert(Path(args.revert), args.apply))
         raise SystemExit(0)

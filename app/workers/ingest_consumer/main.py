@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import time
 from collections import defaultdict, deque
+from collections.abc import Iterable
 from datetime import UTC, datetime
 from typing import Any
 
@@ -657,14 +658,20 @@ def _final_relevance(
     strict: bool,
     has_keyword: bool,
     keyword_text: str | None = None,
+    other_titles: Iterable[str | None] = (),
 ) -> tuple[bool | None, str | None, str | None]:
     """Quyết định (ai_relevant, nhãn, lý do ngữ cảnh) cuối cùng cho bài sẽ được lưu. AI "uncertain" / không kết luận / phim
     "chặt": xem relevance_rules.resolve_relevance. Hai luật ẩn áp cho cả chế độ rules-only lẫn thường, chạy trước mọi luật
     khác: bài đăng quá sớm so với ngày chiếu (before_campaign -> not_related) và bài chỉ gắn phim bằng hashtag
-    (hashtag_only -> uncertain)."""
+    (hashtag_only -> uncertain). `other_titles`: tên các phim đang theo dõi khác - phần tên dùng chung trong loạt phim
+    không tính là nhắc phim này (xem mention_check)."""
 
     weak_reason, kept_by = mention_check(
-        draft.get("content"), movie, [keyword_text, *movie.get("keywords", [])], draft.get("posted_at")
+        draft.get("content"),
+        movie,
+        [keyword_text, *movie.get("keywords", [])],
+        draft.get("posted_at"),
+        other_titles=other_titles,
     )
 
     # Bài nhắc rõ phim (tên phim / hashtag riêng của phim) thì đăng sớm cũng giữ: casting, công bố dự án trước cả năm.
@@ -810,6 +817,7 @@ async def handle_post(payload: dict[str, Any]) -> None:
         strict=strict,
         has_keyword=has_keyword,
         keyword_text=keyword["keyword"],
+        other_titles=tuple(await tracked_titles()),
     )
     no_film_context = ai_relevant is False
     # Sắp lưu ẩn dưới phim A vì thiếu tín hiệu phim A: bài nêu phim khác đang theo dõi thì chuyển sang phim đó.

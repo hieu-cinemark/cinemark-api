@@ -16,16 +16,29 @@ import re
 import unicodedata
 from collections.abc import Iterable
 from datetime import timedelta
+from functools import lru_cache
 
 from app.core.time import parse_day
 from app.services.relevance.film_phrases import STRONG_FILM_PHRASES
 from app.services.relevance.release_window import (
+    FRANCHISE_DISTINCT_BEFORE_DAYS,
     SHORT_TITLE_AFTER_DAYS,
     SHORT_TITLE_BEFORE_DAYS,
+    franchise_shared_names,
     in_release_window,
+    part_hashtag_forms,
+    part_phrases,
+    part_suffix_phrases,
     short_title_names,
 )
-from app.services.relevance.text_rules import _VI_CHARS, contains_phrase, extract_hashtags, normalize_title, squash
+from app.services.relevance.text_rules import (
+    _VI_CHARS,
+    contains_phrase,
+    extract_hashtags,
+    normalize_title,
+    number_variants,
+    squash,
+)
 
 
 def mentions_other_film(
@@ -319,27 +332,58 @@ def _strong_phrase_near_title(tokens: list[str], title: list[str]) -> bool:
 FULL_TITLE_MIN_WORDS = 3
 
 
+def _has_digit_word(folded: str) -> bool:
+    """Chuỗi đã bỏ dấu có một từ là chữ số."""
+
+    for word in folded.split():
+        if word.isdigit():
+            return True
+
+    return False
+
+
 def full_title_variants(title: str | None) -> list[str]:
+    """Xem _full_title_variants_cached (kết quả được nhớ theo tên, trả về bản sao danh sách)."""
+
+    return list(_full_title_variants_cached(str(title or "")))
+
+
+@lru_cache(maxsize=4096)
+def _full_title_variants_cached(title: str) -> tuple[str, ...]:
     """Các dạng tên phim đủ đặc trưng để quy tắc full_title chấp nhận (đã bỏ dấu, viết liền):
     - cả tên, khi từ FULL_TITLE_MIN_WORDS chữ trở lên;
     - phần trước dấu ":" / "(" khi phần đó có số phần phim - bài thường chỉ ghi "Quỷ Ăn Tạng 4" cho "QUỶ ĂN TẠNG 4: HỔ
       TINH (Tee Yod)" (hàng trăm bài như "Xem QUỶ ĂN TẠNG 4 chỉ từ 40.000Đ/vé" bị ẩn). Phần trước dấu ":"
       KHÔNG có số ("Thám Tử Kiên", "Shaun the Sheep") là tên loạt phim - bài phần cũ - nên không tính."""
-    raw = str(title or "")
+    raw = title
     variants: list[str] = []
     words = normalize_title(raw).split()
+    sources: list[str] = []
 
     if len(words) >= FULL_TITLE_MIN_WORDS:
         variants.append("".join(words))
-    head = normalize_title(re.split(r"[:(（]", raw, maxsplit=1)[0]).split()
+        sources.append(raw)
+    head_raw = re.split(r"[:(（]", raw, maxsplit=1)[0]
+    head = normalize_title(head_raw).split()
 
     if len(head) >= 2 and _SEQUEL_DIGIT_RE.search(" ".join(head)):
         squashed = "".join(head)
 
         if squashed not in variants:
             variants.append(squashed)
+            sources.append(head_raw)
 
-    return variants
+    # Dạng chữ số của số đếm ("Thứ Ba" -> "thứ 3") từ ba chữ trở lên: dạng chữ ("thứ ba") viết liền dễ dính sang chữ kế bên
+    # nên không nằm ở đây (mentions_full_title so riêng theo nguyên cụm), tên hai chữ cũng quá ngắn để so viết liền.
+    for source in sources:
+        for variant in number_variants(source):
+            folded = normalize_title(variant)
+            squashed = squash(folded)
+
+            if _has_digit_word(folded) and len(folded.split()) >= FULL_TITLE_MIN_WORDS and squashed not in variants:
+                variants.append(squashed)
+
+    return tuple(variants)
 
 
 def mentions_full_title(content: str | None, title: str | None) -> bool:
@@ -353,7 +397,18 @@ def mentions_full_title(content: str | None, title: str | None) -> bool:
         return True
     text = squash(spaced)
 
-    return any(re.search(re.escape(squash(variant)) + r"(?!\d)", text) for variant in full_title_variants(title))
+    if any(re.search(re.escape(squash(variant)) + r"(?!\d)", text) for variant in full_title_variants(title)):
+        return True
+
+    # Số đếm viết bằng chữ ("chị chị em em ba"): phải khớp nguyên cụm, không so viết liền ("#chichiemem #bayngotngao").
+    if len(words) >= FULL_TITLE_MIN_WORDS:
+        for variant in number_variants(title):
+            folded = normalize_title(variant)
+
+            if not _has_digit_word(folded) and contains_phrase(spaced, folded):
+                return True
+
+    return False
 
 
 def mentions_keyword_or_title(content: str | None, keywords: Iterable[str | None], title: str | None) -> bool:
@@ -380,7 +435,40 @@ def mentions_keyword_or_title(content: str | None, keywords: Iterable[str | None
             return True
     folded_title = squash(normalize_title(title))
 
-    return bool(folded_title) and folded_title in text
+    if not folded_title:
+        return False
+
+    if folded_title in text:
+        return True
+
+    # Biến thể số đếm: chỉ khớp nguyên cụm từ / nguyên hashtag, riêng dạng chữ số của tên từ ba chữ so viết liền được.
+    spaced = normalize_title(content)
+    tags = extract_hashtags(content)
+
+    for variant in number_variants(title):
+        if _variant_matches(spaced, text, tags, normalize_title(variant)):
+            return True
+
+    return False
+
+
+def _variant_matches(spaced: str, squashed_text: str, tags: set[str], folded_variant: str) -> bool:
+    """Biến thể số đếm của tên (đã bỏ dấu, cách nhau dấu cách) có trong bài: nguyên cụm từ có ranh giới chữ, trùng nguyên một
+    hashtag, hoặc - chỉ khi biến thể có chữ số và từ ba chữ trở lên - nằm trong chuỗi viết liền. Tên ngắn viết liền dễ trùng
+    ("Hai Phượng" -> "2phuong" trong "Có 2 phương án")."""
+
+    if contains_phrase(spaced, folded_variant):
+        return True
+    squashed = squash(folded_variant)
+
+    if squashed in tags:
+        return True
+
+    return (
+        _has_digit_word(folded_variant)
+        and len(folded_variant.split()) >= FULL_TITLE_MIN_WORDS
+        and squashed in squashed_text
+    )
 
 
 # 19/11/2026: phim tên mơ hồ (settings.ambiguous_title_movie_slugs) bị tắt luật "đủ tên phim" nên bài thật như "review Bò Sữa Bay",
@@ -415,20 +503,47 @@ def mentions_full_title_with_intent(content: str | None, title: str | None) -> b
     return any(contains_phrase(text, phrase) for phrase in _CINEMA_INTENT_PHRASES)
 
 
-def mentions_short_title(content: str | None, movie: dict | None, posted_at: object) -> bool:
-    """Bài nhắc tên rút gọn của phim (chữ hoặc hashtag) và đăng trong [công chiếu - SHORT_TITLE_BEFORE_DAYS, công chiếu
-    + SHORT_TITLE_AFTER_DAYS]. Không có ngày công chiếu / ngày đăng thì không nhận."""
-    movie = movie or {}
+def _short_title_scope(
+    movie: dict, other_titles: Iterable[str | None], shared: frozenset[str] | None = None
+) -> tuple[list[str], int, bool]:
+    """(các tên rút gọn dùng được, số ngày cửa sổ trước ngày chiếu, có phải phim thuộc loạt). Phim thuộc loạt (có phần tên
+    dùng chung với phim khác, xem franchise_shared_names) chỉ nhận phần phân biệt từ hai chữ trở lên, với cửa sổ rộng hơn."""
+    title = movie.get("title")
+
+    if shared is None:
+        shared = franchise_shared_names(title, other_titles)
+    names = short_title_names(title, shared=shared)
+
+    if shared:
+        return [name for name in names if len(name.split()) >= 2], FRANCHISE_DISTINCT_BEFORE_DAYS, True
+
+    return names, SHORT_TITLE_BEFORE_DAYS, False
+
+
+def _in_short_window(movie: dict, posted_at: object, before_days: int) -> bool:
     released, posted = parse_day(movie.get("released_at")), parse_day(posted_at)
 
     if not released or not posted:
         return False
 
-    if (
-        not released - timedelta(days=SHORT_TITLE_BEFORE_DAYS)
-        <= posted
-        <= released + timedelta(days=SHORT_TITLE_AFTER_DAYS)
-    ):
+    return released - timedelta(days=before_days) <= posted <= released + timedelta(days=SHORT_TITLE_AFTER_DAYS)
+
+
+def mentions_short_title(
+    content: str | None,
+    movie: dict | None,
+    posted_at: object,
+    other_titles: Iterable[str | None] = (),
+    shared: frozenset[str] | None = None,
+) -> bool:
+    """Bài nhắc tên rút gọn của phim (chữ hoặc hashtag) và đăng trong [công chiếu - SHORT_TITLE_BEFORE_DAYS, công chiếu
+    + SHORT_TITLE_AFTER_DAYS]. Không có ngày công chiếu / ngày đăng thì không nhận. Phim thuộc loạt (`other_titles` là tên
+    các phim đang theo dõi khác): phần tên dùng chung không tính; phần phân biệt ("lời nguyền hoàng kim") khớp cả khi nằm
+    trong một hashtag dài hơn (#thamtukienloinguyenhoangkim) và cửa sổ trước là FRANCHISE_DISTINCT_BEFORE_DAYS."""
+    movie = movie or {}
+    names, before_days, franchise = _short_title_scope(movie, other_titles, shared)
+
+    if not _in_short_window(movie, posted_at, before_days):
         return False
     text = normalize_title(content)
 
@@ -436,7 +551,50 @@ def mentions_short_title(content: str | None, movie: dict | None, posted_at: obj
         return False
     tags = extract_hashtags(content)
 
-    return any(contains_phrase(text, name) or squash(name) in tags for name in short_title_names(movie.get("title")))
+    for name in names:
+        if contains_phrase(text, name):
+            return True
+
+        if franchise and any(squash(name) in tag for tag in tags):
+            return True
+
+        if not franchise and squash(name) in tags:
+            return True
+
+    return False
+
+
+def short_title_hashtag(
+    content: str | None,
+    movie: dict | None,
+    posted_at: object,
+    other_titles: Iterable[str | None] = (),
+    shared: frozenset[str] | None = None,
+) -> bool:
+    """Bài có hashtag là tên rút gọn nhiều chữ của phim (từ hai chữ, 8 ký tự viết liền - không bao giờ tên một chữ) hoặc tên đó
+    kèm "by<agency>" (#thamtukienbyriviu), đăng trong cửa sổ của tên. Phim thuộc loạt: chỉ phần phân biệt, hashtag chứa nó
+    là đủ. Tín hiệu mạnh như hashtag riêng của phim."""
+    movie = movie or {}
+    names, before_days, franchise = _short_title_scope(movie, other_titles, shared)
+
+    if not _in_short_window(movie, posted_at, before_days):
+        return False
+    tags = extract_hashtags(content)
+
+    for name in names:
+        squashed = squash(name)
+
+        if len(name.split()) < 2 or len(squashed) < AGENCY_MIN_NAME_LEN:
+            continue
+
+        for tag in tags:
+            if franchise and squashed in tag:
+                return True
+
+            if tag == squashed or (tag.startswith(squashed + "by") and len(tag) > len(squashed) + 3):
+                return True
+
+    return False
 
 
 # Bài chỉ gắn tên phim bằng hashtag (hashtag_only, 15/12/2026)
@@ -536,10 +694,40 @@ def _plain_mentions_name(plain: str, name: str | None) -> bool:
         else:
             matched = squash(normalize_title(part)) in squash(normalize_title(plain))
 
+        # Số đếm viết bằng chữ hay chữ số tương đương ("thứ ba" = "thứ 3"): khớp nguyên cụm từ; dạng chữ số của tên từ ba chữ
+        # trở lên so viết liền được, dạng chữ không (viết liền dễ dính sang chữ kế bên: "em em ba" trong "em em bao").
+        for variant in number_variants(part):
+            if matched:
+                break
+            matched = _plain_has_variant(plain, variant, has_accents)
+
         if not matched:
             return False
 
     return True
+
+
+def _plain_has_variant(plain: str, variant: str, has_accents: bool) -> bool:
+    """Biến thể số đếm `variant` (chữ thường, giữ dấu) của tên có trong phần chữ: nguyên cụm từ, hoặc viết liền khi biến thể có
+    chữ số và từ ba chữ trở lên. Phần chữ có dấu tiếng Việt thì so giữ dấu, không thì so bỏ dấu."""
+
+    if has_accents:
+        spaced = " ".join(re.findall(r"\w+", unicodedata.normalize("NFC", plain).lower()))
+        squashed_variant = _squash_keep_accents(variant)
+        squashed_plain = _squash_keep_accents(plain)
+        folded = variant
+    else:
+        spaced = normalize_title(plain)
+        folded = normalize_title(variant)
+        squashed_variant = squash(folded)
+        squashed_plain = squash(spaced)
+
+    if contains_phrase(spaced, folded):
+        return True
+
+    return (
+        _has_digit_word(folded) and len(folded.split()) >= FULL_TITLE_MIN_WORDS and squashed_variant in squashed_plain
+    )
 
 
 def plain_has_film_word(plain: str) -> bool:
@@ -600,25 +788,105 @@ _FILM_ACCOUNT_SUFFIXES = ("movie", "phim", "film", "official")
 _TYPO_MIN_LEN = 10
 
 
-def film_specific_hashtag(content: str | None, movie: dict | None) -> bool:
+SHARED_ACRONYM_MIN_LEN = 3
+
+
+@lru_cache(maxsize=2048)
+def _squashed_shared(names: frozenset[str]) -> frozenset[str]:
+    squashed = {squash(name) for name in names}
+
+    # Viết tắt của phần dùng chung ("chi chi em em" -> "ccee") cũng dùng chung; viết tắt dưới 3 ký tự quá ngắn nên bỏ qua.
+    for name in names:
+        acronym = "".join(word[0] for word in name.split())
+
+        if len(acronym) >= SHARED_ACRONYM_MIN_LEN:
+            squashed.add(acronym)
+
+    return frozenset(squashed - {""})
+
+
+@lru_cache(maxsize=2048)
+def _shared_tag_forms(shared: frozenset[str]) -> frozenset[str]:
+    """Các dạng hashtag chỉ là phần tên dùng chung (#thamtukien, #phimthamtukien, #thamtukienmovie)."""
+    forms: set[str] = set()
+
+    for name in shared:
+        forms.update({name, "phim" + name, name + "movie"})
+
+    return frozenset(forms)
+
+
+def part_hashtag(content: str | None, title: str | None) -> bool:
+    """Bài có hashtag là tên gốc + số phần của phim (#quyantang4, #teeyod4 với tên trong ngoặc, #quyantangphan4, #quyantangp4)
+    hoặc các dạng đó kèm "by<agency>", hoặc hashtag tên gốc theo sau là số phần ở dạng chữ rời ("#chichiemem 3", "#quyantang
+    phần 4"). Đúng phần phim nên là tín hiệu riêng của phim dù tên gốc dùng chung với phần cũ; tên không có số phần thì False."""
+    bases, forms = part_hashtag_forms(title)
+
+    if not forms:
+        return False
+    tags = extract_hashtags(content)
+
+    for tag in tags:
+        if tag in forms:
+            return True
+
+        for form in forms:
+            if tag.startswith(form + "by") and len(tag) > len(form) + 3:
+                return True
+    suffixes = part_suffix_phrases(title)
+    raw = unicodedata.normalize("NFC", content or "")
+
+    for match in re.finditer(r"#(\w+)([^#\n]{0,24})", raw):
+        if squash(normalize_title(match.group(1))) not in bases:
+            continue
+        rest = normalize_title(match.group(2))
+
+        for suffix in suffixes:
+            if rest == suffix or rest.startswith(suffix + " "):
+                return True
+
+    return False
+
+
+def film_specific_hashtag(
+    content: str | None,
+    movie: dict | None,
+    other_titles: Iterable[str | None] = (),
+    shared_names: frozenset[str] | None = None,
+) -> bool:
     """Bài có hashtag chỉ trỏ tới đúng phim: hashtag tên phim (#phimmemin, #meminmovie, #giaokeovoiquy), hashtag trùng từ khoá
     đặc trưng, hoặc hashtag chiến dịch "<tên phim>by<agency>". Dùng để soi các bài hashtag_only có thể bị ẩn nhầm."""
     movie = movie or {}
-    tags = extract_hashtags(content)
+
+    if shared_names is None:
+        shared_names = franchise_shared_names(movie.get("title"), other_titles)
+    shared = _squashed_shared(shared_names)
+    tags = extract_hashtags(content) - _shared_tag_forms(shared)
     title = squash(normalize_title(movie.get("title")))
     bare = {title, *(squash(variant) for variant in full_title_variants(movie.get("title")))}
+    bare |= {squash(normalize_title(variant)) for variant in number_variants(movie.get("title"))}
     # Từng phần của tên chia bởi ":" / "(" ("Mẹ Mìn", "Giao Kèo Với Quỷ"): #giaokeovoiquy đứng một mình là đặc trưng, còn
     # #memin đứng một mình thì chung chung - chỉ dạng #phimmemin / #meminmovie mới tính cho tên ngắn.
     pieces = [normalize_title(piece) for piece in re.split(r"[:(（)）]", str(movie.get("title") or ""))]
     prefixed = {squash(piece) for piece in pieces if piece}
     bare |= {squash(piece) for piece in pieces if len(piece.split()) >= 3}
-    bare -= {""}
+    # Phần tên dùng chung với phim khác trong loạt không phải hashtag riêng của phim này.
+    prefixed -= shared
+    bare -= shared | {""}
 
     if tags & bare:
         return True
 
+    if part_hashtag(content, movie.get("title")):
+        return True
+    # Viết tắt cả tên kèm số phần ("ccee3" của "Chị Chị Em Em 3"): hashtag này là phim đúng phần đang xét.
+    acronym = title_acronym(movie.get("title"))
+
+    if acronym and len(acronym) >= ACRONYM_MIN_LEN and acronym in tags and acronym not in shared:
+        return True
+
     for name in prefixed | bare:
-        if ("phim" + name) in tags or (name + "movie") in tags:
+        if ("phim" + name) in tags or (name + "movie") in tags or ("ost" + name) in tags:
             return True
     # Hashtag tên phim gõ sai một ký tự (#giaokevoiquy cho "Giao Kèo Với Quỷ"): chỉ với dạng viết liền từ 10 ký tự.
     for name in bare:
@@ -636,6 +904,10 @@ def film_specific_hashtag(content: str | None, movie: dict | None) -> bool:
     return _agency_hashtag(tags, movie.get("title"))
 
 
+# Hai chữ cuối của tên diễn viên từ ba chữ phải dài chừng này ký tự viết liền mới dùng riêng.
+CAST_SHORT_MIN_LEN = 6
+
+
 def cast_name_mentioned(content: str | None, movie: dict | None) -> bool:
     """Bài nhắc tên đạo diễn/diễn viên của phim ở BẤT KỲ đâu: trong chữ, @mention ("@Minh Hằng") hoặc hashtag
     (#minhhang, #NhatKimAnh). Chỉ tin tên từ hai chữ trở lên (tên một chữ như "Linh" quá dễ trùng). Dữ liệu cast/director
@@ -648,16 +920,23 @@ def cast_name_mentioned(content: str | None, movie: dict | None) -> bool:
     for key in ("director", "cast"):
         for name in re.split(r"[,;/|&\[\]\n]|\s+(?:và|and)\s+", str(movie.get(key) or "")):
             folded = normalize_title(name)
+            words = folded.split()
 
-            if len(folded.split()) < 2:
+            if len(words) < 2:
                 continue
+            candidates = [folded]
 
-            if contains_phrase(text, folded) or squash(folded) in tags:
-                return True
+            # Tên từ ba chữ ("Nguyễn Cao Kỳ Duyên") hay được gọi bằng hai chữ cuối ("Kỳ Duyên", #kyduyen).
+            if len(words) >= 3 and len(squash(" ".join(words[-2:]))) >= CAST_SHORT_MIN_LEN:
+                candidates.append(" ".join(words[-2:]))
 
-            # @minhhang2206, @casinhatkimanh: handle chứa tên viết liền.
-            if any(squash(folded) in handle for handle in handles):
-                return True
+            for candidate in candidates:
+                if contains_phrase(text, candidate) or squash(candidate) in tags:
+                    return True
+
+                # @minhhang2206, @casinhatkimanh: handle chứa tên viết liền.
+                if any(squash(candidate) in handle for handle in handles):
+                    return True
 
     return False
 
@@ -668,6 +947,7 @@ def mention_check(
     keywords: Iterable[str | None] = (),
     posted_at: object = None,
     author_affinity: bool = False,
+    other_titles: Iterable[str | None] = (),
 ) -> tuple[str | None, str | None]:
     """(lý do ẩn, lý do giữ) của bài theo bằng chứng nói về phim; đúng một trong hai khác None. Theo thứ tự:
       1. phần chữ (bỏ URL, @mention, hashtag) có tên phim đầy đủ, từ khoá không phải hashtag, tên viết tắt hoặc tên rút gọn
@@ -678,14 +958,35 @@ def mention_check(
          ("cast"), phần chữ có từ ngữ điện ảnh ("film_word") hoặc tác giả hay nhắc phim ("affinity"); không thì ẩn
          "hashtag_only".
     `keywords`: từ khoá bắt đầu bằng "#" không tính ở bước 1, vì chính hashtag mới là thứ cần nghi ngờ. author_affinity do
-    bên gọi tính (cần dữ liệu nhiều bài, ingest không có)."""
+    bên gọi tính (cần dữ liệu nhiều bài, ingest không có).
+    `other_titles`: tên các phim đang theo dõi khác. Phần tên dùng chung với phim khác trong loạt ("Thám Tử Kiên" của "Thám Tử
+    Kiên: Lời Nguyền Hoàng Kim", "Chị Chị Em Em" của "Chị Chị Em Em 3") không tính là nhắc phim này, kể cả trong từ khoá và hashtag:
+    bài phải mang phần phân biệt. Bài chỉ có phần dùng chung là "no_mention"."""
     movie = movie or {}
     plain = plain_text_without_hashtags(content)
     title = movie.get("title")
     keyword_list = [str(keyword).strip() for keyword in keywords if keyword and str(keyword).strip()]
+    shared_names = franchise_shared_names(title, other_titles)
+
+    if shared_names:
+        # Từ khoá chỉ gồm phần dùng chung (hay viết tắt của nó) không chứng tỏ bài nói về phim này; từ khoá có thêm chữ phân
+        # biệt hoặc số phần ("Thị Mầu Chị Chị Em Em", "Thám Tử Kiên 2") vẫn tính.
+        shared_forms = _shared_tag_forms(_squashed_shared(shared_names))
+        kept_keywords: list[str] = []
+
+        for keyword in keyword_list:
+            if "+" in keyword or squash(normalize_title(keyword.lstrip("#"))) not in shared_forms:
+                kept_keywords.append(keyword)
+        keyword_list = kept_keywords
 
     if _plain_mentions_name(plain, title):
         return None, "plain_mention"
+    plain_folded = normalize_title(plain)
+
+    # Phim có số phần ("Quỷ Ăn Tạng 4: Hổ Tinh"): bài viết "quỷ ăn tạng phần 4" / "quỷ ăn tạng 4" / "quỷ ăn tạng bốn" cũng là tên phim.
+    for phrase in part_phrases(title):
+        if contains_phrase(plain_folded, phrase):
+            return None, "plain_mention"
 
     for keyword in keyword_list:
         if keyword.startswith("#"):
@@ -698,10 +999,16 @@ def mention_check(
     if acronym and contains_phrase(normalize_title(plain), acronym):
         return None, "plain_mention"
 
-    if mentions_short_title(plain, movie, posted_at):
+    if mentions_short_title(plain, movie, posted_at, other_titles, shared_names):
         return None, "plain_mention"
+
+    if short_title_hashtag(content, movie, posted_at, other_titles, shared_names):
+        return None, "film_hashtag"
+
+    if part_hashtag(content, title):
+        return None, "film_hashtag"
     mentioned_anywhere = mentions_film_manual(content, keyword_list, title) or mentions_short_title(
-        content, movie, posted_at
+        content, movie, posted_at, other_titles, shared_names
     )
 
     if not mentioned_anywhere:
@@ -710,7 +1017,7 @@ def mention_check(
 
         return NO_MENTION_REASON, None
 
-    if film_specific_hashtag(content, movie):
+    if film_specific_hashtag(content, movie, other_titles, shared_names):
         return None, "film_hashtag"
 
     if cast_name_mentioned(content, movie):
@@ -731,10 +1038,11 @@ def hashtag_only_reason(
     keywords: Iterable[str | None] = (),
     posted_at: object = None,
     author_affinity: bool = False,
+    other_titles: Iterable[str | None] = (),
 ) -> str | None:
     """ "hashtag_only" / "no_mention" khi bài không đủ bằng chứng nói về phim, ngược lại None - xem mention_check."""
 
-    return mention_check(content, movie, keywords, posted_at, author_affinity)[0]
+    return mention_check(content, movie, keywords, posted_at, author_affinity, other_titles)[0]
 
 
 def before_campaign_reason(posted_at: object, movie: dict | None) -> str | None:

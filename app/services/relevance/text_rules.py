@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from functools import lru_cache
 
 _STRIP_RE = re.compile(r"(?:#|@)\S+|https?://\S+|www\.\S+")
 
@@ -227,6 +228,67 @@ def contains_phrase(haystack: str, phrase: str) -> bool:
 
 def squash(value: str) -> str:
     return value.replace(" ", "")
+
+
+# Số đếm 1-10 viết bằng chữ (có dấu, chữ thường). Tên phim hay ghi "Thứ Ba" còn bài đăng viết "thứ 3" (và ngược lại).
+_NUMBER_WORDS: dict[str, int] = {
+    "một": 1,
+    "mốt": 1,
+    "hai": 2,
+    "ba": 3,
+    "bốn": 4,
+    "tư": 4,
+    "năm": 5,
+    "sáu": 6,
+    "bảy": 7,
+    "tám": 8,
+    "chín": 9,
+    "mười": 10,
+}
+
+
+def _words_of_number(number: int) -> list[str]:
+    """Các cách viết bằng chữ của một số 1-10 ("4" -> "bốn", "tư")."""
+    words: list[str] = []
+
+    for word, value in _NUMBER_WORDS.items():
+        if value == number:
+            words.append(word)
+
+    return words
+
+
+@lru_cache(maxsize=4096)
+def _number_variants_cached(name: str) -> tuple[str, ...]:
+    """Các dạng của `name` khi đổi MỘT từ chỉ số 1-10 sang cách viết khác: chữ -> chữ số ("Thứ Ba" -> "thứ 3"), chữ số -> chữ
+    ("Thứ 3" -> "thứ ba"). Trả về chuỗi chữ thường, giữ dấu, các từ cách nhau một dấu cách (đã bỏ dấu câu); không gồm chính
+    `name`. Chỉ đổi các từ là số 1-10 nên số lượng dạng luôn nhỏ; tên không có số thì trả danh sách rỗng."""
+    text = unicodedata.normalize("NFC", name).lower()
+    tokens = re.findall(r"\w+", text)
+    variants: list[str] = []
+
+    for index, token in enumerate(tokens):
+        replacements: list[str] = []
+
+        if token in _NUMBER_WORDS:
+            replacements.append(str(_NUMBER_WORDS[token]))
+        elif token.isdigit() and not token.startswith("0") and 1 <= int(token) <= 10:
+            replacements.extend(_words_of_number(int(token)))
+
+        for replacement in replacements:
+            swapped = [*tokens[:index], replacement, *tokens[index + 1 :]]
+            variant = " ".join(swapped)
+
+            if variant not in variants:
+                variants.append(variant)
+
+    return tuple(variants)
+
+
+def number_variants(name: str | None) -> list[str]:
+    """Xem _number_variants_cached (kết quả được nhớ theo tên, trả về bản sao danh sách)."""
+
+    return list(_number_variants_cached(name or ""))
 
 
 def extract_hashtags(content: str | None) -> set[str]:
