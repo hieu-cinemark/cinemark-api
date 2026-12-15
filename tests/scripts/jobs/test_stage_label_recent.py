@@ -73,7 +73,7 @@ def test_recent_mode_labels_new_comments_once(monkeypatch):
     monkeypatch.setattr(sl, "d1_query", fake_query)
     monkeypatch.setattr(sl, "_premiere_starts", starts)
 
-    args = argparse.Namespace(days=0.25, dry_run=False, batch_size=8, page_size=500, movie_id=None)
+    args = argparse.Namespace(days=0.25, dry_run=False, batch_size=8, page_size=500, movie_id=None, relabel=False)
     asyncio.run(sl.run(args))
 
     assert len(saved) == 1

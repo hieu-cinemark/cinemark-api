@@ -14,7 +14,7 @@ MESSAGES: list[str | None] = ["Phim hay quá trời luôn mọi người ơi", "
 def wired(monkeypatch):
     calls: list[list[str]] = []
 
-    async def fake_predict(texts):
+    async def fake_predict(texts, kind="post"):
         return [("positive", 0.95) if "hay" in t else ("neutral", 0.4) for t in texts]
 
     async def fake_batch(messages, films):

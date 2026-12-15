@@ -16,6 +16,8 @@ Cách dùng:
     python -m scripts.jobs.visobert_label                              # mọi comment chưa có nhãn, mới nhất trước
     python -m scripts.jobs.visobert_label --table posts --days 30      # nội dung bài liên quan tới phim
     python -m scripts.jobs.visobert_label --table posts --relabel      # model mới gán đè nhãn ViSoBERT cũ
+    python -m scripts.jobs.visobert_label --table comments --days 14 --relabel --dry-run   # model bình luận mới, xem thử
+    python -m scripts.jobs.visobert_label --table comments --days 14 --relabel             # gán đè nhãn visobert 14 ngày qua
 """
 
 from __future__ import annotations
@@ -25,15 +27,15 @@ import asyncio
 import json
 import time
 from collections import Counter
-from pathlib import Path
 from typing import Any
 
-from sqlalchemy import and_, func, literal_column, or_, select
+from sqlalchemy import and_, func, literal_column, or_, select, text
 
 from app.ai.tasks.comments.sentiment_rules import rule_sentiment, slang_positive, strip_placeholders
 from app.clients.databases.d1 import d1_query
 from app.core.config import settings
 from app.core.logging import get_logger
+from app.ml.visobert import model_dir_for
 from app.repositories.d1.posts.post_filters import MIN_CONTENT_LENGTH, relevant_post
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import comments as comments_table
@@ -53,7 +55,7 @@ logger = get_logger(__name__)
 
 BASE_MODEL = "5CD-AI/Vietnamese-Sentiment-visobert"
 # Bản fine-tune bằng nhãn AI (scripts/ml/visobert_finetune.py) - bản gốc chỉ khớp ~40% trên bình luận phim.
-FINETUNED_DIR = Path(__file__).resolve().parents[2] / "models" / "visobert-cinemark"
+# Thư mục thật theo settings (VISOBERT_MODEL_DIR cho bài đăng, VISOBERT_COMMENT_MODEL_DIR cho bình luận): model_dir_for().
 LABELS = {"NEG": "negative", "POS": "positive", "NEU": "neutral"}
 SOURCE = "visobert"
 # Comment không mang nội dung (rỗng, sticker, emoji, tag tên, tiếng cười - rule_sentiment) ghi nguồn riêng để tách khỏi
@@ -121,7 +123,12 @@ def _select_stmt(table: str, *, labeled: bool, relabel: bool = False, relabel_ot
         return stmt, p
     c = comments_table.alias("c")
     if relabel:
-        return select(c.c.id, c.c.scraped_at, c.c.message, c.c.sentiment).where(c.c.sentiment_source == SOURCE), c
+        # Chỉ nhãn do model gán (AI / tay / luật giữ nguyên). Dấu "+" chặn planner chọn index theo nguồn nhãn - thứ tự
+        # theo scraped_at (kèm --days) mới là đường truy cập, tránh quét cả bảng.
+        return (
+            select(c.c.id, c.c.scraped_at, c.c.message, c.c.sentiment).where(text(f"+c.sentiment_source = '{SOURCE}'")),
+            c,
+        )
     cond = c.c.sentiment.is_not(None) if labeled else c.c.sentiment.is_(None)
     if labeled:
         stmt = select(c.c.id, c.c.scraped_at, c.c.message, c.c.sentiment).where(
@@ -252,9 +259,11 @@ async def evaluate(clf: Classifier, table: str, n: int) -> None:
 async def run(args: argparse.Namespace) -> None:
     """Gán cảm xúc hàng loạt bằng ViSoBERT chạy tại máy cho dòng `sentiment IS NULL`, chỉ ghi khi model đủ chắc
     (`--min-conf`) cùng `sentiment_source='visobert'`."""
-    if args.model is None and not FINETUNED_DIR.exists() and not args.eval:
+    # Bình luận dùng model bình luận (VISOBERT_COMMENT_MODEL_DIR, trống thì chung model bài đăng); bài đăng dùng VISOBERT_MODEL_DIR.
+    default_dir = model_dir_for("comment" if args.table == "comments" else "post")
+    if args.model is None and not default_dir.exists() and not args.eval:
         raise SystemExit("Chưa có model fine-tune - chạy python -m scripts.ml.visobert_finetune trước (hoặc --model).")
-    clf = Classifier(args.batch_size, args.model or (str(FINETUNED_DIR) if FINETUNED_DIR.exists() else BASE_MODEL))
+    clf = Classifier(args.batch_size, args.model or (str(default_dir) if default_dir.exists() else BASE_MODEL))
     logger.info("visobert_model", model=clf.name, device=clf.device)
     if args.eval:
         await evaluate(clf, args.table, args.eval)
@@ -341,7 +350,9 @@ async def run(args: argparse.Namespace) -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--table", choices=("comments", "posts"), default="comments")
-    parser.add_argument("--model", help="đường dẫn/tên model (mặc định models/visobert-cinemark)")
+    parser.add_argument(
+        "--model", help="đường dẫn/tên model (mặc định theo VISOBERT_COMMENT_MODEL_DIR / VISOBERT_MODEL_DIR)"
+    )
     parser.add_argument("--eval", type=int, metavar="N", help="so N dòng đã có nhãn với ViSoBERT, không ghi gì")
     # 0.7 từ 19/10/2026 (model fine-tune lại trên 94k nhãn): trên 3.000 nhãn AI model chưa thấy, 0.7 phủ 94.9% khớp
     # 96.6% - ngang model cũ ở 0.85 (phủ 84.5%, khớp 97.0%).
@@ -378,6 +389,8 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if args.relabel_other and args.table != "posts":
         parser.error("--relabel-other chỉ dùng cho --table posts")
+    if args.relabel and args.table == "comments" and not args.days and not args.limit:
+        parser.error("--relabel cho bình luận cần --days (hoặc --limit) để không quét cả bảng")
     if args.min_confidence is None:
         args.min_confidence = settings.visobert_min_confidence if settings.comment_ai_enabled else 0.0
     asyncio.run(run(args))

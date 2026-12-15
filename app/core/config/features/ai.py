@@ -23,6 +23,11 @@ class AiSettings(BaseModel):
     visobert_enabled: bool = True
     visobert_min_confidence: float = 0.7
     visobert_model_dir: str = "models/visobert-cinemark"
+    # Model cảm xúc riêng cho BÌNH LUẬN (VISOBERT_COMMENT_MODEL_DIR): để trống = dùng chung visobert_model_dir với bài đăng.
+    # Triển model mới: chép vào thư mục mới rồi trỏ biến này tới đó, gỡ biến để quay lại model cũ.
+    visobert_comment_model_dir: str = ""
+    # Model giai đoạn khán giả (STAGE_MODEL_DIR) của scripts/jobs/stage_label.py.
+    stage_model_dir: str = "models/visobert-stage"
     visobert_batch_size: int = 32
 
     # Bình luận KHÔNG gọi AI (yêu cầu người dùng): luật -> cache -> ViSoBERT gắn nhãn MỌI câu (bỏ ngưỡng

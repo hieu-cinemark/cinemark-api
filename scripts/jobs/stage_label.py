@@ -15,6 +15,9 @@ models/visobert-stage (scripts/ml/stage_finetune.py), 2026-11-09. Thay nhãn c�
     python -m scripts.jobs.stage_label --movie-id <id>
     python -m scripts.jobs.stage_label --days 0.25              # timer: bình luận 6 giờ qua
     python -m scripts.jobs.stage_label --days 10                # bù khoảng trống
+    python -m scripts.jobs.stage_label --days 14 --relabel --dry-run   # model mới gán đè nhãn model cũ (stage_source='model')
+
+Thư mục model lấy từ STAGE_MODEL_DIR (settings.stage_model_dir, mặc định models/visobert-stage).
 """
 
 from __future__ import annotations
@@ -31,6 +34,7 @@ from sqlalchemy import and_, func, or_, select, text
 from app.ai.domain.aspects import clamp_stage, watched_from
 from app.ai.tasks.comments.sentiment_rules import rule_sentiment, strip_placeholders, with_parent_context
 from app.clients.databases.d1 import d1_query
+from app.core.config import settings
 from app.core.logging import get_logger
 from app.repositories.d1.posts.post_filters import relevant_post
 from app.repositories.d1.sql import d1_exec
@@ -49,10 +53,20 @@ from scripts.common.torch_runtime import load_tokenizer, pick_device
 
 logger = get_logger(__name__)
 
-MODEL_DIR = Path(__file__).resolve().parents[2] / "models" / "visobert-stage"
+ROOT = Path(__file__).resolve().parents[2]
 LABELS = ("hong", "da_xem", "khac")
 POST_CHUNK = 40
 MAX_TOKENS = 128
+
+
+def stage_model_dir() -> Path:
+    """Thư mục model giai đoạn theo `settings.stage_model_dir` (STAGE_MODEL_DIR); đường dẫn tương đối tính từ gốc repo."""
+    path = Path(settings.stage_model_dir)
+
+    if path.is_absolute():
+        return path
+
+    return ROOT / path
 
 
 class StageModel:
@@ -62,8 +76,9 @@ class StageModel:
 
         self._torch = torch
         self.device = pick_device(torch)
-        self.tokenizer = load_tokenizer(MODEL_DIR)
-        self.model = AutoModelForSequenceClassification.from_pretrained(MODEL_DIR).to(self.device).eval()
+        model_dir = stage_model_dir()
+        self.tokenizer = load_tokenizer(model_dir)
+        self.model = AutoModelForSequenceClassification.from_pretrained(model_dir).to(self.device).eval()
         self.batch_size = batch_size
 
     def predict(self, texts: list[str]) -> list[str]:
@@ -129,6 +144,8 @@ async def run_recent(args: argparse.Namespace) -> None:
     since = since_iso(args.days)
     totals: Counter[str] = Counter()
     cursor: tuple[str, str] | None = None
+    # --relabel: chỉ dòng model cũ đã gán (stage_source='model'); nhãn luật / AI giữ nguyên. Không cờ: dòng chưa xét.
+    stage_guard = text("+c.stage_source = 'model'") if args.relabel else text("+c.stage_source IS NULL")
     while True:
         c, par, p = comments_table.alias("c"), comments_table.alias("par"), posts_table.alias("p")
         # Dấu "+" chặn planner dùng index trên cột nhãn (bẫy full scan của D1, xem aspect_label.pending_sql).
@@ -141,7 +158,7 @@ async def run_recent(args: argparse.Namespace) -> None:
                     par, and_(par.c.platform == c.c.platform, par.c.external_id == c.c.parent_external_id)
                 )
             )
-            .where(text("+c.stage_source IS NULL"), c.c.scraped_at >= since, relevant_post(p))
+            .where(stage_guard, c.c.scraped_at >= since, relevant_post(p))
         )
         if cursor:
             stmt = stmt.where(or_(c.c.scraped_at < cursor[0], and_(c.c.scraped_at == cursor[0], c.c.id < cursor[1])))
@@ -250,4 +267,12 @@ if __name__ == "__main__":
     add_dry_run_argument(parser, "gán thử và log ra, không ghi")
     add_batch_argument(parser, 32)
     parser.add_argument("--page-size", type=int, default=500)
-    asyncio.run(run(parser.parse_args()))
+    parser.add_argument(
+        "--relabel",
+        action="store_true",
+        help="chỉ với --days: gán đè dòng stage_source='model' bằng model hiện tại (STAGE_MODEL_DIR)",
+    )
+    args = parser.parse_args()
+    if args.relabel and not args.days:
+        parser.error("--relabel cần --days")
+    asyncio.run(run(args))

@@ -12,7 +12,7 @@ def _setup(monkeypatch, predictions):
     async def no_cache(messages):
         return [None] * len(messages)
 
-    async def predict(texts):
+    async def predict(texts, kind="post"):
         return predictions(texts)
 
     async def ai_called(*args, **kwargs):

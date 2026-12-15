@@ -181,7 +181,7 @@ async def classify_comments(
     home_only = kind == "comment" and not settings.comment_ai_enabled
 
     if rest and home_model:
-        predictions = await visobert.predict([m for _, m in rest])
+        predictions = await visobert.predict([m for _, m in rest], kind="post" if kind == "post" else "comment")
 
         if predictions is not None:
             min_confidence = 0.0 if home_only else settings.visobert_min_confidence

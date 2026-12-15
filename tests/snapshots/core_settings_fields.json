@@ -536,6 +536,22 @@
       "alias": null,
       "validation_alias": "None"
     },
+    "visobert_comment_model_dir": {
+      "annotation": "<class 'str'>",
+      "default": "''",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "stage_model_dir": {
+      "annotation": "<class 'str'>",
+      "default": "'models/visobert-stage'",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
     "visobert_batch_size": {
       "annotation": "<class 'int'>",
       "default": "32",

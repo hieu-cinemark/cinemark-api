@@ -1,8 +1,10 @@
 """Model cảm xúc bình luận chạy tại chỗ (ViSoBERT fine-tune: khen / chê / trung lập).
 
 Chạy trước AI trả phí: câu đủ chắc (`settings.visobert_min_confidence`) lấy luôn, phần còn lại mới gọi model quyết định.
-Cần `torch` + `transformers` (requirements-ml.txt) và thư mục model (`settings.visobert_model_dir`); thiếu thì
-`available()` trả False và bên gọi bỏ qua bước này.
+Cần `torch` + `transformers` (requirements-ml.txt) và thư mục model; thiếu thì `predict()` trả None và bên gọi bỏ qua
+bước này. Hai loại model: "post" (bài đăng, `settings.visobert_model_dir`) và "comment" (bình luận,
+`settings.visobert_comment_model_dir`; để trống thì dùng chung model bài đăng). Mỗi thư mục nạp một lần, nên đổi model
+chỉ cần trỏ biến môi trường sang thư mục mới (không ghi đè thư mục cũ) và có thể quay lại ngay.
 """
 
 from __future__ import annotations
@@ -10,7 +12,6 @@ from __future__ import annotations
 import asyncio
 import threading
 from pathlib import Path
-from typing import Any
 
 from app.core.config import settings
 from app.core.logging import get_logger
@@ -21,15 +22,26 @@ _LABELS = {"NEG": "negative", "POS": "positive", "NEU": "neutral"}
 _MAX_TOKENS = 256
 _ROOT = Path(__file__).resolve().parents[2]
 
-_model: Any = None
-_failed = False
+# Mỗi thư mục model nạp tối đa một lần; thư mục nạp lỗi nhớ lại để không thử lại mỗi lượt gọi.
+_models: dict[Path, _Classifier] = {}
+_failed: set[Path] = set()
 _lock = threading.Lock()
 
 
-def _model_dir() -> Path:
-    path = Path(settings.visobert_model_dir)
+def model_dir_for(kind: str = "post") -> Path:
+    """Thư mục model cho `kind` ("comment" / "post"): bình luận dùng `visobert_comment_model_dir`, để trống thì dùng
+    chung `visobert_model_dir` với bài đăng. Đường dẫn tương đối tính từ thư mục gốc repo."""
+    name = settings.visobert_model_dir
 
-    return path if path.is_absolute() else _ROOT / path
+    if kind == "comment" and settings.visobert_comment_model_dir.strip():
+        name = settings.visobert_comment_model_dir.strip()
+
+    path = Path(name)
+
+    if path.is_absolute():
+        return path
+
+    return _ROOT / path
 
 
 class _Classifier:
@@ -63,29 +75,42 @@ class _Classifier:
         return [results[i] for i in range(len(texts))]
 
 
-def _get() -> _Classifier | None:
-    global _model, _failed
+def _get(kind: str = "post") -> _Classifier | None:
+    if not settings.visobert_enabled:
+        return None
 
-    if _model is not None or _failed or not settings.visobert_enabled:
-        return _model
+    model_dir = model_dir_for(kind)
+
+    if model_dir in _models:
+        return _models[model_dir]
+
+    if model_dir in _failed:
+        return None
+
     with _lock:
-        if _model is None and not _failed:
-            model_dir = _model_dir()
-            try:
-                if not (model_dir / "model.safetensors").exists():
-                    raise FileNotFoundError(str(model_dir))
-                _model = _Classifier(model_dir)
-                logger.info("visobert_loaded", model_dir=str(model_dir), device=_model.device)
-            except Exception as exc:  # noqa: BLE001 - thiếu torch/model: bỏ qua bước này, đi thẳng sang Bee
-                _failed = True
-                logger.warning("visobert_unavailable", model_dir=str(model_dir), error=exc)
+        if model_dir in _models:
+            return _models[model_dir]
 
-    return _model
+        if model_dir in _failed:
+            return None
+
+        try:
+            if not (model_dir / "model.safetensors").exists():
+                raise FileNotFoundError(str(model_dir))
+
+            classifier = _Classifier(model_dir)
+            _models[model_dir] = classifier
+            logger.info("visobert_loaded", model_dir=str(model_dir), device=classifier.device, kind=kind)
+        except Exception as exc:  # noqa: BLE001 - thiếu torch/model: bỏ qua bước này, đi thẳng sang Bee
+            _failed.add(model_dir)
+            logger.warning("visobert_unavailable", model_dir=str(model_dir), error=exc)
+
+    return _models.get(model_dir)
 
 
-async def predict(texts: list[str]) -> list[tuple[str, float]] | None:
-    """(nhãn, độ tự tin) cho từng câu, cùng thứ tự; None khi model không dùng được."""
-    model = await asyncio.to_thread(_get)
+async def predict(texts: list[str], kind: str = "post") -> list[tuple[str, float]] | None:
+    """(nhãn, độ tự tin) cho từng câu, cùng thứ tự; None khi model không dùng được. `kind`: "comment" hoặc "post"."""
+    model = await asyncio.to_thread(_get, kind)
 
     if model is None or not texts:
         return None
