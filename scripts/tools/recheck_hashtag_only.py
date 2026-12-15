@@ -39,6 +39,7 @@ from app.repositories.d1.tables import posts as posts_table
 from app.repositories.d1.tables import tracked_posts as tracked_table
 from app.services.crawl.posts.tracked_posts import _link_tokens
 from app.services.relevance.relevance_rules import (
+    STRONG_MENTION_KEEPS,
     before_campaign_reason,
     film_specific_hashtag,
     find_film,
@@ -165,13 +166,21 @@ def other_film_title(row: dict, movie: dict, all_movies: dict[str, dict]) -> str
 
 
 def decide(row: dict, movie: dict, author_affinity: bool = False) -> tuple[str | None, str | None]:
-    """(lý do ẩn, lý do giữ) của bài theo các luật mới: before_campaign xét trước, rồi mention_check."""
+    """(lý do ẩn, lý do giữ) của bài theo các luật mới. Bài nhắc rõ phim (tên phim / hashtag riêng) thì giữ dù đăng sớm
+    (casting, công bố dự án); còn lại bài đăng quá sớm là before_campaign, rồi mới tới mention_check."""
+    weak_reason, kept_by = mention_check(
+        row.get("content"), movie, movie["keywords"], row.get("posted_at"), author_affinity
+    )
+
+    if kept_by in STRONG_MENTION_KEEPS:
+        return None, kept_by
+
     reason = before_campaign_reason(row.get("posted_at"), movie)
 
     if reason:
         return reason, None
 
-    return mention_check(row.get("content"), movie, movie["keywords"], row.get("posted_at"), author_affinity)
+    return weak_reason, kept_by
 
 
 def author_key(row: dict) -> tuple[str, str] | None:

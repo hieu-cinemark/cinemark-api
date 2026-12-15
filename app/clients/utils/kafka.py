@@ -523,7 +523,14 @@ async def get_consumer_lag() -> list[dict[str, Any]]:
                     lag += max(0, end - committed_offset)
                 members = await _group_member_count(admin, group_id)
                 results.append(
-                    {"label": label, "topic": topic, "group_id": group_id, "lag": lag, "members": members, "error": None}
+                    {
+                        "label": label,
+                        "topic": topic,
+                        "group_id": group_id,
+                        "lag": lag,
+                        "members": members,
+                        "error": None,
+                    }
                 )
             except Exception as exc:  # noqa: BLE001 - một nhóm consumer đo lỗi không chặn các nhóm khác
                 logger.warning("kafka_lag_query_failed", label=label, topic=topic, group_id=group_id, error=exc)

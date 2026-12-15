@@ -140,3 +140,28 @@ def test_before_campaign():
     assert before_campaign_reason("2026-08-20", MOVIE) is None
     assert before_campaign_reason(None, MOVIE) is None
     assert before_campaign_reason("2024-05-01", {"title": "X"}) is None
+
+
+def test_casting_post_long_before_release_is_kept():
+    """Bài casting đăng trước ngày chiếu hơn 1 năm nhưng có hashtag riêng của phim: không ẩn before_campaign."""
+    from scripts.tools.recheck_hashtag_only import decide
+
+    movie = {
+        "title": "Hoàng Hậu Cuối Cùng",
+        "slug": "hoang-hau-cuoi-cung",
+        "released_at": "2027-03-05",
+        "keywords": ["Hoàng Hậu Cuối Cùng", "#HoangHauCuoiCung"],
+        "cast": None,
+        "director": None,
+    }
+    casting = {
+        "content": "Ứng viên Tuyết Mai. Vai ứng tuyển: Hoàng Hậu Nam Phương #HoangHauCuoiCung #GalaxyStudio",
+        "posted_at": "2024-08-03T10:00:00Z",
+    }
+    junk = {
+        "content": "Bánh ngon quá cả nhà ơi #banhngot",
+        "posted_at": "2024-08-03T10:00:00Z",
+    }
+
+    assert decide(casting, movie)[0] is None
+    assert decide(junk, movie)[0] == "before_campaign"

@@ -54,10 +54,16 @@ def test_plain_mention_post_is_kept(flags, monkeypatch):
 
 
 @pytest.mark.parametrize("flags", MODES)
-def test_before_campaign_post_is_not_related(flags, monkeypatch):
+def test_before_campaign_weak_post_is_not_related(flags, monkeypatch):
+    """Bài đăng quá sớm và chỉ gắn phim bằng hashtag chung: not_related (before_campaign)."""
     monkeypatch.setitem(MOVIES["m1"], "released_at", "2026-11-27")
+    monkeypatch.setitem(MOVIES["m1"], "keywords", [TITLE, "#qat"])
     events = _run(
-        _payload(), draft=_draft(PLAIN_TEXT, "2024-05-01T00:00:00"), flags=flags, routes=[None], monkeypatch=monkeypatch
+        _payload(),
+        draft=_draft(HASHTAG_ONLY_TEXT, "2024-05-01T00:00:00"),
+        flags=flags,
+        routes=[None],
+        monkeypatch=monkeypatch,
     )
     persisted = _persisted(events)
 
@@ -65,6 +71,20 @@ def test_before_campaign_post_is_not_related(flags, monkeypatch):
     assert persisted[0]["ai_relevant"] is False
     assert persisted[0]["relevance_label"] == "not_related"
     assert _decisions(events)[0]["reason"] == "before_campaign"
+
+
+@pytest.mark.parametrize("flags", MODES)
+def test_before_campaign_post_naming_film_is_kept(flags, monkeypatch):
+    """Bài đăng quá sớm nhưng phần chữ nhắc rõ tên phim (casting, công bố dự án): vẫn giữ."""
+    monkeypatch.setitem(MOVIES["m1"], "released_at", "2026-11-27")
+    events = _run(
+        _payload(), draft=_draft(PLAIN_TEXT, "2024-05-01T00:00:00"), flags=flags, routes=[None], monkeypatch=monkeypatch
+    )
+    persisted = _persisted(events)
+
+    assert len(persisted) == 1
+    assert persisted[0]["relevance_label"] != "not_related"
+    assert _decisions(events)[0]["reason"] != "before_campaign"
 
 
 @pytest.mark.parametrize("flags", MODES)

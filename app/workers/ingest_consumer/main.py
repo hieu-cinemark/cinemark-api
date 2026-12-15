@@ -48,11 +48,12 @@ from app.services.relevance.relevance_rules import (
     BEFORE_CAMPAIGN_REASON,
     HASHTAG_ONLY_REASON,
     NO_MENTION_REASON,
+    STRONG_MENTION_KEEPS,
     before_campaign_reason,
     common_phrase_reason,
     find_film,
     has_film_context,
-    hashtag_only_reason,
+    mention_check,
     mentions_film_manual,
     mentions_keyword_or_title,
     mentions_other_film,
@@ -662,12 +663,15 @@ def _final_relevance(
     khác: bài đăng quá sớm so với ngày chiếu (before_campaign -> not_related) và bài chỉ gắn phim bằng hashtag
     (hashtag_only -> uncertain)."""
 
-    if before_campaign_reason(draft.get("posted_at"), movie):
-        return False, "not_related", BEFORE_CAMPAIGN_REASON
-
-    weak_reason = hashtag_only_reason(
+    weak_reason, kept_by = mention_check(
         draft.get("content"), movie, [keyword_text, *movie.get("keywords", [])], draft.get("posted_at")
     )
+
+    # Bài nhắc rõ phim (tên phim / hashtag riêng của phim) thì đăng sớm cũng giữ: casting, công bố dự án trước cả năm.
+    strong_mention = kept_by in STRONG_MENTION_KEEPS
+
+    if not strong_mention and before_campaign_reason(draft.get("posted_at"), movie):
+        return False, "not_related", BEFORE_CAMPAIGN_REASON
 
     if weak_reason:
         return False, "uncertain", weak_reason

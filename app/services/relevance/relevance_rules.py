@@ -449,6 +449,8 @@ HASHTAG_ONLY_REASON = "hashtag_only"
 NO_MENTION_REASON = "no_mention"
 
 BEFORE_CAMPAIGN_REASON = "before_campaign"
+# Lý do giữ của mention_check coi là nhắc RÕ phim: bài cũ (casting, công bố dự án từ sớm) vẫn giữ, không ẩn before_campaign.
+STRONG_MENTION_KEEPS = ("plain_mention", "film_hashtag")
 
 # Bài đăng sớm hơn ngày công chiếu chừng này ngày thì không thể nói về phim (quảng bá thường chỉ vài tháng trước chiếu).
 BEFORE_CAMPAIGN_DAYS = 365
