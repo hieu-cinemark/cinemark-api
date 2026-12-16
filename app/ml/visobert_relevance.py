@@ -7,6 +7,8 @@ thì lấy luôn (~20 ms/bài trên CPU), còn lại mới gọi AI.
 from __future__ import annotations
 
 import asyncio
+import json
+import re
 import threading
 from pathlib import Path
 from typing import Any
@@ -16,8 +18,9 @@ from app.core.logging import get_logger
 
 logger = get_logger(__name__)
 
-_MAX_TOKENS = 128  # như lúc huấn luyện
+_MAX_TOKENS = 192  # đủ chứa tên phim + đạo diễn/diễn viên + nội dung bài
 _CONTENT_CHARS = 600
+_MAX_CAST_NAMES = 6
 _ROOT = Path(__file__).resolve().parents[2]
 
 _model: Any = None
@@ -75,8 +78,63 @@ def _get() -> _Classifier | None:
     return _model
 
 
+def _parse_cast_names(raw_cast: Any) -> list[str]:
+    """Trích tối đa `_MAX_CAST_NAMES` tên diễn viên gọn từ JSON list hoặc chuỗi phân tách."""
+
+    if not raw_cast:
+        return []
+    names: list[str] = []
+
+    if isinstance(raw_cast, str):
+        stripped = raw_cast.strip()
+
+        if stripped.startswith("["):
+            try:
+                parsed = json.loads(stripped)
+
+                if isinstance(parsed, list):
+                    names = [str(item).strip() for item in parsed if str(item).strip()]
+            except json.JSONDecodeError:
+                names = []
+
+        if not names:
+            names = [part.strip() for part in re.split(r"[,;/|&\n]", stripped) if part.strip()]
+    elif isinstance(raw_cast, (list, tuple)):
+        names = [str(item).strip() for item in raw_cast if str(item).strip()]
+
+    unique: list[str] = []
+
+    for name in names:
+        if name not in unique:
+            unique.append(name)
+
+        if len(unique) >= _MAX_CAST_NAMES:
+            break
+
+    return unique
+
+
 def film_text(movie: dict[str, Any], keyword: str | None) -> str:
-    return f"{movie.get('title') or ''} | {keyword or ''}".strip(" |")
+    """Chuỗi ngữ cảnh phim dùng chung khi huấn luyện và suy luận ViSoBERT: tên phim | đạo diễn | diễn viên | từ khoá."""
+    parts: list[str] = []
+    title = str(movie.get("title") or "").strip()
+
+    if title:
+        parts.append(title)
+    director = str(movie.get("director") or "").strip()
+
+    if director:
+        parts.append(director)
+    cast_names = _parse_cast_names(movie.get("cast"))
+
+    if cast_names:
+        parts.append(", ".join(cast_names))
+    kw = str(keyword or "").strip()
+
+    if kw and kw.lower() != title.lower():
+        parts.append(kw)
+
+    return " | ".join(parts)
 
 
 async def decide(content: str, movie: dict[str, Any], keyword: str | None) -> dict[str, Any] | None:

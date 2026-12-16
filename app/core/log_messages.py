@@ -519,6 +519,8 @@ MESSAGES: dict[str, str] = {
     "relabel_started": "Gắn lại độ liên quan: bắt đầu",
     "relevance_eval_threshold": "Train độ liên quan: kết quả theo ngưỡng tự tin",
     "relevance_finetune_relabelled": "Train độ liên quan: đã gán lại bài uncertain",
+    "relevance_model_retrained": "Train độ liên quan: đã huấn luyện lại model lọc phim",
+    "relevance_retrain_rejected": "Train độ liên quan: giữ model cũ do model mới kém hơn",
     "report_movie_not_found": "Báo cáo chủ đề xã hội: không tìm thấy phim",
     "scene_image_failed": "Đặt tên cảnh: gửi ảnh lỗi, thử lại chỉ bằng chữ",
     "scene_name_no_json": "Đặt tên cảnh: AI không trả JSON",

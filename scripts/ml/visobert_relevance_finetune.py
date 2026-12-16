@@ -31,6 +31,7 @@ from sqlalchemy import func, select
 
 from app.core.jsonutil import read_jsonl
 from app.core.logging import get_logger
+from app.ml.visobert_relevance import film_text
 from app.repositories.d1.posts.post_filters import MIN_CONTENT_LENGTH
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import keywords as keywords_table
@@ -46,12 +47,75 @@ MODEL_NAME = "relevance"
 ROOT = Path(__file__).resolve().parents[2]
 DATA_FILE = ROOT / "data" / "visobert" / "relevance.jsonl"
 RELABEL_FILE = ROOT / "data" / "visobert" / "relevance_relabel.jsonl"  # nhãn Haiku gán sẵn
+import shutil
+import sys
+
+HAND_FILE = ROOT / "data" / "visobert" / "relevance_hand.jsonl"
 INIT_MODEL = ROOT / "models" / "visobert-cinemark"
 OUT_DIR = ROOT / "models" / "visobert-relevance"
 LABELS: tuple[str, ...] = ("related", "not_related", "uncertain")
-MAX_TOKENS = 128  # đo 22/10/2026 trên Mac: 128 token ~1 giây/bước (lô 32), 256 token ~8,5 giây
+MAX_TOKENS = 192  # đủ chứa tên phim + đạo diễn/diễn viên + nội dung bài
 CONTENT_CHARS = 600
 FETCH_PAGE = 5000
+MAX_REGRESSION = 0.01
+
+
+def compute_eval_metrics(
+    gold: list[int],
+    probs: list[list[float]],
+    labels: tuple[str, ...] = LABELS,
+) -> dict[str, float | int | None]:
+    """Tính accuracy, macro_f1 và độ chính xác theo ngưỡng production (0.90 related, 0.95 not_related)."""
+    preds = [max(range(len(labels)), key=p.__getitem__) for p in probs]
+    total = max(1, len(gold))
+    acc = sum(p == g for p, g in zip(preds, gold, strict=True)) / total
+    f1_scores: list[float] = []
+
+    for idx in range(len(labels)):
+        tp = sum(1 for g, p in zip(gold, preds, strict=True) if g == idx and p == idx)
+        fp = sum(1 for g, p in zip(gold, preds, strict=True) if g != idx and p == idx)
+        fn = sum(1 for g, p in zip(gold, preds, strict=True) if g == idx and p != idx)
+        denom = 2 * tp + fp + fn
+        f1_scores.append((2 * tp / denom) if denom > 0 else 0.0)
+
+    def _precision_at(target_label: str, threshold: float) -> float | None:
+        if target_label not in labels:
+            return None
+        target_idx = labels.index(target_label)
+        picked = [g == p for g, p, pr in zip(gold, preds, probs, strict=True) if p == target_idx and pr[p] >= threshold]
+        return (sum(picked) / len(picked)) if picked else None
+
+    return {
+        "eval_count": len(gold),
+        "accuracy": round(acc, 4),
+        "macro_f1": round(sum(f1_scores) / len(f1_scores), 4),
+        "related_precision_90": (round(v, 4) if (v := _precision_at("related", 0.90)) is not None else None),
+        "not_related_precision_95": (round(v, 4) if (v := _precision_at("not_related", 0.95)) is not None else None),
+    }
+
+
+def should_promote(
+    candidate: dict[str, float | int | None],
+    current: dict[str, float | int | None] | None,
+    *,
+    max_regression: float = MAX_REGRESSION,
+) -> bool:
+    """Cổng kiểm duyệt trước khi thay model production: không được tụt macro_f1 quá `max_regression`
+    và không tụt precision của `not_related@0.95` quá 0.02 (tránh ẩn nhầm bài thật)."""
+
+    if current is None:
+        return True
+
+    cand_f1 = float(candidate.get("macro_f1") or 0.0)
+    curr_f1 = float(current.get("macro_f1") or 0.0)
+
+    if cand_f1 < curr_f1 - max_regression:
+        return False
+
+    cand_neg = candidate.get("not_related_precision_95")
+    curr_neg = current.get("not_related_precision_95")
+
+    return not (cand_neg is not None and curr_neg is not None and float(cand_neg) < float(curr_neg) - 0.02)
 
 
 async def download() -> list[dict[str, str]]:
@@ -68,6 +132,8 @@ async def download() -> list[dict[str, str]]:
                 p.c.id,
                 p.c.movie_id,
                 m.c.title,
+                m.c.director,
+                m.c.cast.label("cast"),
                 func.substr(p.c.content, 1, CONTENT_CHARS).label("content"),
                 p.c.relevance_label,
                 k.c.keyword,
@@ -92,7 +158,7 @@ async def download() -> list[dict[str, str]]:
             {
                 "id": r["id"],
                 "movie_id": r["movie_id"],
-                "film": f"{r['title']} | {r['keyword'] or ''}".strip(" |"),
+                "film": film_text(r, r["keyword"]),
                 "text": " ".join((r["content"] or "").split()),
                 "label": r["relevance_label"],
             }
@@ -156,6 +222,12 @@ def train(rows: list[dict[str, str]], args: argparse.Namespace) -> None:
     train_rows = [r for label in LABELS for r in by_label[label][: args.per_class]]
     rng.shuffle(train_rows)
     counts = Counter(r["label"] for r in train_rows)
+    if args.include_hand and HAND_FILE.exists():
+        seen_ids = {row["id"] for row in rows}
+        for hand in read_jsonl(HAND_FILE):
+            if hand.get("id") not in seen_ids and hand.get("label") in LABELS:
+                rows.append(hand)
+                seen_ids.add(hand["id"])
     log_data(
         MODEL_NAME,
         train=len(train_rows),
@@ -199,7 +271,7 @@ def train(rows: list[dict[str, str]], args: argparse.Namespace) -> None:
                 probs.extend(torch.softmax(model(**enc).logits.float(), dim=-1).cpu().tolist())
         return probs
 
-    def evaluate() -> None:
+    def evaluate() -> dict[str, float | int | None]:
         model.eval()
         probs = predict(eval_rows)
         unsure_top = [max(p) for p in predict(unsure_rows)] if unsure_rows else []
@@ -210,6 +282,7 @@ def train(rows: list[dict[str, str]], args: argparse.Namespace) -> None:
         # Dòng = nhãn AI, cột = model.
         log_accuracy(MODEL_NAME, acc, tag="khớp nhãn AI")
         log_confusion(MODEL_NAME, LABELS, matrix)
+        metrics = compute_eval_metrics(gold, probs, LABELS)
         # Ngưỡng tự tin: model chỉ tự quyết related / not_related khi đủ chắc, còn lại (kể cả "uncertain") để AI.
         for threshold in (0.6, 0.7, 0.8, 0.9, 0.95):
             decided = [
@@ -236,12 +309,14 @@ def train(rows: list[dict[str, str]], args: argparse.Namespace) -> None:
                 uncertain_total=len(unsure_top),
             )
         model.train()
+        return metrics
 
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=0.01)
     steps = train_steps(args.epochs, len(train_rows), args.batch_size)
     scheduler = warmup_linear_scheduler(torch, optimizer, steps)
     model.train()
     step, started = 0, time.monotonic()
+    last_metrics: dict[str, float | int | None] = {}
     for epoch in range(args.epochs):
         rng.shuffle(train_rows)
         for enc, labels in batches(train_rows, args.batch_size):
@@ -257,12 +332,66 @@ def train(rows: list[dict[str, str]], args: argparse.Namespace) -> None:
         logger.info(
             "finetune_epoch_done", model=MODEL_NAME, epoch=epoch + 1, minutes=round((time.monotonic() - started) / 60)
         )
-        evaluate()
-    args.out.mkdir(parents=True, exist_ok=True)
-    model.save_pretrained(args.out)
-    tokenizer.save_pretrained(args.out)
-    (args.out / "held_out_films.json").write_text(json.dumps(sorted(held)), encoding="utf-8")
-    log_saved(MODEL_NAME, args.out)
+        last_metrics = evaluate()
+
+    target_dir = args.promote_to
+    save_dir = (target_dir.parent / f"{target_dir.name}.candidate") if target_dir else args.out
+    save_dir.mkdir(parents=True, exist_ok=True)
+    model.save_pretrained(save_dir)
+    tokenizer.save_pretrained(save_dir)
+    (save_dir / "held_out_films.json").write_text(json.dumps(sorted(held)), encoding="utf-8")
+    (save_dir / "metrics.json").write_text(json.dumps(last_metrics, ensure_ascii=False, indent=2), encoding="utf-8")
+    log_saved(MODEL_NAME, save_dir)
+
+    if target_dir is None:
+        return
+
+    current_metrics: dict[str, float | int | None] | None = None
+    if (target_dir / "model.safetensors").exists():
+        from transformers import PreTrainedTokenizerFast
+
+        curr_tok = PreTrainedTokenizerFast.from_pretrained(str(target_dir))
+        curr_model = AutoModelForSequenceClassification.from_pretrained(str(target_dir)).to(device).eval()
+        curr_id2label = {int(k): v for k, v in curr_model.config.id2label.items()}
+        curr_probs: list[list[float]] = []
+        with torch.inference_mode():
+            for i in range(0, len(eval_rows), 128):
+                chunk = eval_rows[i : i + 128]
+                enc = curr_tok(
+                    [r["film"] for r in chunk],
+                    [r["text"] for r in chunk],
+                    padding=True,
+                    truncation="only_second",
+                    max_length=MAX_TOKENS,
+                    return_tensors="pt",
+                ).to(device)
+                raw_probs = torch.softmax(curr_model(**enc).logits.float(), dim=-1).cpu().tolist()
+                for row_prob in raw_probs:
+                    mapped = [0.0] * len(LABELS)
+                    for idx, label in curr_id2label.items():
+                        if label in label_id:
+                            mapped[label_id[label]] = row_prob[idx]
+                    curr_probs.append(mapped)
+        current_metrics = compute_eval_metrics([label_id[r["label"]] for r in eval_rows], curr_probs, LABELS)
+
+    if not args.force and not should_promote(last_metrics, current_metrics):
+        shutil.rmtree(save_dir, ignore_errors=True)
+        logger.warning(
+            "relevance_retrain_rejected",
+            candidate=last_metrics,
+            current=current_metrics,
+        )
+        raise SystemExit(2)
+
+    backup_dir = target_dir.parent / f"{target_dir.name}.prev"
+    if backup_dir.exists():
+        shutil.rmtree(backup_dir)
+    if target_dir.exists():
+        target_dir.rename(backup_dir)
+    save_dir.rename(target_dir)
+    if backup_dir.exists():
+        shutil.rmtree(backup_dir, ignore_errors=True)
+    log_saved(MODEL_NAME, target_dir)
 
 
 async def main(args: argparse.Namespace) -> None:
@@ -293,6 +422,12 @@ async def main(args: argparse.Namespace) -> None:
                 row["label"] = "not_related"
             moved[row["label"]] += 1
         logger.info("relevance_finetune_relabelled", moved=sum(moved.values()), labels=dict(moved))
+    if args.include_hand and HAND_FILE.exists():
+        seen_ids = {row["id"] for row in rows}
+        for hand in read_jsonl(HAND_FILE):
+            if hand.get("id") not in seen_ids and hand.get("label") in LABELS:
+                rows.append(hand)
+                seen_ids.add(hand["id"])
     log_data(
         MODEL_NAME,
         labelled=len(rows),
@@ -320,4 +455,15 @@ if __name__ == "__main__":
     )
     parser.add_argument("--relabel-min", type=float, default=0.7, help="độ chắc tối thiểu của nhãn gán lại")
     parser.add_argument("--out", type=Path, default=OUT_DIR)
-    asyncio.run(main(parser.parse_args()))
+    parser.add_argument(
+        "--promote-to",
+        type=Path,
+        default=None,
+        help="train ra thư mục tạm, đo với model đang chạy trên cùng phim giữ riêng rồi mới thay thế (exit 2 nếu kém hơn)",
+    )
+    parser.add_argument("--include-hand", action="store_true", help="gộp thêm dữ liệu gắn tay (relevance_hand.jsonl)")
+    parser.add_argument("--force", action="store_true", help="ép thay model khi dùng --promote-to")
+    try:
+        asyncio.run(main(parser.parse_args()))
+    except SystemExit as exc:
+        sys.exit(exc.code)
