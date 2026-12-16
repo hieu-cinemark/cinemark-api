@@ -1,7 +1,7 @@
 """Giờ và ngày Việt Nam dùng chung: một múi giờ duy nhất (VN_TZ) và vài hàm nhỏ tính ngày/giờ VN.
 
 Ngày VN là chuỗi 'YYYY-MM-DD' theo giờ Việt Nam (UTC+7, không có giờ mùa hè). Giờ VN là chuỗi 'YYYY-MM-DDTHH'.
-Các hàm theo mili giây của Worker (day_start, day_label...) nằm ở app/services/stats/rollup/helper.py, không ở đây.
+Các hàm theo mili giây của Worker (day_start, day_label...) nằm ở app/domain/rollup/helper.py, không ở đây.
 """
 
 from __future__ import annotations

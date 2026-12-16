@@ -7,9 +7,10 @@ from datetime import date, datetime
 import pytest
 
 from app.core.errors import ConflictError, NotFoundError
+from app.repositories.d1.config import d1_store
 from app.repositories.d1.sql import compile_sql
 from app.schemas.settings import CommentScheduleOut
-from app.services.accounts.config_db import cleanup, d1_store, omar, schedules
+from app.services.accounts.config_db import cleanup, omar, schedules
 from tests.support.d1_schema import create_config_schema
 
 

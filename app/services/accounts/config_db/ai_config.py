@@ -7,7 +7,7 @@ from __future__ import annotations
 import time
 from typing import Any
 
-from app.services.accounts.config_db import d1_store
+from app.repositories.d1.config import d1_store
 
 # Cache ngắn trong tiến trình: mọi lời gọi AI đều đọc dòng này (kèm cả prompts). Ghi trong tiến trình này thì xoá cache
 # ngay; tiến trình khác (web <-> scheduler) thấy thay đổi trong tối đa _AI_SETTINGS_TTL giây.

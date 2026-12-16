@@ -5,7 +5,8 @@ from __future__ import annotations
 from typing import Any
 
 from app.core.logging import get_logger
-from app.services.accounts.config_db import d1_accounts, d1_store
+from app.repositories.d1.config import d1_store
+from app.services.accounts.config_db import d1_accounts
 
 logger = get_logger(__name__)
 

@@ -11,8 +11,8 @@ import argparse
 import asyncio
 
 from app.core.logging import get_logger
+from app.domain.rollup.helper import vn_days
 from app.services.stats.rollup.comments.comment_rollup import rebuild_days
-from app.services.stats.rollup.helper import vn_days
 
 logger = get_logger(__name__)
 

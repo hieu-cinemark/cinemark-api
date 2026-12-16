@@ -1,15 +1,7 @@
-"""Đọc/ghi D1 của bảng tổng hợp bài theo phim x nền tảng x ngày đăng (movie_post_daily) - phần tính ở
-app/services/stats/rollup/posts/post_rollup_core.py, lịch ở app/services/stats/rollup/posts/post_rollup.py.
+"""Đọc dữ liệu bài viết và công bố trọn một ngày trong một giao dịch D1.
 
-Hai bộ bảng (27/11/2026, lúc chuyển từ Worker sang cinemark-api):
-- "shadow": movie_post_daily_shadow + movie_post_rollup_days_shadow - chạy song song với Worker để đối chiếu, không ai đọc;
-- "live": movie_post_daily + movie_post_rollup_days - bảng Social Buzz của Worker đọc. Chỉ bật khi đã gỡ processPostRollup khỏi
-  worker.ts trong cùng lần deploy (hai bên không được cùng ghi một bảng).
-
-Cột `run` của movie_post_daily do migration của cinemark tạo (Python không chạy DDL); cột `version` của movie_post_rollup_days Python không ghi.
-
-Ghi một ngày không có lúc nào trống (Worker xoá rồi chèn trong một batch; HTTP API không batch được): upsert các dòng mới kèm
-`run`, rồi xoá các dòng của ngày đó có `run` khác - như comment_rollup.
+Chế độ shadow chỉ thay bảng đối chiếu. Chế độ live cần quyền ghi trong CONFIG_DB.
+Worker quản lý version, Python giữ nguyên giá trị này khi cập nhật mốc tính.
 """
 
 from __future__ import annotations
@@ -17,12 +9,13 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-from app.clients.databases.d1 import d1_query
+from app.clients.databases.d1 import d1_query, d1_scraper_batch
 from app.core.logging import get_logger
 from app.core.time import DAY_MS
+from app.domain.rollup.helper import day_start, utc_iso
+from app.domain.rollup.post_rollup_core import RollupRow, rollup_handle
+from app.repositories.d1.config.d1_store import get_config_value
 from app.repositories.d1.posts.post_filters import RELEVANT_POST_SQL
-from app.services.stats.rollup.helper import day_start, utc_iso
-from app.services.stats.rollup.posts.post_rollup_core import RollupRow, rollup_handle
 
 logger = get_logger(__name__)
 
@@ -32,12 +25,41 @@ TABLES = {
 }
 _COLUMNS = ("day", "seen_age", "movie_id", "platform", "organic", "posts", "discussions", "shares", "views", "run")
 # D1 cho tối đa 100 tham số mỗi câu, mỗi dòng 10 tham số.
-ROWS_PER_INSERT = 9
+ROWS_PER_INSERT = 10
 TIER_CHUNK = 90
 
-# Chưa ghi `version` vào movie_post_rollup_days ở mode "live": bản Python chưa loại bài xu hướng (posts.trend_post = 1) như quy tắc
-# v2/v3 của Worker. Phải chuyển quy tắc đó sang Python trước khi mode "live" ghi version, nếu không Worker sẽ không bao giờ dựng
-# lại những ngày này (version đã bằng bản của Worker).
+
+class ComparisonUnavailable(Exception):
+    """Không xác định được độ lệch do truy vấn D1 thất bại."""
+
+
+async def compare_day(day: str) -> dict[str, int] | None:
+    """Đếm các dòng chỉ xuất hiện ở một bên, bỏ qua mã lần ghi.
+
+    Args:
+        day: Ngày đăng theo giờ Việt Nam.
+
+    Returns:
+        Số dòng khác biệt mỗi bên hoặc None nếu chưa đủ hai mốc tính.
+
+    Raises:
+        ComparisonUnavailable: Không đọc được kết quả từ D1.
+        Một dòng đổi chỉ số sẽ xuất hiện trong cả hai nhóm.
+    """
+    columns = ", ".join(name for name in _COLUMNS if name != "run")
+    rows = await d1_query(
+        f"""WITH live_rows AS (SELECT {columns} FROM movie_post_daily WHERE day = ?1),
+                 shadow_rows AS (SELECT {columns} FROM movie_post_daily_shadow WHERE day = ?1)
+            SELECT (SELECT COUNT(*) FROM (SELECT * FROM live_rows EXCEPT SELECT * FROM shadow_rows)) AS live_only,
+                   (SELECT COUNT(*) FROM (SELECT * FROM shadow_rows EXCEPT SELECT * FROM live_rows)) AS shadow_only
+            WHERE EXISTS (SELECT 1 FROM movie_post_rollup_days WHERE day = ?1)
+              AND EXISTS (SELECT 1 FROM movie_post_rollup_days_shadow WHERE day = ?1)""",
+        [day],
+        timeout=30.0,
+    )
+    if rows is None:
+        raise ComparisonUnavailable
+    return rows[0] if rows else None
 
 
 async def load_computed(mode: str) -> dict[str, int] | None:
@@ -51,7 +73,11 @@ async def load_computed(mode: str) -> dict[str, int] | None:
 
 
 async def _load_tiers(handles: list[str]) -> dict[str, str] | None:
-    """Hạng tác giả (cinemark-db) theo handle - như loadTiers của Worker: không lọc theo nền tảng."""
+    """Hạng tác giả (cinemark-db) theo handle - như loadTiers của Worker: không lọc theo nền tảng.
+
+    Returns:
+        Bản ghi đã xử lý hoặc `None` khi không tạo được kết quả.
+    """
     tiers: dict[str, str] = {}
 
     for i in range(0, len(handles), TIER_CHUNK):
@@ -79,7 +105,7 @@ async def load_day(day: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]]
     Cận so chuỗi với posted_at dạng toISOString ('...T17:00:00.000Z') giống hệt Worker - để hai bên cùng tính một bài ở sát mốc."""
     start = utc_iso(day_start(day))
     end = utc_iso(day_start(day) + DAY_MS)
-    in_day = f"p.movie_id IS NOT NULL AND p.posted_at >= ?1 AND p.posted_at < ?2 AND {RELEVANT_POST_SQL}"
+    in_day = f"p.movie_id IS NOT NULL AND p.posted_at >= ?1 AND p.posted_at < ?2 AND {RELEVANT_POST_SQL} AND COALESCE(p.trend_post, 0) = 0"
     posts = await d1_query(
         f"""SELECT p.id, p.movie_id, p.platform, p.author, p.url, p.scraped_at, p.reply_count AS replies,
                    COALESCE(p.repost_count, 0) + COALESCE(p.reshare_count, 0) + COALESCE(p.quote_count, 0) AS shares,
@@ -111,9 +137,20 @@ async def load_day(day: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]]
 
 
 async def write_day(mode: str, day: str, rows: list[RollupRow], computed_at: int) -> bool:
-    """Ghi các dòng của một ngày rồi đánh dấu đã tính. False khi D1 lỗi (giữ số cũ của ngày đó, lượt sau tính lại)."""
+    """Thay toàn bộ dữ liệu và mốc tính của một ngày trong cùng một batch.
+
+    Args:
+        mode: Bảng đích shadow hoặc live.
+        day: Ngày đăng theo giờ Việt Nam.
+        rows: Dữ liệu mới. Danh sách trống sẽ xóa các dòng cũ của ngày.
+        computed_at: Thời điểm bắt đầu tính, tính bằng mili giây Unix.
+
+    Returns:
+        False khi mất quyền ghi hoặc chưa xác nhận được giao dịch.
+    """
     daily, days = TABLES[mode]
-    run = uuid.uuid4().hex[:12]
+    run = uuid.uuid4().hex
+    statements: list[tuple[str, list[Any]]] = [(f"DELETE FROM {daily} WHERE day = ?1", [day])]
     columns = ", ".join(_COLUMNS)
 
     for i in range(0, len(rows), ROWS_PER_INSERT):
@@ -134,31 +171,19 @@ async def write_day(mode: str, day: str, rows: list[RollupRow], computed_at: int
                 run,
             ]
         values = ", ".join("(" + ", ".join("?" for _ in _COLUMNS) + ")" for _ in chunk)
-        sql = (
-            f"INSERT INTO {daily} ({columns}) VALUES {values} "
-            "ON CONFLICT (day, seen_age, movie_id, platform, organic) DO UPDATE SET posts = excluded.posts, "
-            "discussions = excluded.discussions, shares = excluded.shares, views = excluded.views, run = excluded.run"
-        )
+        statements.append((f"INSERT INTO {daily} ({columns}) VALUES {values}", params))
 
-        if await d1_query(sql, params, timeout=60.0) is None:
-            logger.warning("post_rollup_day_failed", mode=mode, day=day, step="insert")
-            return False
-
-    if (
-        await d1_query(f"DELETE FROM {daily} WHERE day = ?1 AND (run IS NULL OR run != ?2)", [day, run], timeout=60.0)
-        is None
-    ):
-        logger.warning("post_rollup_day_failed", mode=mode, day=day, step="delete")
-
+    mark_sql = (
+        f"INSERT INTO {days} (day, computed_at) VALUES (?1, ?2) "
+        "ON CONFLICT (day) DO UPDATE SET computed_at = excluded.computed_at"
+    )
+    statements.append((mark_sql, [day, computed_at]))
+    if mode == "live" and await get_config_value("post_rollup_writer") != "python":
+        logger.warning("post_rollup_day_failed", mode=mode, day=day, step="ownership")
         return False
-    mark_sql = f"INSERT INTO {days} (day, computed_at) VALUES (?1, ?2) ON CONFLICT (day) DO UPDATE SET computed_at = excluded.computed_at"
-    marked = await d1_query(mark_sql, [day, computed_at], timeout=30.0)
-
-    if marked is None:
-        logger.warning("post_rollup_day_failed", mode=mode, day=day, step="mark")
-
+    if not await d1_scraper_batch(statements):
+        logger.warning("post_rollup_day_failed", mode=mode, day=day, step="batch")
         return False
-
     return True
 
 
@@ -170,7 +195,14 @@ COMMENT_METRICS = ("comments", "meaningful", "positive", "negative", "neutral", 
 
 async def load_movie_post_days(movie_id: str) -> list[dict[str, Any]] | None:
     """Số hiện tại (seen_age = -1) theo ngày đăng của một phim, cộng mọi nền tảng. replies = discussions - posts (bảng tính mỗi
-    bài 1 + số trả lời)."""
+    bài 1 + số trả lời).
+
+    Args:
+        movie_id: Mã định danh phim.
+
+    Returns:
+        Danh sách kết quả hoặc `None` khi không tạo được kết quả.
+    """
 
     return await d1_query(
         """SELECT day, SUM(posts) AS posts, SUM(discussions) - SUM(posts) AS replies, SUM(shares) AS shares,
@@ -183,7 +215,14 @@ async def load_movie_post_days(movie_id: str) -> list[dict[str, Any]] | None:
 
 async def load_movie_comment_days(movie_id: str) -> list[dict[str, Any]] | None:
     """Bình luận theo ngày của một phim (movie_comment_daily): tổng, có nghĩa (không phải nhãn quy tắc), theo cảm xúc (chỉ bình
-    luận có nghĩa), theo giai đoạn khán giả (đã xem / đang hóng)."""
+    luận có nghĩa), theo giai đoạn khán giả (đã xem / đang hóng).
+
+    Args:
+        movie_id: Mã định danh phim.
+
+    Returns:
+        Danh sách kết quả hoặc `None` khi không tạo được kết quả.
+    """
 
     return await d1_query(
         """SELECT day, SUM(n) AS comments, SUM(CASE WHEN meaningful = 1 THEN n ELSE 0 END) AS meaningful,
@@ -199,7 +238,11 @@ async def load_movie_comment_days(movie_id: str) -> list[dict[str, Any]] | None:
 
 
 async def load_computed_post_days(mode: str = "live") -> list[str] | None:
-    """Các ngày đăng đã có trong bảng tổng hợp bài - để biết một khoảng ngày đã đủ dữ liệu chưa."""
+    """Các ngày đăng đã có trong bảng tổng hợp bài - để biết một khoảng ngày đã đủ dữ liệu chưa.
+
+    Returns:
+        Danh sách kết quả hoặc `None` khi không tạo được kết quả.
+    """
     rows = await d1_query(f"SELECT day FROM {TABLES[mode][1]}", timeout=30.0)
 
     return None if rows is None else [row["day"] for row in rows]

@@ -20,9 +20,9 @@ from pathlib import Path
 from typing import Any
 
 from app.core.logging import get_logger
+from app.domain.channels import extract_handle
 from app.repositories.d1.sql import d1_insert_many, d1_query
 from app.services.authors.author_classify import classifications, review
-from app.services.authors.channels import extract_handle
 
 logger = get_logger(__name__)
 

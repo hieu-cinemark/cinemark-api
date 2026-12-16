@@ -10,8 +10,8 @@ from langchain_core.messages import AIMessage, ToolMessage
 from app.ai.graphs import agentic
 from app.ai.providers import client as providers
 from app.clients.connectors import free_llm
+from app.repositories.d1.config import d1_store
 from app.repositories.d1.sql import compile_sql
-from app.services.accounts.config_db import d1_store
 from tests.support.d1_schema import create_config_schema
 
 REQUEST = agentic.DashboardAgentRequest(

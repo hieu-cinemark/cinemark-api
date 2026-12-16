@@ -9,10 +9,11 @@ from pydantic import ValidationError as PydanticValidationError
 from app.api.routes.settings import general as account_routes
 from app.api.routes.settings import pools as pool_routes
 from app.core.errors import ConflictError, NotFoundError, UpstreamError, ValidationError
+from app.repositories.d1.config import d1_store
 from app.repositories.d1.sql import compile_sql
 from app.schemas.settings import AccountCreate, AccountUpdate, ProxyCreate, ProxyUpdate
 from app.schemas.settings.pools import ProxyPoolCreate, ProxyPoolMembers, ProxyPoolUpdate
-from app.services.accounts.config_db import d1_accounts, d1_store
+from app.services.accounts.config_db import d1_accounts
 from tests.support.d1_schema import create_config_schema
 
 

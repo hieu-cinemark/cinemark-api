@@ -99,7 +99,7 @@ async def ai_is_enabled() -> bool:
 
 async def read_chat_switch() -> bool | None:
     """Đọc thẳng công tắc 2 từ cấu hình (không cache). Trả None khi chưa lưu key hoặc giá trị lạ."""
-    from app.services.accounts.config_db import d1_store
+    from app.repositories.d1.config import d1_store
 
     value = await d1_store.get_config_value(CHAT_ENABLED_CONFIG_KEY)
 

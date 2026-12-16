@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from app.ai import runtime
-from app.services.accounts.config_db import d1_store
+from app.repositories.d1.config import d1_store
 
 
 @pytest.fixture

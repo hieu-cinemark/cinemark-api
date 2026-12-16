@@ -7,11 +7,12 @@ from datetime import UTC, datetime
 from app.core.config import settings
 from app.core.logging import get_logger
 from app.core.time import now_vn
+from app.domain.rollup import helper
+from app.domain.rollup.constant import NIGHTLY_HOUR
+from app.repositories.d1.config.d1_store import get_config_value
 from app.services.ops import health_checks, ops_alerts
 from app.services.stats.reconcile import reconcile_recent_days
-from app.services.stats.rollup import helper
 from app.services.stats.rollup.comments import comment_rollup
-from app.services.stats.rollup.constant import NIGHTLY_HOUR
 from app.services.stats.rollup.posts import post_rollup
 from app.workers.scheduler.core import POLL_INTERVAL_SECONDS, claim, spawn
 
@@ -76,6 +77,19 @@ async def stats_reconcile_tick() -> None:
         spawn(helper.refresh_recent(comment_rollup.rebuild_days, include_yesterday=slot == _STATS_RECONCILE_FULL_SLOT))
 
 
+async def _run_post_rollup() -> None:
+    """Chỉ ghi bảng chính khi D1 đã cấp quyền cho scheduler Python.
+
+    Chế độ shadow dùng bảng riêng để đối chiếu với kết quả của Worker.
+    """
+    mode = settings.post_rollup_mode
+    if mode == "live":
+        writer = await get_config_value("post_rollup_writer")
+        if writer != "python":
+            raise RuntimeError("D1_POST_ROLLUP_WRITER_NOT_PYTHON")
+    await post_rollup.process(mode)
+
+
 async def post_rollup_tick() -> None:
     """Bảng tổng hợp bài theo ngày (post_rollup) mỗi 10 phút, lệch 5 phút với lượt đối soát/bảng bình luận ở trên để hai lượt
     không cùng đọc D1 một lúc. Tắt khi settings.post_rollup_mode = "off"."""
@@ -89,7 +103,7 @@ async def post_rollup_tick() -> None:
     slot = now.minute // _STATS_RECONCILE_EVERY_MINUTES
 
     if await claim(f"post_rollup:{now:%Y-%m-%dT%H}:{slot}", 2 * 3600):
-        spawn(_guarded("post_rollup", lambda: post_rollup.process(settings.post_rollup_mode)))
+        spawn(_guarded("post_rollup", _run_post_rollup))
 
 
 async def _run_report_schedule() -> None:

@@ -33,8 +33,8 @@ def _client(monkeypatch, stored_prompts: dict | None = None) -> tuple[TestClient
     async def fake_upsert(key, value):
         chat_store[key] = value
 
-    monkeypatch.setattr("app.services.accounts.config_db.d1_store.get_config_value", fake_get)
-    monkeypatch.setattr("app.services.accounts.config_db.d1_store.upsert_config_value", fake_upsert)
+    monkeypatch.setattr("app.repositories.d1.config.d1_store.get_config_value", fake_get)
+    monkeypatch.setattr("app.repositories.d1.config.d1_store.upsert_config_value", fake_upsert)
     monkeypatch.setattr(settings_ai, "_test_chat_store", chat_store, raising=False)
     app = FastAPI()
     register_exception_handlers(app)

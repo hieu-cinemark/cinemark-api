@@ -2,7 +2,8 @@
 
 import asyncio
 
-from app.services.accounts.config_db import ai_config, d1_store
+from app.repositories.d1.config import d1_store
+from app.services.accounts.config_db import ai_config
 
 
 class _Db:

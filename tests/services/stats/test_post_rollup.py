@@ -4,23 +4,24 @@ cinemark tests/post-rollup.test.mjs (cùng dữ liệu, cùng kết quả) - đ�
 import asyncio
 import sqlite3
 from datetime import UTC, datetime
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 from sqlalchemy.schema import CreateTable
 
 from app.core.time import DAY_MS
-from app.repositories.d1 import generated_tables as gt
-from app.repositories.d1.posts import post_rollup as repo
-from app.repositories.d1.sql import compile_sql
-from app.services.stats.rollup.helper import day_label, day_start, parse_ms, utc_iso
-from app.services.stats.rollup.posts import post_rollup as service
-from app.services.stats.rollup.posts.post_rollup_core import (
+from app.domain.rollup.helper import day_label, day_start, parse_ms, utc_iso
+from app.domain.rollup.post_rollup_core import (
     BACKFILL_DAYS,
     CURRENT_AGE,
     build_rollup_rows,
     next_rollup_day,
     rollup_handle,
 )
+from app.repositories.d1 import generated_tables as gt
+from app.repositories.d1.posts import post_rollup as repo
+from app.repositories.d1.sql import compile_sql
+from app.services.stats.rollup.posts import post_rollup as service
 
 DAY = "2026-10-10"
 NOW = parse_ms("2026-10-13T12:00:00+07:00")
@@ -121,7 +122,12 @@ def test_handle_strips_youtube_at_like_the_worker():
 
 @pytest.fixture
 def db(monkeypatch):
-    conn = sqlite3.connect(":memory:")
+    from app.clients.databases import d1
+
+    conn = sqlite3.connect(":memory:", check_same_thread=False)
+    monkeypatch.setattr(d1, "_get_local_conn", lambda: conn)
+    monkeypatch.setattr(d1.settings, "db_mode", "local")
+    monkeypatch.setattr(repo, "get_config_value", AsyncMock(return_value="python"))
     conn.row_factory = sqlite3.Row
     conn.executescript(
         """
@@ -149,6 +155,7 @@ def db(monkeypatch):
         """
     )
 
+    conn.execute("ALTER TABLE posts ADD COLUMN trend_post INTEGER")
     # Bảng shadow đã có sẵn trên D1 (Drizzle/migration của cinemark); test dựng bản SQLite tương đương từ bảng sinh ra.
     for table in (gt.movie_post_daily_shadow, gt.movie_post_rollup_days_shadow):
         conn.execute(compile_sql(CreateTable(table))[0])
@@ -180,7 +187,7 @@ def test_live_write_replaces_worker_rows_and_splits_organic(db):
 
 
 def test_live_write_never_writes_rollup_version(db):
-    """Python chưa loại bài xu hướng như Worker, nên không được ghi version (Worker còn dựng lại ngày này)."""
+    """Worker quản lý version khi nhận lại quyền ghi."""
     now = parse_ms("2026-11-28T12:00:00+07:00")
     assert asyncio.run(service.compute_and_write("live", "2026-11-27", now)) is not None
     assert not hasattr(repo, "ROLLUP_VERSION")
@@ -192,6 +199,7 @@ def test_shadow_days_table_has_no_version_column_and_python_never_runs_ddl(db, m
     columns = [r[1] for r in db.execute("PRAGMA table_info(movie_post_rollup_days_shadow)")]
     assert "version" not in columns
     calls = []
+    db.set_trace_callback(calls.append)
     real = repo.d1_query
 
     async def spy(sql, params=None, **kwargs):
@@ -225,3 +233,108 @@ def test_process_builds_missing_days_newest_first(db, monkeypatch):
 
 def test_process_off_mode_does_nothing(db):
     assert asyncio.run(service.process("off")) == {"skipped": 1}
+
+
+@pytest.mark.parametrize("writer", [None, "worker", "unknown", "python"])
+async def test_scheduler_requires_explicit_live_ownership(monkeypatch, writer):
+
+    from app.workers.scheduler import ops
+
+    process = AsyncMock()
+    monkeypatch.setattr(ops.settings, "post_rollup_mode", "live")
+    monkeypatch.setattr(ops, "get_config_value", AsyncMock(return_value=writer))
+    monkeypatch.setattr(ops.post_rollup, "process", process)
+    if writer == "python":
+        await ops._run_post_rollup()
+        process.assert_awaited_once_with("live")
+    else:
+        with pytest.raises(RuntimeError, match="D1"):
+            await ops._run_post_rollup()
+        process.assert_not_awaited()
+
+
+def test_shadow_comparison_and_trend_filter(db):
+    """So sánh sau khi cả hai bên đã tính, kể cả khi cờ xu hướng thay đổi."""
+    day = "2026-11-27"
+    now = parse_ms("2026-11-28T12:00:00+07:00")
+    asyncio.run(service.compute_and_write("shadow", day, now))
+    assert asyncio.run(repo.compare_day(day)) is None
+    asyncio.run(service.compute_and_write("live", day, now))
+    assert asyncio.run(repo.compare_day(day)) == {"live_only": 0, "shadow_only": 0}
+    db.execute("UPDATE posts SET trend_post = 1 WHERE id = 'p1'")
+    asyncio.run(service.compute_and_write("shadow", day, now))
+    diff = asyncio.run(repo.compare_day(day))
+    assert diff["live_only"] > 0 and diff["shadow_only"] == 0
+    assert len(_daily(db, "movie_post_daily_shadow")) == 1
+
+
+@pytest.mark.parametrize("mode", ["live", "shadow"])
+@pytest.mark.parametrize("step", ["insert", "mark"])
+async def test_day_rollback_and_retry(db, monkeypatch, mode, step):
+    """Lỗi ở lô thứ hai hoặc mốc tính phải giữ trọn ngày cũ để lần sau thử lại."""
+    day = "2026-11-27"
+    daily, days = repo.TABLES[mode]
+    now = parse_ms("2026-11-28T12:00:00+07:00")
+    assert await service.compute_and_write(mode, day, now)
+    old = [tuple(row) for row in db.execute(f"SELECT * FROM {daily}")]
+    monkeypatch.setattr(repo, "ROWS_PER_INSERT", 1)
+    db.execute("UPDATE posts SET view_count = 123")
+    db.commit()
+    target = daily if step == "insert" else days
+    condition = f"WHEN EXISTS (SELECT 1 FROM {daily})" if step == "insert" else ""
+    db.execute(f"""CREATE TRIGGER fail_write BEFORE INSERT ON {target}
+        {condition} BEGIN SELECT RAISE(ABORT, 'injected'); END""")
+    assert await service.compute_and_write(mode, day, now + 1) is None
+    assert [tuple(row) for row in db.execute(f"SELECT * FROM {daily}")] == old
+    assert await repo.load_computed(mode) == {day: now}
+    db.execute("DROP TRIGGER fail_write")
+    assert await service.compute_and_write(mode, day, now + 2) == len(old)
+    assert await repo.load_computed(mode) == {day: now + 2}
+    assert [row["views"] for row in _daily(db, daily)] == [123, 123]
+    assert await repo.write_day(mode, day, [], now + 3)
+    assert db.execute(f"SELECT COUNT(*) FROM {daily}").fetchone()[0] == 0
+
+
+async def test_owner_changed_before_commit(db, monkeypatch):
+    """Bỏ kết quả khi Worker nhận lại quyền ghi giữa lượt."""
+    monkeypatch.setattr(repo, "get_config_value", AsyncMock(return_value="worker"))
+    assert not await repo.write_day("live", "2026-11-27", [], 1)
+    assert _daily(db, "movie_post_daily")[0]["movie_id"] == "old"
+
+
+async def test_comparison_failure_is_visible(db, monkeypatch):
+    """Lỗi đối chiếu không làm mất kết quả đã ghi thành công."""
+    log = Mock()
+    monkeypatch.setattr(service, "logger", log)
+    real = repo.d1_query
+
+    async def fail_compare(sql, *args, **kwargs):
+        if "EXCEPT" in sql:
+            return None
+        return await real(sql, *args, **kwargs)
+
+    monkeypatch.setattr(repo, "d1_query", fail_compare)
+    assert await service.compute_and_write("shadow", "2026-11-27", 1)
+    log.warning.assert_called_once_with(
+        "post_rollup_unavailable", day="2026-11-27", status="unavailable", reason="query_failed"
+    )
+
+
+async def test_remote_day_uses_one_batch_and_checks_each_result(monkeypatch):
+    """D1 có thể báo lỗi từng câu dù HTTP trả về 200."""
+    import httpx
+
+    from app.clients.databases import d1
+
+    monkeypatch.setattr(d1.settings, "db_mode", "remote")
+    monkeypatch.setattr(d1, "_configured", lambda: True)
+    monkeypatch.setattr(d1, "_database_id", lambda name: "test-scraper")
+    response = httpx.Response(200, json={"success": True, "result": [{"success": True}, {"success": False}]})
+    post_query = AsyncMock(return_value=response)
+    monkeypatch.setattr(d1, "_post_query", post_query)
+    assert not await repo.write_day("shadow", "2026-11-27", [], 1)
+    post_query.assert_awaited_once()
+    statements = post_query.await_args.args[2]
+    assert len(statements) == 2
+    assert statements[0][0].startswith("DELETE FROM movie_post_daily_shadow ")
+    assert statements[1][0].startswith("INSERT INTO movie_post_rollup_days_shadow ")

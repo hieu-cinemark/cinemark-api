@@ -16,7 +16,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
 from app.core.time import DAY_MS
-from app.services.stats.rollup.helper import day_label, day_start
+from app.domain.rollup.helper import day_label, day_start
 
 
 @dataclass(frozen=True)

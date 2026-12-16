@@ -12,6 +12,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.sqlite import insert
 
 from app.core.errors import ConflictError, NotFoundError
+from app.repositories.d1.config.d1_store import _json, _now, _run, to_datetime
 from app.repositories.d1.tables import (
     cleanup_run_history,
     cleanup_settings,
@@ -22,7 +23,6 @@ from app.repositories.d1.tables import (
     filter_keywords,
     omar_api_settings,
 )
-from app.services.accounts.config_db.d1_store import _json, _now, _run, to_datetime
 
 
 def _day(value: Any) -> date | None:

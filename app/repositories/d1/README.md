@@ -33,8 +33,7 @@ theo `post_id`; tránh `UPDATE ... WHERE sentiment IS NULL` quét toàn bảng.
   Test online `tests/repositories/d1/test_generated_tables.py::test_generated_file_matches_live_d1` làm cùng việc (chạy với
   `D1_ONLINE_TESTS=1`).
 - Quy tắc: Python không CREATE/ALTER bảng mới. Cần bảng/cột mới thì làm ở Drizzle + migration của cinemark, rồi sinh lại
-  file này. Mã runtime không còn hàm `_ensure_*` / `CREATE` / `ALTER` lên D1 (gỡ ở đợt 3, 07/12/2026); chỗ duy nhất còn
-  ALTER là cột `run` của `movie_post_daily` (post_rollup.py, chế độ live) vì cột đó chưa có trong D1.
+  file này. Trước khi bật live, xác nhận migration scraper 0001 của cinemark đã thêm cột `movie_post_daily.run`.
 - `tables.py` giữ tên import quen thuộc (`posts`, `comments`, `config_settings`...) trỏ vào bảng sinh ra. Module không
   còn tự khai `Table(...)`: cần bảng nào thì thêm một dòng alias vào `tables.py` rồi import từ đó.
 - `posts/posts.py` / `comments/comments.py`: gọi qua `post_repo` / `comment_repo` (ví dụ `post_repo.persist_post(...)`), không còn hàm tự do
@@ -68,3 +67,9 @@ Tên bảng là tên biến Python rất dễ trùng (`posts`, `comments`, `movi
 code dùng nhầm biến và lỗi bị `except` nuốt im lặng. Vì vậy import bảng dùng chung với tên khác
 (`from app.repositories.d1.tables import posts as posts_table`). Có test `tests/quality/test_no_table_name_shadowing.py` quét
 AST toàn bộ `app/` để bắt trường hợp này.
+
+## Khôi phục bảng tổng hợp bài
+
+- Đặt `POST_ROLLUP_MODE=shadow` để chạy đối chiếu. Chỉ tính ngày có trạng thái `matched` là đã khớp. Kiểm tra `live_only` và `shadow_only` khi có `mismatched`. Với `unavailable`, phân biệt thiếu mốc tính (`missing_day`) và lỗi truy vấn (`query_failed`).
+- Một ngày được thay trong một batch cùng với `computed_at`. Nếu mất phản hồi, kiểm tra mốc tính và log `post_rollup_day_failed`. Lượt tiếp theo đọc lại mốc từ D1 và chọn ngày còn thiếu hoặc quá hạn. Không xóa dữ liệu để ép chạy lại.
+- Quyền ghi nằm trong CONFIG_DB, tách biệt với dữ liệu scraper. Dừng bên ghi cũ và đợi lượt cuối kết thúc trước khi đổi `settings.id = post_rollup_writer`. Python live cần giá trị `python`. Khi quay về Worker, tắt Python live, đợi chạy xong, đặt giá trị `worker` và bảo đảm cron Worker đang bật.

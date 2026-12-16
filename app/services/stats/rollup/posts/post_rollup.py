@@ -6,7 +6,7 @@ Chuyển từ Worker sang đây 27/11/2026 để gom việc tính các bảng t�
 settings.post_rollup_mode:
 - "off" (mặc định): không chạy;
 - "shadow": ghi vào bảng _shadow để đối chiếu với bảng của Worker;
-- "live": ghi vào bảng thật - chỉ bật cùng lần deploy gỡ processPostRollup khỏi worker.ts của cinemark.
+- "live": ghi vào bảng thật - chỉ bật khi post_rollup_writer trong D1 là python.
 """
 
 from __future__ import annotations
@@ -15,14 +15,14 @@ import asyncio
 import time
 
 from app.core.logging import get_logger
-from app.repositories.d1.posts import post_rollup as repo
-from app.services.stats.rollup.constant import PAUSE_SECONDS, POST_DAYS_PER_TICK
-from app.services.stats.rollup.posts.post_rollup_core import (
+from app.domain.rollup.constant import PAUSE_SECONDS, POST_DAYS_PER_TICK
+from app.domain.rollup.post_rollup_core import (
     build_rollup_rows,
     is_organic,
     next_rollup_day,
     rollup_handle,
 )
+from app.repositories.d1.posts import post_rollup as repo
 
 logger = get_logger(__name__)
 
@@ -47,6 +47,24 @@ async def compute_and_write(mode: str, day: str, now_ms: int) -> int | None:
 
     if not await repo.write_day(mode, day, rows, now_ms):
         return None
+
+    if mode == "shadow":
+        try:
+            diff = await repo.compare_day(day)
+        except repo.ComparisonUnavailable:
+            logger.warning("post_rollup_unavailable", day=day, status="unavailable", reason="query_failed")
+        else:
+            if diff is None:
+                logger.info("post_rollup_unavailable", day=day, status="unavailable", reason="missing_day")
+            else:
+                status = "mismatched" if any(diff.values()) else "matched"
+                logger.info(
+                    "post_rollup_compared",
+                    day=day,
+                    status=status,
+                    live_only=diff["live_only"],
+                    shadow_only=diff["shadow_only"],
+                )
 
     return len(rows)
 

@@ -14,8 +14,8 @@ from app.ai.providers.client import AIResponse, AIUsage, chat_model_for, provide
 from app.ai.runtime import chat_ai_is_enabled
 from app.ai.tasks.assistant_chat import strip_thinking
 from app.core.logging import get_logger
+from app.repositories.d1.config import d1_store
 from app.schemas.assistant import AssistantChatTurn
-from app.services.accounts.config_db import d1_store
 
 logger = get_logger(__name__)
 AGENTIC_TASK = "agentic_heat"

@@ -12,7 +12,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from app.core.time import VN_TZ, now_vn
-from app.services.stats.rollup.constant import NIGHTLY_DAYS, RECENT_DAYS
+from app.domain.rollup.constant import NIGHTLY_DAYS, RECENT_DAYS
 
 MINUTE_MS = 60_000
 HOUR_MS = 60 * MINUTE_MS

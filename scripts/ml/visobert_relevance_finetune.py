@@ -395,6 +395,18 @@ def train(rows: list[dict[str, str]], args: argparse.Namespace) -> None:
 
 
 async def main(args: argparse.Namespace) -> None:
+    """Chạy trọn quy trình: nạp dữ liệu, tuỳ chọn gán lại nhãn, huấn luyện và đo model.
+
+    Dữ liệu lấy từ file local nếu đã có; truyền ``--refresh-data`` (hoặc chạy lần đầu) thì tải lại.
+    Hai bước gán lại nhãn và gộp dữ liệu gắn tay đều tuỳ chọn, chạy trước khi huấn luyện để bộ
+    dữ liệu vào model đã sạch nhãn nhiễu.
+
+    Args:
+        args: Tham số dòng lệnh đã parse, xem khối ``__main__`` cuối file.
+
+    Returns:
+        None. Model lưu xuống đĩa theo ``--out``, hoặc thay model đang chạy khi dùng ``--promote-to``.
+    """
     global LABELS
     if args.two_class:
         LABELS = ("related", "not_related")

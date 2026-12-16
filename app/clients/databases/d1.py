@@ -373,6 +373,40 @@ async def d1_query(
     return await _query_remote(sql, params, database_id, quiet, timeout, max_retries)
 
 
+def _run_local_batch(statements: list[tuple[str, list[Any]]]) -> None:
+    """Giữ khóa SQLite đến khi tất cả câu lệnh đã commit hoặc rollback."""
+    with _local_lock, _get_local_conn() as conn:
+        for statement, params in statements:
+            conn.execute(statement, params)
+
+
+async def d1_scraper_batch(statements: list[tuple[str, list[Any]]]) -> bool:
+    """Gửi toàn bộ thay đổi trong một giao dịch tới cơ sở dữ liệu scraper.
+
+    Args:
+        statements: Các câu SQL và tham số theo thứ tự thực thi.
+
+    Returns:
+        True khi giao dịch thành công. Khi mất phản hồi, bên gọi cần đọc lại
+        mốc tính trước khi quyết định chạy lại.
+    """
+    if not statements:
+        return True
+    if settings.db_mode == "local":
+        try:
+            await asyncio.to_thread(_run_local_batch, statements)
+        except sqlite3.Error as exc:
+            logger.warning("d1_query_failed", errors=[str(exc)])
+            return False
+        return True
+    database_id = _database_id("scraper")
+    if not _configured() or not database_id:
+        _unavailable("d1_not_configured")
+        return False
+    result = await _query_remote(statements, None, database_id, False, 60.0, _D1_STORAGE_BACKOFF_MAX_RETRIES)
+    return result is not None
+
+
 async def d1_app_batch(statements: list[tuple[str, list[Any]]]) -> bool:
     """Ghi một batch nguyên tử vào D1 app, dùng chung client và backoff của truy vấn đơn."""
     database_id = _database_id("app")

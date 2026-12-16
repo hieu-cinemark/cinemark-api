@@ -7,8 +7,9 @@ from datetime import datetime
 
 import pytest
 
+from app.repositories.d1.config import d1_store
 from app.repositories.d1.sql import compile_sql
-from app.services.accounts.config_db import ai_config, d1_store
+from app.services.accounts.config_db import ai_config
 from app.services.accounts.config_db import proxy_settings as proxy_config
 from tests.support.d1_schema import create_config_schema
 

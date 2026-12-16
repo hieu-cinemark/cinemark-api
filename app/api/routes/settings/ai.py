@@ -96,7 +96,7 @@ async def set_ai_settings(payload: AiSettingsUpdate) -> AiSettingsOut:
     """Hai công tắc AI (gán nhãn & nhóm `enabled`; chatbot `chat_enabled`, không gửi thì giữ nguyên) và prompt theo từng task (chỉ lưu prompt khác default hiện tại). Nhà cung cấp và model chọn ở /ai/providers."""
     from app.ai.prompts.defaults import AI_PROMPT_TASKS, default_system_prompts
     from app.ai.runtime import CHAT_ENABLED_CONFIG_KEY, invalidate_ai_runtime_cache
-    from app.services.accounts.config_db import d1_store
+    from app.repositories.d1.config import d1_store
 
     prompts = prompts_to_store(payload.prompts, default_system_prompts(), set(AI_PROMPT_TASKS))
     row = await ai_config_db.upsert_ai_settings(enabled=payload.enabled, prompts=prompts)

@@ -12,8 +12,8 @@ from __future__ import annotations
 import asyncio
 
 from app.core.logging import get_logger
+from app.domain.rollup.constant import PAUSE_SECONDS
 from app.repositories.d1.comments.comment_rollup import rebuild_day
-from app.services.stats.rollup.constant import PAUSE_SECONDS
 
 logger = get_logger(__name__)
 _lock = asyncio.Lock()

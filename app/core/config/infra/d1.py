@@ -36,7 +36,7 @@ class D1Settings(BaseModel):
     local_db_path: str = str(_REPO_ROOT / ".local-db" / "scraper.sqlite")
 
     # Bảng tổng hợp bài theo ngày (app/services/stats/rollup/posts/post_rollup.py, chuyển từ Worker 27/11/2026): "off" | "shadow" (ghi
-    # bảng _shadow để đối chiếu với bảng của Worker) | "live" (ghi bảng thật - chỉ bật khi đã gỡ processPostRollup khỏi worker.ts).
+    # bảng _shadow để đối chiếu với bảng của Worker) | "live" (ghi bảng thật - chỉ bật khi settings.post_rollup_writer trong D1 là python).
     post_rollup_mode: str = "off"
 
     # Số request D1 (REST API) đồng thời mỗi tiến trình - xem app/clients/databases/d1.py.

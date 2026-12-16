@@ -16,8 +16,8 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
 from app.core.errors import ConflictError, NotFoundError, UpstreamError
 from app.core.logging import get_logger
+from app.repositories.d1.config.d1_store import _run, to_datetime
 from app.repositories.d1.tables import account_events, platform_accounts, platform_proxies, proxy_providers
-from app.services.accounts.config_db.d1_store import _run, to_datetime
 
 logger = get_logger(__name__)
 
