@@ -176,6 +176,90 @@ def _inline_message_for_console(_logger, _method_name, event_dict):
     return event_dict
 
 
+_LEVEL_STYLES = {
+    "debug": ("\x1b[36m", "🔍 DEBUG"),
+    "info": ("\x1b[32m", "ℹ️ INFO "),
+    "warning": ("\x1b[33m", "⚠️ WARN "),
+    "error": ("\x1b[31m", "🚨 ERROR"),
+    "critical": ("\x1b[1;31m", "🔥 CRIT "),
+}
+_META_FIELDS = {"service", "logger", "run_id", "request_id"}
+_ERROR_FIELDS = {"error", "error_type", "error_code"}
+
+
+def _use_colors() -> bool:
+    """LOG_COLOR=1/0 ép bật/tắt màu; không đặt thì chỉ có màu khi stdout là terminal thật."""
+    forced = os.getenv("LOG_COLOR", "").strip().lower()
+
+    if forced in ("1", "true", "yes"):
+        return True
+
+    if forced in ("0", "false", "no"):
+        return False
+
+    return sys.stdout.isatty()
+
+
+class _ColoredConsoleRenderer:
+    """Render log ra console có màu ANSI theo mức độ, xuống dòng từng trường để dễ đọc."""
+
+    def __init__(self, *, colors: bool) -> None:
+        self._colors = colors
+
+    def _paint(self, code: str, text: str) -> str:
+        return f"{code}{text}\x1b[0m" if self._colors else text
+
+    def __call__(self, _logger, _method_name: str, event_dict: dict) -> str:
+        data = dict(event_dict)
+        ts = str(data.pop("timestamp", ""))
+        level = str(data.pop("level", "info")).lower()
+        event = str(data.pop("event", ""))
+        msg = data.pop("msg", None)
+        exc = data.pop("exception", None)
+        stack = data.pop("stack", None)
+
+        level_color, level_badge = _LEVEL_STYLES.get(level, ("\x1b[37m", level.upper()))
+        header_parts = [
+            self._paint("\x1b[2m", ts),
+            self._paint(level_color, level_badge),
+        ]
+        event_text = self._paint("\x1b[1;97m", event)
+
+        if msg and msg != event:
+            event_text = f"{event_text}  ·  {self._paint('\x1b[36m', str(msg))}"
+        header_parts.append(event_text)
+
+        lines = [" ".join(header_parts)]
+        meta_parts: list[str] = []
+
+        for key, value in data.items():
+            if key in _META_FIELDS:
+                meta_parts.append(f"{key}={value}")
+                continue
+
+            if key in _ERROR_FIELDS:
+                k_text = self._paint("\x1b[31m", f"{key:<12}")
+                v_text = self._paint("\x1b[91m", str(value))
+            elif key == "hint":
+                k_text = self._paint("\x1b[33m", f"{key:<12}")
+                v_text = self._paint("\x1b[33m", str(value))
+            else:
+                k_text = self._paint("\x1b[36m", f"{key:<12}")
+                v_text = str(value)
+            lines.append(f"    {k_text} = {v_text}")
+
+        if meta_parts:
+            lines.append(f"    {self._paint('\x1b[2m', ' · '.join(meta_parts))}")
+
+        if stack:
+            lines.append(self._paint("\x1b[2m", str(stack)))
+
+        if exc:
+            lines.append(self._paint("\x1b[31m", str(exc)))
+
+        return "\n".join(lines)
+
+
 def _configure_once() -> None:
     """Cấu hình structlog từ thiết lập của tiến trình ở lần ghi log đầu tiên."""
     global _configured
@@ -190,7 +274,7 @@ def _configure_once() -> None:
     renderer = (
         structlog.processors.JSONRenderer(ensure_ascii=False)
         if as_json
-        else structlog.dev.ConsoleRenderer(colors=sys.stdout.isatty(), pad_event_to=0, pad_level=False)
+        else _ColoredConsoleRenderer(colors=_use_colors())
     )
 
     structlog.configure(
@@ -203,7 +287,6 @@ def _configure_once() -> None:
             _add_vietnamese_message,
             structlog.processors.StackInfoRenderer(),
             structlog.processors.dict_tracebacks if as_json else structlog.processors.format_exc_info,
-            *([] if as_json else [_inline_message_for_console]),
             renderer,
         ],
         wrapper_class=structlog.make_filtering_bound_logger(

@@ -342,10 +342,10 @@ def d1_size_alert(name: str, size_bytes: int | None, now: datetime) -> Alert | N
     pct = (size_bytes / D1_MAX_BYTES) * 100
     if pct >= D1_CRIT_PCT:
         level = D1_CRIT_PCT
-        prefix = "NGUY CẤP"
+        header = "🚨 NGUY CẤP: D1 sắp chạm trần 10 GB"
     elif pct >= D1_WARN_PCT:
         level = D1_WARN_PCT
-        prefix = "CẢNH BÁO"
+        header = "⚠️ CẢNH BÁO: D1 sắp đầy"
     else:
         return None
 
@@ -354,8 +354,10 @@ def d1_size_alert(name: str, size_bytes: int | None, now: datetime) -> Alert | N
         key=f"d1_size:{name}:{level}:{vn_day(now)}",
         ttl=_DAY_TTL_SECONDS,
         text=(
-            f"{prefix} D1 `{name}` đang dùng {size_gb:.2f} / 10.00 GB ({pct:.1f}%). "
-            "Cần chạy backup + archive/dọn raw_json hoặc phim cũ để tránh chạm trần 10 GB."
+            f"{header}\n\n"
+            f"• Database: {name}\n"
+            f"• Dung lượng: {size_gb:.2f} / 10.00 GB ({pct:.1f}%)\n\n"
+            "• Gợi ý: Chạy backup + archive/dọn raw_json hoặc phim cũ."
         ),
     )
 
