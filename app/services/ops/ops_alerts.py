@@ -133,7 +133,12 @@ def omar_quota_alerts(usage: dict[str, Any] | None, now: datetime) -> list[Alert
 
 
 def omar_error_alert(status: dict[str, Any] | None, now: datetime) -> Alert | None:
-    """Lượt Omar đang chạy, hoặc kết thúc trong 1 giờ qua, có tỉ lệ request lỗi cao."""
+    """Lượt Omar đang chạy, hoặc kết thúc trong 1 giờ qua, có tỉ lệ request lỗi cao.
+
+    Args:
+        status: Trạng thái cần xử lý.
+        now: Thời điểm dùng làm mốc để tính toán.
+    """
 
     if not status:
         return None
@@ -175,6 +180,7 @@ def drought_alert(kind: str, label: str, last: Any, now: datetime, hours: float)
 
 
 def wallet_alert(provider: str, last_error_at: float | None, now_ts: float, detail: str = "") -> Alert | None:
+    """Gửi cảnh báo vận hành khi số dư ví đạt điều kiện cảnh báo."""
     if last_error_at is None or now_ts - last_error_at > settings.ops_ai_wallet_window_hours * 3600:
         return None
     ago = max(0, int((now_ts - last_error_at) // 60))
@@ -191,7 +197,14 @@ _WALLET_CODES = ("vnd_balance_exhausted", "insufficient_quota", "insufficient_ba
 
 
 def is_ai_wallet_error(exc: BaseException) -> bool:
-    """openai.APIStatusError 402, hoặc mã lỗi hết số dư (OpenAI trả insufficient_quota kèm 429)."""
+    """openai.APIStatusError 402, hoặc mã lỗi hết số dư (OpenAI trả insufficient_quota kèm 429).
+
+    Args:
+        exc: Ngoại lệ bắt được.
+
+    Returns:
+        `True` khi điều kiện được thoả mãn, `False` trong trường hợp còn lại.
+    """
 
     if getattr(exc, "status_code", None) == 402:
         return True
@@ -204,6 +217,7 @@ def is_ai_wallet_error(exc: BaseException) -> bool:
 
 
 async def _record_wallet_error(provider: str, detail: str) -> None:
+    """Ghi nhận `wallet_error`."""
     try:
         await asyncio.wait_for(
             get_redis_client().set(f"{_WALLET_PREFIX}{provider}", f"{time.time()}|{detail[:150]}", ex=24 * 3600),
@@ -283,7 +297,11 @@ async def _drought_alerts(now: datetime) -> list[Alert]:
 
 
 async def _wallet_providers(redis: Any) -> list[str]:
-    """Các nhà cung cấp AI đã ghi mốc ví hết tiền (khoá ops:wallet:<nhà cung cấp>)."""
+    """Các nhà cung cấp AI đã ghi mốc ví hết tiền (khoá ops:wallet:<nhà cung cấp>).
+
+    Args:
+        redis: Client Redis dùng cho thao tác.
+    """
     keys = [k async for k in redis.scan_iter(match=f"{_WALLET_PREFIX}*")]
 
     return sorted(str(k).removeprefix(_WALLET_PREFIX) for k in keys)
@@ -311,12 +329,60 @@ async def _ai_alerts(now: datetime) -> list[Alert]:
     return alerts
 
 
+D1_MAX_BYTES = 10 * 1024**3  # D1 hard limit 10 GiB
+D1_WARN_PCT = 70
+D1_CRIT_PCT = 85
+
+
+def d1_size_alert(name: str, size_bytes: int | None, now: datetime) -> Alert | None:
+    """Cảnh báo khi D1 vượt 70% (7 GB) hoặc 85% (8.5 GB) trên trần 10 GB. Chống lặp theo ngày x ngưỡng."""
+    if size_bytes is None or size_bytes <= 0:
+        return None
+
+    pct = (size_bytes / D1_MAX_BYTES) * 100
+    if pct >= D1_CRIT_PCT:
+        level = D1_CRIT_PCT
+        prefix = "NGUY CẤP"
+    elif pct >= D1_WARN_PCT:
+        level = D1_WARN_PCT
+        prefix = "CẢNH BÁO"
+    else:
+        return None
+
+    size_gb = size_bytes / (1024**3)
+    return Alert(
+        key=f"d1_size:{name}:{level}:{vn_day(now)}",
+        ttl=_DAY_TTL_SECONDS,
+        text=(
+            f"{prefix} D1 `{name}` đang dùng {size_gb:.2f} / 10.00 GB ({pct:.1f}%). "
+            "Cần chạy backup + archive/dọn raw_json hoặc phim cũ để tránh chạm trần 10 GB."
+        ),
+    )
+
+
+async def _d1_size_alerts(now: datetime) -> list[Alert]:
+    from app.clients.databases.d1 import D1_DATABASES, get_database_size
+
+    alerts: list[Alert] = []
+    for db_name in D1_DATABASES:
+        size_bytes = await get_database_size(db_name)
+        alert = d1_size_alert(db_name, size_bytes, now)
+        if alert:
+            alerts.append(alert)
+    return alerts
+
+
 async def run_checks() -> int:
     """Chạy mọi nhóm kiểm tra (nhóm này lỗi không chặn nhóm khác). Trả về số cảnh báo đã gửi."""
     now = datetime.now(tz=UTC)
     sent = 0
 
-    for name, check in (("omar", _omar_alerts), ("drought", _drought_alerts), ("ai", _ai_alerts)):
+    for name, check in (
+        ("omar", _omar_alerts),
+        ("drought", _drought_alerts),
+        ("ai", _ai_alerts),
+        ("d1_size", _d1_size_alerts),
+    ):
         try:
             for alert in await check(now):
                 sent += int(await _fire(alert))

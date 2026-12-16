@@ -104,6 +104,7 @@ def _label(entry: dict) -> CommentLabel | None:
 async def _classify_batch(
     messages: list[str], films: list[dict[str, Any] | None] | None = None
 ) -> list[CommentLabel | None]:
+    """Phân loại lô dữ liệu."""
     try:
         response = await call_llm(
             task="sentiment",

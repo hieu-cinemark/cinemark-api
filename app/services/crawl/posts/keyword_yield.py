@@ -77,7 +77,11 @@ async def _spider_counts(keyword_ids: list[str]) -> dict[str, tuple[int, int]]:
 
 
 async def keyword_yields(platform: str) -> dict[str, dict[str, Any]]:
-    """keyword_id -> {stored, relevant, matched, dropped, sample, ratio} cho các từ khoá của nền tảng (cả từ khoá đã tắt)."""
+    """keyword_id -> {stored, relevant, matched, dropped, sample, ratio} cho các từ khoá của nền tảng (cả từ khoá đã tắt).
+
+    Args:
+        platform: Nền tảng có dữ liệu cần xử lý.
+    """
     since = (datetime.now(tz=UTC) - timedelta(days=WINDOW_DAYS)).isoformat()
     p = posts.alias("p")
     rows = (
@@ -127,6 +131,7 @@ async def keyword_yields(platform: str) -> dict[str, dict[str, Any]]:
 
 
 async def paused_keywords() -> dict[str, dict[str, Any]]:
+    """Lấy các từ khoá đang tạm dừng thu thập."""
     raw = await get_redis_client().hgetall(PAUSED_KEY) or {}
     out = {}
 
@@ -234,6 +239,11 @@ async def plan_crawl(
 
 
 def _zero_yield_turn(keyword_id: str, now: datetime) -> bool:
-    """Từ khoá 0 bài chỉ được cào mỗi ZERO_EVERY_DAYS ngày một lần, lệch ngày theo keyword_id (ổn định giữa các lượt)."""
+    """Từ khoá 0 bài chỉ được cào mỗi ZERO_EVERY_DAYS ngày một lần, lệch ngày theo keyword_id (ổn định giữa các lượt).
+
+    Args:
+        keyword_id: Mã định danh từ khoá.
+        now: Thời điểm dùng làm mốc để tính toán.
+    """
 
     return (now.toordinal() + zlib.crc32(keyword_id.encode())) % ZERO_EVERY_DAYS == 0

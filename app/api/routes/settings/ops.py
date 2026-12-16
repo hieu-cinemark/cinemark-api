@@ -62,7 +62,11 @@ async def get_cleanup_route() -> CleanupSettingsOut:
 @router.put("/cleanup", response_model=CleanupSettingsOut)
 async def set_cleanup_route(payload: CleanupSettingsUpdate) -> CleanupSettingsOut:
     """Cập nhật một phần - key không có trong payload giữ nguyên giá trị đã lưu. Giống PUT
-    của proxy-settings: không cần gửi lại mọi trường chỉ để bật/tắt."""
+    của proxy-settings: không cần gửi lại mọi trường chỉ để bật/tắt.
+
+    Args:
+        payload: Dữ liệu được chuyển cho thao tác.
+    """
     allowed = {"run_time", "enabled", "grace_hours"}
     set_fields = set(payload.model_fields_set) & allowed
     values_to_write = {key: getattr(payload, key) for key in set_fields}
@@ -88,7 +92,11 @@ async def run_cleanup_route() -> dict:
 async def cleanup_history_route(limit: int = 20) -> list[CleanupRunHistoryEntry]:
     """Danh sách các dòng cleanup_run_history, mới nhất trước, giới hạn bởi `limit` (mặc
     định 20). Số liệu của mỗi mục là số id thật từ DELETE RETURNING trong cleanup.py -
-    cùng con số được log trong `irrelevant_purge_done telegram=True`."""
+    cùng con số được log trong `irrelevant_purge_done telegram=True`.
+
+    Args:
+        limit: Số mục tối đa cần lấy hoặc xử lý (mặc định `20`).
+    """
     rows = await cleanup_db.list_cleanup_run_history(limit=limit)
 
     return [CleanupRunHistoryEntry(**row) for row in rows]
@@ -103,6 +111,11 @@ async def get_discovery_settings() -> DiscoverySettings:
 
 @router.put("/discovery", response_model=DiscoverySettings)
 async def set_discovery_settings(payload: DiscoverySettingsUpdate) -> DiscoverySettings:
+    """Đặt `discovery_settings`.
+
+    Args:
+        payload: Dữ liệu được chuyển cho thao tác.
+    """
     return DiscoverySettings(**await omar_db.set_discovery_enabled(payload.enabled))
 
 
@@ -129,7 +142,11 @@ async def set_omar_api_settings(payload: OmarApiSettingsUpdate) -> OmarApiSettin
     """Lưu api_key (rỗng = xoá), base_url, tổng request mỗi ngày, số request đồng thời, trần request/phút.
 
     Vừa lưu key mới: gọi GET /usage kiểm tra key. Key đúng thì bỏ trạng thái tạm dừng và mở lượt cào ngay - lượt chạy liên
-    tục, tự đi tiếp tới hết hạn mức ngày (key sai thì chỉ báo key_valid=false, không mở lượt)."""
+    tục, tự đi tiếp tới hết hạn mức ngày (key sai thì chỉ báo key_valid=false, không mở lượt).
+
+    Args:
+        payload: Dữ liệu được chuyển cho thao tác.
+    """
     from app.clients.connectors.omar import fetch_usage
     from app.core.config import settings as app_settings
     from app.services.omar import pause

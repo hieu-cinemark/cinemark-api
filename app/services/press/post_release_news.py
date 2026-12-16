@@ -38,6 +38,11 @@ def released(value: str | None) -> bool:
 
 
 async def movie_for_news(movie_id: str) -> dict:
+    """Lấy thông tin phim phục vụ việc tổng hợp tin sau công chiếu.
+
+    Args:
+        movie_id: Mã định danh phim.
+    """
     with d1_strict():
         rows = await d1_exec(
             select(movies.c.id, movies.c.title, movies.c.released_at, movies.c.enabled)
@@ -62,6 +67,14 @@ async def cached(movie_id: str) -> dict | None:
 
 
 async def read_news(movie_id: str) -> dict | None:
+    """Đọc `news`.
+
+    Args:
+        movie_id: Mã định danh phim.
+
+    Returns:
+        Bản ghi đã xử lý hoặc `None` khi không tạo được kết quả.
+    """
     await movie_for_news(movie_id)
 
     return await cached(movie_id)
@@ -190,6 +203,7 @@ async def _no_web_results() -> dict:
 
 
 async def tick() -> None:
+    """Xử lý một nhịp cập nhật tin tức sau công chiếu."""
     if not settings.serpapi_api_key and settings.google_news_provider != "rss":
         return
     cache = get_redis_client()
@@ -215,6 +229,7 @@ _task: asyncio.Task | None = None
 
 
 def start_tick() -> None:
+    """Bắt đầu `tick`."""
     global _task
 
     async def run() -> None:

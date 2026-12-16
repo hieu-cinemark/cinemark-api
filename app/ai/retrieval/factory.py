@@ -19,6 +19,7 @@ def new_client() -> AsyncQdrantClient:
 
 
 async def get_retriever() -> VectorRetriever:
+    """Lấy `retriever`."""
     global _client, _retriever
 
     if _retriever is not None:
@@ -33,6 +34,7 @@ async def get_retriever() -> VectorRetriever:
 
 
 async def close_retriever() -> None:
+    """Đóng `retriever`."""
     global _client, _retriever
     client, _client, _retriever = _client, None, None
 

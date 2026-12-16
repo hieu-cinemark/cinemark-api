@@ -71,6 +71,7 @@ def stage_model_dir() -> Path:
 
 class StageModel:
     def __init__(self, batch_size: int = 64) -> None:
+        """Khởi tạo `StageModel`."""
         import torch
         from transformers import AutoModelForSequenceClassification
 
@@ -98,7 +99,11 @@ class StageModel:
 
 
 async def premiere_start(movie_id: str) -> datetime | None:
-    """Mốc có thể đã xem (UTC) của một phim; None khi phim không có ngày nào."""
+    """Mốc có thể đã xem (UTC) của một phim; None khi phim không có ngày nào.
+
+    Args:
+        movie_id: Mã định danh phim.
+    """
     m, s = movies.alias("m"), movie_measure_settings.alias("s")
     rows = await d1_exec(
         select(func.nullif(s.c.premiere_date, "").label("premiere_date"), m.c.released_at)

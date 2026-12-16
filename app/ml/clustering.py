@@ -18,6 +18,7 @@ class Cluster:
 
 
 def kmeans(x: np.ndarray, k: int, iters: int = 30, seed: int = 13) -> list[Cluster]:
+    """Phân nhóm các vector và xác định tâm cụm bằng K-means."""
     rng = np.random.default_rng(seed)
     k = min(k, len(x))
     centers = x[rng.choice(len(x), k, replace=False)].copy()

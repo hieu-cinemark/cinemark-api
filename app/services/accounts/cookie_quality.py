@@ -62,6 +62,7 @@ def _xs_age_days(xs: str, now: float) -> float | None:
 
 
 def assess_cookie(cookie: str, account_id: str = "", *, now: float | None = None) -> CookieAssessment:
+    """Đánh giá cookie theo các trường bắt buộc và tín hiệu của nền tảng."""
     base, user_agent = split_user_agent(cookie)
     cookies = _parse(base)
 

@@ -37,3 +37,17 @@ có tên địa điểm. KHÔNG chọn "uncertain" cho bài rõ ràng nói về 
 Với mỗi bài trả về: "classification" ("relevant" | "irrelevant" | "uncertain"), "score" (0.0-1.0 mức độ tự tin
 bài nói về PHIM MỤC TIÊU) và "reason" (tối đa 15 từ tiếng Việt). Yêu cầu đầu vào quy định cấu trúc JSON chính xác.
 """.strip()
+
+
+def build_post_relevance_batch_prompt(others: list[str], posts: str, count: int) -> str:
+    """Dựng prompt tiếng Việt theo lô cho tác vụ phân loại độ liên quan bài viết."""
+    return (
+        f"CÁC PHIM KHÁC ĐANG THEO DÕI (bài nói về một trong các phim này thì không nói về phim mục tiêu): "
+        f"{', '.join(others)}\n\n"
+        f"Phân loại từng bài trong {count} bài đánh số dưới đây theo ĐÚNG PHIM MỤC TIÊU CỦA BÀI ĐÓ.\n\n"
+        f"{posts}\n\n"
+        "Chỉ trả về JSON, không dùng markdown, đúng một mục cho mỗi bài, khoá là số thứ tự của bài "
+        "(cấu trúc này thay cho mọi định dạng trả lời một bài đã nêu trước đó):\n"
+        '{"results": [{"i": 1, "classification": "relevant" | "irrelevant" | "uncertain", '
+        '"score": <0.0-1.0>, "reason": "<tối đa 15 từ tiếng Việt>"}]}'
+    )

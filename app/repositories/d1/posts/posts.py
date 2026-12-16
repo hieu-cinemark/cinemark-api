@@ -25,9 +25,9 @@ from sqlalchemy import and_, func, insert, or_, select, update
 
 from app.clients.databases.d1 import _configured
 from app.core.logging import get_logger
+from app.domain.platforms import PostDraft, registered_platforms
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import ENGAGEMENT_COLUMNS, comments, keywords, movies, post_engagement_snapshots, posts
-from app.services.crawl.queue.platforms import PostDraft, registered_platforms
 
 logger = get_logger(__name__)
 
@@ -282,7 +282,13 @@ class PostRepository:
 
     async def update_post_views(self, platform: str, external_id: str, view_count: int) -> bool:
         """Chỉ cập nhật lượt xem của một bài đã có (message kind="metrics" của spider-hub - lượt xem reel Facebook từ tab
-        Reels của trang). Bài chưa có thì không làm gì (không đủ dữ liệu để tạo). False khi câu lệnh lỗi."""
+        Reels của trang). Bài chưa có thì không làm gì (không đủ dữ liệu để tạo). False khi câu lệnh lỗi.
+
+        Args:
+            platform: Nền tảng có dữ liệu cần xử lý.
+            external_id: Mã định danh của `external`.
+            view_count: Số lượng của `view`.
+        """
         views = int(view_count)
         result = await d1_exec(
             update(posts)
@@ -304,7 +310,15 @@ class PostRepository:
     ) -> bool:
         """Chỉ cập nhật số tương tác của một bài đã có (message kind="metrics" của job post_metrics bên spider-hub - đọc
         trang bài không đăng nhập). Số None = trang không có (reel không có share) -> giữ số cũ. Ghi snapshot khi số đổi,
-        như persist_post. Bài chưa có thì không làm gì. False khi bài không có hoặc câu lệnh lỗi."""
+        như persist_post. Bài chưa có thì không làm gì. False khi bài không có hoặc câu lệnh lỗi.
+
+        Args:
+            platform: Nền tảng có dữ liệu cần xử lý.
+            external_id: Mã định danh của `external`.
+            like_count: Số lượng của `like`.
+            reply_count: Số lượng của `reply` (mặc định `None`).
+            repost_count: Số lượng của `repost` (mặc định `None`).
+        """
         rows = await d1_exec(
             select(posts.c.id, posts.c.keyword_id, *(posts.c[f] for f in ENGAGEMENT_FIELDS)).where(
                 posts.c.platform == platform, posts.c.external_id == external_id
@@ -340,7 +354,7 @@ class PostRepository:
 
         if changed:
             await _snapshot(existing["id"], scraped_at, engagement)
-        from app.services.stats.summary import record_post
+        from app.repositories.stats.summary import record_post
 
         await record_post(platform=platform, keyword_id=existing.get("keyword_id"), scraped_at=scraped_at, is_new=False)
 
@@ -349,7 +363,15 @@ class PostRepository:
     async def get_post_by_external_id(self, platform: str, external_id: str) -> dict[str, Any] | None:
         """Một bài theo (platform, external_id) - id mà payload comment của spider-hub mang theo
         (xem handle_comment trong app/workers/ingest_consumer/main.py), khác với id nội bộ D1
-        của get_post."""
+        của get_post.
+
+        Args:
+            platform: Nền tảng có dữ liệu cần xử lý.
+            external_id: Mã định danh của `external`.
+
+        Returns:
+            Bản ghi đã xử lý hoặc `None` khi không tạo được kết quả.
+        """
         rows = await d1_exec(select(*_POST_REF).where(posts.c.platform == platform, posts.c.external_id == external_id))
 
         return rows[0] if rows else None
@@ -358,7 +380,14 @@ class PostRepository:
         """Một bài theo id D1 (không phải external_id) - dùng cho nút kích hoạt "lấy comment
         cho bài này" (xem app/api/routes/facebook.py) để tra ra id bài của nền tảng + url mà
         bootstrap/spider của spider-hub cần, từ id D1 mà dashboard đang có (xem Post.id
-        trong app/schemas/stats.py)."""
+        trong app/schemas/stats.py).
+
+        Args:
+            post_id: Mã định danh bài viết.
+
+        Returns:
+            Bản ghi đã xử lý hoặc `None` khi không tạo được kết quả.
+        """
         rows = await d1_exec(select(*_POST_REF).where(posts.c.id == post_id))
 
         return rows[0] if rows else None
@@ -379,7 +408,7 @@ class PostRepository:
         của cinemark-scraper (+ một snapshot tương tác khi có thay đổi) - chuyển từ
         src/jobs/persist-post.ts bên đó để cả scraper riêng của Worker lẫn đường đi qua
         Kafka này ghi qua đúng cùng một logic. `draft` đã được mapper của nền tảng chuẩn hoá
-        (xem app/services/crawl/queue/platforms.py) - hàm này không tự biết trường nào riêng của nền
+        (xem app/domain/platforms.py) - hàm này không tự biết trường nào riêng của nền
         tảng nào.
 
         `ai_relevant`, khi có (xem app/ai/tasks/posts/post_relevance.py), là phán quyết "related"
@@ -499,7 +528,7 @@ async def _insert_new_post(
         return False
     await _snapshot(post_id, scraped_at, engagement)
     await _save_transcript(platform, external_id, draft, relevance_label, saved_fields["keyword_match"])
-    from app.services.stats.summary import record_post
+    from app.repositories.stats.summary import record_post
 
     await record_post(platform=platform, keyword_id=keyword_id, scraped_at=scraped_at, is_new=True)
 
@@ -568,7 +597,7 @@ async def _update_existing_post(
     if changed:
         await _snapshot(post_id, scraped_at, engagement)
     await _save_transcript(platform, external_id, draft, relevance_label, saved_fields["keyword_match"])
-    from app.services.stats.summary import record_post
+    from app.repositories.stats.summary import record_post
 
     await record_post(platform=platform, keyword_id=keyword_id, scraped_at=scraped_at, is_new=False)
 

@@ -18,7 +18,12 @@ from app.vision.faces import analyze_image
 
 
 async def dry_run(project_id: str, limit: int) -> None:
-    """Chỉ tìm mặt, không ghi DB: in số ảnh, số mặt, số mặt core."""
+    """Chỉ tìm mặt, không ghi DB: in số ảnh, số mặt, số mặt core.
+
+    Args:
+        project_id: Mã định danh của `project`.
+        limit: Số mục tối đa cần lấy hoặc xử lý.
+    """
     files = await repo.pending_files(project_id, limit)
     total = 0
     core = 0

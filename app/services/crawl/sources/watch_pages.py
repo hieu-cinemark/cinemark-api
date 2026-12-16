@@ -29,7 +29,7 @@ from app.core.time import vn_day
 from app.repositories.d1.movies.keywords import get_or_create_keyword
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import movie_measure_settings, movies
-from app.services.crawl.queue.task_queue import enqueue_published
+from app.repositories.redis.task_queue import enqueue_published
 from app.services.crawl.sources.source_pages import _PUBLIC_QUEUE_KEY as PUBLIC_QUEUE_KEY
 from app.services.crawl.sources.source_pages import _movie_title, source_pages
 
@@ -41,7 +41,13 @@ MAX_PENDING_PUBLIC_PAGES = 20
 
 
 def pick_pages(rows: list[dict[str, Any]], showing_ids: set[str], limit: int) -> list[dict[str, Any]]:
-    """Page của phim đang chiếu trước, rồi page chung, cùng nhóm thì page hay có bài mới trước. Page của phim khác bị bỏ."""
+    """Page của phim đang chiếu trước, rồi page chung, cùng nhóm thì page hay có bài mới trước. Page của phim khác bị bỏ.
+
+    Args:
+        rows: Danh sách bản ghi nguồn.
+        showing_ids: Danh sách mã định danh của `showing`.
+        limit: Số mục tối đa cần lấy hoặc xử lý.
+    """
     eligible = [row for row in rows if not row.get("movie_id") or row["movie_id"] in showing_ids]
     eligible.sort(key=lambda row: (0 if row.get("movie_id") else 1, int(row.get("quiet_runs") or 0)))
 
@@ -49,6 +55,11 @@ def pick_pages(rows: list[dict[str, Any]], showing_ids: set[str], limit: int) ->
 
 
 async def showing_movie_ids(now: datetime) -> set[str]:
+    """Lấy mã các phim đang chiếu dùng khi chọn trang theo dõi.
+
+    Args:
+        now: Thời điểm dùng làm mốc để tính toán.
+    """
     today = vn_day(now)
     m, s = movies.alias("m"), movie_measure_settings.alias("s")
     opening = func.coalesce(func.nullif(s.c.premiere_date, ""), m.c.released_at)
@@ -68,7 +79,12 @@ async def showing_movie_ids(now: datetime) -> set[str]:
 
 
 async def queue_public_page(row: dict[str, Any], now: datetime) -> bool:
-    """Một job public_page cho page: chỉ trang bảng tin mới nhất, gửi lại cả bài đã thấy (spider-hub jobs/public_page.py)."""
+    """Một job public_page cho page: chỉ trang bảng tin mới nhất, gửi lại cả bài đã thấy (spider-hub jobs/public_page.py).
+
+    Args:
+        row: Một bản ghi nguồn.
+        now: Thời điểm dùng làm mốc để tính toán.
+    """
     keyword_id = None
 
     if row.get("movie_id"):
@@ -96,6 +112,11 @@ async def queue_public_page(row: dict[str, Any], now: datetime) -> bool:
 
 
 async def queue_round(now: datetime) -> int:
+    """Xếp hàng `round`.
+
+    Args:
+        now: Thời điểm dùng làm mốc để tính toán.
+    """
     pending = await get_redis_client().llen(PUBLIC_QUEUE_KEY)
 
     if pending >= MAX_PENDING_PUBLIC_PAGES:

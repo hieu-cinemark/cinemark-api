@@ -41,7 +41,11 @@ def unpack(payload: str) -> dict[str, Any]:
 
 
 def should_record(result: dict[str, Any], last: dict[str, Any] | None) -> bool:
-    """Lần tính này có đáng ghi vào lịch sử không. `last`: dòng ghi gần nhất của phim ({"computed_at", "status"}) hoặc None."""
+    """Lần tính này có đáng ghi vào lịch sử không. `last`: dòng ghi gần nhất của phim ({"computed_at", "status"}) hoặc None.
+
+    Returns:
+        `True` khi điều kiện được thoả mãn, `False` trong trường hợp còn lại.
+    """
 
     if not last:
         return True

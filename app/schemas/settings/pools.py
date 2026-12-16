@@ -20,6 +20,7 @@ def _clean_name(value: str) -> str:
     return value
 
 
+# Thông tin và số liệu sử dụng của một nhóm proxy.
 class ProxyPoolOut(BaseModel):
     id: str
     name: str
@@ -31,6 +32,7 @@ class ProxyPoolOut(BaseModel):
     updated_at: datetime
 
 
+# Dữ liệu dùng để tạo một nhóm proxy.
 class ProxyPoolCreate(BaseModel):
     name: str = Field(max_length=80)
     platform: PoolPlatform
@@ -45,6 +47,7 @@ class ProxyPoolCreate(BaseModel):
         return _clean_name(value)
 
 
+# Các trường có thể chỉnh của một nhóm proxy.
 class ProxyPoolUpdate(BaseModel):
     name: str | None = Field(default=None, max_length=80)
     note: str | None = Field(default=None, max_length=500)
@@ -65,6 +68,7 @@ class ProxyPoolMembers(BaseModel):
     proxy_ids: list[int] = Field(default_factory=list)
 
 
+# Kết quả của thao tác xoá nhóm proxy.
 class ProxyPoolDeleteOut(BaseModel):
     ok: bool = True
     # Số tài khoản / proxy vừa bị gỡ khỏi pool; tài khoản không còn pool sẽ KHÔNG chạy cho tới khi được gán pool khác.

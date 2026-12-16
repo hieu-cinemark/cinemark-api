@@ -20,7 +20,11 @@ def telegram_enabled() -> bool:
 
 
 async def send_telegram_message(text: str) -> None:
-    """Gửi cảnh báo qua HTTPX async và ghi log khi Telegram không nhận được tin."""
+    """Gửi cảnh báo qua HTTPX async và ghi log khi Telegram không nhận được tin.
+
+    Args:
+        text: Văn bản đầu vào.
+    """
 
     if not telegram_enabled():
         return

@@ -18,6 +18,7 @@ logger = get_logger(__name__)
 
 
 async def main(args: argparse.Namespace) -> None:
+    """Chạy điểm vào của công cụ dòng lệnh."""
     days = vn_days(args.days)
     if args.dry_run:
         logger.info("comment_rollup_dry_run", days=len(days), from_day=days[-1], to_day=days[0])

@@ -82,6 +82,7 @@ async def _fetch(where: ColumnElement[bool], limit: int | None) -> list[dict]:
 
 
 async def _fetch_all(neg: int) -> tuple[list[dict], list[dict]]:
+    """Lấy `all`."""
     logger.info("aspect_probe_download_positive")
     pos = await _fetch(
         and_(
@@ -173,7 +174,11 @@ def embed(rows: list[dict], name: str) -> np.ndarray:
 
 
 def _split(rows: list[dict]) -> np.ndarray:
-    """0 train / 1 val / 2 test theo post_id (70/15/15)."""
+    """0 train / 1 val / 2 test theo post_id (70/15/15).
+
+    Args:
+        rows: Danh sách bản ghi nguồn.
+    """
     posts = sorted({r["post_id"] for r in rows})
     random.Random(SEED).shuffle(posts)
     cut1, cut2 = int(len(posts) * 0.7), int(len(posts) * 0.85)
@@ -308,6 +313,7 @@ def speed(rows: list[dict], name: str, n: int = 1000) -> float:
 
 
 def main() -> None:
+    """Chạy điểm vào của công cụ dòng lệnh."""
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--models", default=",".join(MODELS))
     parser.add_argument("--neg", type=int, default=60000, help="số mẫu âm lấy ngẫu nhiên")

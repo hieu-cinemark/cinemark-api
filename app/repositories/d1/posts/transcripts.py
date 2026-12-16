@@ -29,20 +29,17 @@ def transcript_text(value: Any) -> str:
     return str(value.get("text") or "").strip() if isinstance(value, dict) else ""
 
 
-# Đoạn đầu đủ cho lọc liên quan: video về phim nói tên phim sớm; video dài (truyện audio) dễ lẫn chữ "phim" ở đâu đó.
-CONTEXT_CHARS = 3000
-
-
-def transcript_has_film_context(draft: dict[str, Any], movie: dict[str, Any] | None) -> bool:
-    """Đoạn đầu transcript của bài có tín hiệu gắn đúng phim (relevance_rules.has_film_context)."""
-    from app.services.relevance.relevance_rules import has_film_context
-
-    text = transcript_text(draft.get("transcript"))
-
-    return bool(text) and has_film_context(text[:CONTEXT_CHARS], movie)
-
-
 async def save_transcript(platform: str, external_id: str, transcript: dict[str, Any]) -> bool:
+    """Ghi phụ đề theo nền tảng và mã video.
+
+    Args:
+        platform: Nền tảng lưu video.
+        external_id: Mã video trên nền tảng.
+        transcript: Văn bản phụ đề và thông tin ngôn ngữ.
+
+    Returns:
+        `False` khi thiếu mã video hoặc nội dung phụ đề, nếu có thì trả trạng thái ghi D1.
+    """
     text = transcript_text(transcript)
 
     if not text or not external_id:

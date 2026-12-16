@@ -97,7 +97,11 @@ def _valid_day(value: Any) -> str | None:
 
 
 def angles_dir(movie_id: str) -> str:
-    """Thư mục R2 chứa state và các trang bài của một phim. Trả về đường dẫn dạng chuỗi."""
+    """Thư mục R2 chứa state và các trang bài của một phim. Trả về đường dẫn dạng chuỗi.
+
+    Args:
+        movie_id: Mã định danh phim.
+    """
 
     return f"analysis/review-angles/v2/{movie_id}"
 
@@ -153,7 +157,11 @@ _SCAN_DESC = _SCAN_BASE.order_by(_POST.c.posted_at.desc(), _POST.c.id.desc())
 
 async def load_movie(movie_id: str) -> dict[str, Any] | None:
     """Đọc tên phim và ngày Premiere (hoặc ngày khởi chiếu) từ D1, cache 1 giờ. Trả về {"title", "premiereDate"} hoặc None
-    (D1 lỗi thì trả bản cache cũ nếu có)."""
+    (D1 lỗi thì trả bản cache cũ nếu có).
+
+    Args:
+        movie_id: Mã định danh phim.
+    """
     cached = _movies.get(movie_id)
 
     if cached and time.monotonic() - cached[0] < 3600:
@@ -221,7 +229,7 @@ async def _next_batch(movie_id: str, start: str, state: dict[str, Any]) -> tuple
     fresh = await d1_exec(_SCAN.where(_POST.c.movie_id == movie_id, _POST.c.posted_at >= head).limit(NEW_SCAN_LIMIT))
 
     if fresh is None:
-        raise RuntimeError("posts unavailable")
+        raise RuntimeError("Không đọc được bảng posts")
     pending = []
 
     for post in fresh:
@@ -259,7 +267,7 @@ async def _next_batch(movie_id: str, start: str, state: dict[str, Any]) -> tuple
     )
 
     if gap is None:
-        raise RuntimeError("posts unavailable")
+        raise RuntimeError("Không đọc được bảng posts")
     pending = []
 
     for post in gap:
@@ -302,7 +310,11 @@ def mark_read(state: dict[str, Any], metas: list[dict[str, Any]], kind: str) -> 
 
 
 def _words(text: str) -> set[str]:
-    """Tách text thành tập từ chữ thường dài hơn 1 ký tự. Trả về set các từ."""
+    """Tách text thành tập từ chữ thường dài hơn 1 ký tự. Trả về set các từ.
+
+    Args:
+        text: Văn bản đầu vào.
+    """
     words = set()
 
     for word in re.findall(r"\w+", text.lower()):
@@ -354,7 +366,11 @@ def youtube_caption(content: str, transcript: str | None) -> str:
 
 
 async def _transcripts(external_ids: list[str]) -> dict[str, str]:
-    """{external_id: transcript} của video YouTube (post_transcripts). Lỗi / chưa có bảng thì rỗng - vẫn đọc tiêu đề."""
+    """{external_id: transcript} của video YouTube (post_transcripts). Lỗi / chưa có bảng thì rỗng - vẫn đọc tiêu đề.
+
+    Args:
+        external_ids: Danh sách mã định danh của `external`.
+    """
 
     return await load_transcripts("youtube", external_ids, TRANSCRIPT_CHARS)
 
@@ -391,7 +407,7 @@ async def _load_posts(movie_id: str, ids: list[str]) -> list[dict[str, Any]]:
     )
 
     if rows is None:
-        raise RuntimeError("posts unavailable")
+        raise RuntimeError("Không đọc được bảng posts")
     youtube_ids = []
 
     for row in rows:
@@ -640,7 +656,11 @@ def _count_analyzed_posts(state: dict[str, Any], posts: list[dict[str, Any]]) ->
 async def analyze_next_batch(movie_id: str) -> dict[str, Any]:
     """Đọc tiếp MỘT lô bài Premiere của phim (khoá Redis chống chạy trùng): lấy lô kế tiếp theo thứ tự đầu/khe, hỏi AI
     gom vào góc nhìn đã có hoặc tạo góc mới (có cache theo nội dung lô), cập nhật `state.json` trên R2 (góc, bài đã
-    đọc, nguồn). Trả `{read, analyzed, ai_called, tokens}` hoặc lý do bỏ qua (`not_available`, `busy`)."""
+    đọc, nguồn). Trả `{read, analyzed, ai_called, tokens}` hoặc lý do bỏ qua (`not_available`, `busy`).
+
+    Args:
+        movie_id: Mã định danh phim.
+    """
     movie = await load_movie(movie_id)
 
     if not _available(movie):
@@ -836,7 +856,11 @@ async def run_tick() -> dict[str, Any] | None:
 
 
 async def _one_rotation_step(redis: Any) -> dict[str, Any] | None:
-    """Một lô của phim kế tiếp có bài chưa đọc (thử tối đa 4 phim). None khi không phim nào có việc."""
+    """Một lô của phim kế tiếp có bài chưa đọc (thử tối đa 4 phim). None khi không phim nào có việc.
+
+    Args:
+        redis: Client Redis dùng cho thao tác.
+    """
     cap_key = f"{_PREFIX}batches:{vn_day()}"
     used = int(await redis.get(cap_key) or 0)
 

@@ -82,6 +82,7 @@ async def load_labels(*, exclude_model_labels: bool = False) -> dict[tuple[str, 
 
 
 async def load_posts() -> list[dict[str, Any]]:
+    """Nạp các bài viết."""
     signals = ", ".join(
         f"json_extract(raw_json, '$.{key}') AS {key}"
         for key in (
@@ -104,6 +105,7 @@ async def load_posts() -> list[dict[str, Any]]:
 
 
 async def load_profiles() -> dict[tuple[str, str], dict[str, Any]]:
+    """Nạp `profiles`."""
     rows = await d1_query("SELECT platform, handle, followers, niche FROM channel_profiles", timeout=60.0, quiet=True)
 
     return {(str(r["platform"]), str(r["handle"] or "").lower()): r for r in rows or []}

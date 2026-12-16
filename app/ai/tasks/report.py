@@ -42,6 +42,7 @@ def begin_provider_error_capture() -> None:
 
 
 def get_last_provider_error() -> str:
+    """Lấy `last_provider_error`."""
     holder = _provider_error_holder.get()
 
     if holder is None:
@@ -81,6 +82,11 @@ async def _generate[T](
 
 
 def _parse_topics(response: str) -> dict[str, Any]:
+    """Phân tích `topics`.
+
+    Args:
+        response: Phản hồi nhận được từ dịch vụ.
+    """
     parsed = parse_json_response(response)
 
     if not isinstance(parsed, dict) or not isinstance(parsed.get("top_10_topics"), list) or not parsed["top_10_topics"]:
@@ -93,6 +99,11 @@ def _parse_topics(response: str) -> dict[str, Any]:
 
 
 def _parse_narrative(response: str) -> str:
+    """Phân tích `narrative`.
+
+    Args:
+        response: Phản hồi nhận được từ dịch vụ.
+    """
     parsed = parse_json_response(response)
     analysis = parsed.get("analysis") if isinstance(parsed, dict) else None
 
@@ -126,6 +137,7 @@ def build_topics_payload(
     posts_payload: list[dict[str, Any]] = []
 
     def add_post(post_id: str, row: dict[str, Any], text_chars: int = REPORT_POST_TEXT_CHARS) -> None:
+        """Thêm bài viết."""
         alias = f"p{len(posts_payload) + 1}"
         post_alias[post_id] = alias
         aliases[alias] = ("post", post_id)
@@ -201,6 +213,11 @@ _MERGE_EVIDENCE_CHARS = 220
 
 
 def _parse_merge(response: str) -> dict[str, Any]:
+    """Phân tích `merge`.
+
+    Args:
+        response: Phản hồi nhận được từ dịch vụ.
+    """
     parsed = parse_json_response(response)
 
     if not isinstance(parsed, dict) or not isinstance(parsed.get("top_10_topics"), list):
@@ -359,6 +376,7 @@ async def generate_topics_and_verbatims(
         semaphore = asyncio.Semaphore(_BATCH_CONCURRENCY)
 
         async def run_part(index: int) -> dict[str, Any] | None:
+            """Chạy `part`."""
             note = TOPICS_BATCH_NOTE.format(
                 part=index + 1, parts=parts_count, max_topics=_BATCH_TOPICS, max_verbatims=_BATCH_VERBATIMS
             )

@@ -23,6 +23,7 @@ _threads_collecting = False
 
 
 async def _run_trend_posts() -> None:
+    """Chạy `trend_posts`."""
     try:
         logger.info("trend_posts_marked", changed=await mark_showing_movies())
     except Exception as exc:  # noqa: BLE001 - lượt lỗi chỉ để lượt sau chạy lại
@@ -54,6 +55,7 @@ async def watch_pages_tick() -> None:
 
 
 async def _run_tracked_posts() -> None:
+    """Chạy `tracked_posts`."""
     try:
         await tracked_posts.run_daily()
     except Exception as exc:  # noqa: BLE001 - lượt lỗi: hôm sau chạy lại (hoặc restart trong ngày chạy lại)
@@ -61,6 +63,7 @@ async def _run_tracked_posts() -> None:
 
 
 async def tracked_posts_tick() -> None:
+    """Lên lịch làm mới chỉ số của các bài viết đang được theo dõi."""
     now = now_vn()
 
     if now.hour < TRACKED_POSTS_HOUR or tracked_posts.is_running():
@@ -72,6 +75,7 @@ async def tracked_posts_tick() -> None:
 
 
 async def _collect_threads_profiles() -> None:
+    """Thu thập `threads_profiles`."""
     global _threads_collecting
 
     try:
@@ -109,6 +113,7 @@ async def channel_profiles_tick() -> None:
 
 
 async def _run_youtube_hashtag_stats() -> None:
+    """Chạy `youtube_hashtag_stats`."""
     try:
         await youtube_hashtag_stats.snapshot_all()
     except Exception as exc:  # noqa: BLE001 - bản chụp hôm nay hỏng thì ngày mai chụp lại

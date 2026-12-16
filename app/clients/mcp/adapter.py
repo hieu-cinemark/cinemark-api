@@ -10,7 +10,12 @@ from .connect import call_mcp_tool, create_mcp_client
 
 
 def create_tool_handler(client: Client, tool_name: str):
-    """Tạo hàm gọi một tool qua phiên MCP hiện tại."""
+    """Tạo hàm gọi một tool qua phiên MCP hiện tại.
+
+    Args:
+        client: Client thực hiện yêu cầu.
+        tool_name: Tên của `tool`.
+    """
 
     async def handler(**kwargs: Any) -> dict[str, Any]:
         return await call_mcp_tool(
@@ -36,7 +41,11 @@ async def cinemark_tools():
 async def load_cinemark_tools(
     client: Client,
 ) -> list[StructuredTool]:
-    """Tải schema thật từ MCP và gắn vào từng công cụ LangChain."""
+    """Tải schema thật từ MCP và gắn vào từng công cụ LangChain.
+
+    Args:
+        client: Client thực hiện yêu cầu.
+    """
     mcp_tools = await client.list_tools()
 
     return [

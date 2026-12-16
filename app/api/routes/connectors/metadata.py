@@ -134,7 +134,11 @@ async def tmdb_calendar(
 
 @router.post("/tmdb/release-check")
 async def tmdb_release_check(body: ReleaseCheckRequest) -> dict[str, Any]:
-    """Đối chiếu ngày chiếu của các phim đang theo dõi với ngày chiếu tại VN trên TMDB."""
+    """Đối chiếu ngày chiếu của các phim đang theo dõi với ngày chiếu tại VN trên TMDB.
+
+    Args:
+        body: Nội dung yêu cầu.
+    """
 
     return _tmdb(await release_date_check.check([movie.model_dump() for movie in body.movies]))
 
@@ -171,14 +175,22 @@ async def tmdb_companies(q: str = Query(min_length=1, max_length=120)) -> dict[s
 
 @router.get("/tmdb/person/{person_id}")
 async def tmdb_person(person_id: int) -> dict[str, Any]:
-    """Tiểu sử và phim đã tham gia của một người; không có thì data = null."""
+    """Tiểu sử và phim đã tham gia của một người; không có thì data = null.
+
+    Args:
+        person_id: Mã định danh của `person`.
+    """
 
     return _tmdb(await tmdb.person(person_id))
 
 
 @router.get("/tmdb/collection/{collection_id}")
 async def tmdb_collection(collection_id: int) -> dict[str, Any]:
-    """Các phim cùng một loạt."""
+    """Các phim cùng một loạt.
+
+    Args:
+        collection_id: Mã định danh của `collection`.
+    """
 
     return _tmdb(await tmdb.collection(collection_id))
 
@@ -189,6 +201,7 @@ async def tmdb_search(
     language: str = Query(default="vi-VN", pattern=r"^[a-z]{2}(-[A-Z]{2})?$"),
     page: int = Query(default=1, ge=1, le=500),
 ) -> dict[str, Any]:
+    """Tìm phim theo từ khoá trên TMDB."""
     return _tmdb(await tmdb.search(q, language=language, page=page))
 
 
@@ -242,6 +255,7 @@ async def trakt_search(
     page: int = Query(default=1, ge=1, le=100),
     limit: int = Query(default=24, ge=1, le=50),
 ) -> dict[str, Any]:
+    """Tìm phim theo từ khoá trên Trakt."""
     return _trakt(await trakt.search(q, page, limit))
 
 
@@ -260,7 +274,11 @@ async def trakt_movie_detail(movie_id: str) -> dict[str, Any]:
 
 @router.get("/omdb/{imdb_id}")
 async def omdb_ratings(imdb_id: str) -> dict[str, Any]:
-    """Điểm IMDb (kèm số phiếu), Rotten Tomatoes, Metacritic của một phim theo IMDb ID (tt...)."""
+    """Điểm IMDb (kèm số phiếu), Rotten Tomatoes, Metacritic của một phim theo IMDb ID (tt...).
+
+    Args:
+        imdb_id: Mã định danh của `imdb`.
+    """
 
     return {"source": "omdb", "attribution": omdb.ATTRIBUTION, "data": await omdb.ratings(imdb_id)}
 

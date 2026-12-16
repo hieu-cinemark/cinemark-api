@@ -19,6 +19,7 @@ async def health() -> dict[str, bool]:
 
 @router.get("/health/metrics", response_model=OpsMetricsResponse)
 async def health_metrics() -> OpsMetricsResponse:
+    """Trả các chỉ số sức khoẻ của tiến trình và các dịch vụ phụ thuộc."""
     data: dict[str, Any] = await record_and_list_samples()
 
     return OpsMetricsResponse(

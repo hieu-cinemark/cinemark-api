@@ -38,6 +38,7 @@ def _run(name: str, coro_factory) -> None:
 
 
 async def ai_jobs_tick() -> None:
+    """Xử lý các tác vụ AI đủ điều kiện chạy trong nhịp này."""
     if not settings.ai_jobs_enabled:
         return
     now = time.monotonic()

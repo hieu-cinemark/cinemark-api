@@ -7,14 +7,15 @@ from typing import Any
 from fastapi import APIRouter
 
 from app.clients.utils.kafka import get_consumer_lag
+from app.repositories.redis.task_queue import snapshot
 from app.schemas.ops import JobsSnapshot, JobTask, KafkaLagEntry
-from app.services.crawl.queue.task_queue import snapshot
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 
 
 @router.get("", response_model=JobsSnapshot)
 async def jobs() -> JobsSnapshot:
+    """Trả trạng thái các tác vụ nền để trang vận hành theo dõi."""
     data: dict[str, list[dict[str, Any]]] = await snapshot()
 
     return JobsSnapshot(

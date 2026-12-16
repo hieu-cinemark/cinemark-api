@@ -47,6 +47,11 @@ comment_value = post_comment_value
 
 
 async def load_scores(post_ids: list[str]) -> dict[str, int]:
+    """Nạp `scores`.
+
+    Args:
+        post_ids: Danh sách mã định danh của bài viết.
+    """
     if not post_ids:
         return {}
     rows = await d1_exec(

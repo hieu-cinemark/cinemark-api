@@ -40,7 +40,11 @@ def _map_facebook_post(payload: dict[str, Any]) -> PostDraft:
     """Tên trường FacebookPostItem của spider-hub -> PostDraft. Cùng cách ánh xạ mà scraper
     facebook.ts của cinemark-scraper dùng (reactions = likes, comments = replies, shares
     = reposts) - Facebook không có khái niệm quote/reshare riêng như Threads, nên các số
-    đó giữ 0."""
+    đó giữ 0.
+
+    Args:
+        payload: Dữ liệu được chuyển cho thao tác.
+    """
     timestamp = payload.get("timestamp")
 
     return {
@@ -72,7 +76,11 @@ def _map_facebook_post(payload: dict[str, Any]) -> PostDraft:
 def _map_threads_post(payload: dict[str, Any]) -> PostDraft:
     """Tên trường ThreadsPostItem của spider-hub -> PostDraft. Khác Facebook, Threads có số
     repost/quote thật của riêng nó (không gộp thành một con số "shares"), nên ánh xạ thẳng
-    thay vì mặc định 0."""
+    thay vì mặc định 0.
+
+    Args:
+        payload: Dữ liệu được chuyển cho thao tác.
+    """
     timestamp = payload.get("timestamp")
 
     return {
@@ -102,7 +110,11 @@ def _map_tiktok_post(payload: dict[str, Any]) -> PostDraft:
     có sẵn số lượt phát/xem thật (không gộp vào likes như "reactions" của Facebook), nên
     view_count ánh xạ vào đó thay vì mặc định 0. TikTok không có khái niệm repost/quote
     tách khỏi số share, nên repost_count lấy số share còn quote_count/reshare_count giữ
-    0, cùng lý do như shares -> repost_count của _map_facebook_post."""
+    0, cùng lý do như shares -> repost_count của _map_facebook_post.
+
+    Args:
+        payload: Dữ liệu được chuyển cho thao tác.
+    """
     timestamp = payload.get("create_time")
 
     return {
@@ -132,7 +144,11 @@ def _map_youtube_post(payload: dict[str, Any]) -> PostDraft:
     """Video YouTube từ spider-hub (consumer/jobs/youtube.py, 13/11/2026) -> PostDraft. Nội dung = tiêu đề + mô tả (bộ lọc
     liên quan đọc cả hai). create_time là ngày đăng chính xác từ API player; video chỉ có ngày tương đối thì là ước lượng.
     YouTube không có số share công khai. comment_count do spider-hub gửi kèm (có thể vắng khi không lấy được): có số (kể cả 0)
-    thì reply_count = số đó, vắng/None thì reply_count = None để persist_post giữ số cũ (insert mới = 0)."""
+    thì reply_count = số đó, vắng/None thì reply_count = None để persist_post giữ số cũ (insert mới = 0).
+
+    Args:
+        payload: Dữ liệu được chuyển cho thao tác.
+    """
     timestamp = payload.get("create_time")
     comment_count = payload.get("comment_count")
     title = (payload.get("title") or "").strip()
@@ -173,6 +189,14 @@ PLATFORM_POST_MAPPERS: dict[str, Callable[[dict[str, Any]], PostDraft]] = {
 
 
 def get_post_mapper(platform: str) -> Callable[[dict[str, Any]], PostDraft] | None:
+    """Lấy `post_mapper`.
+
+    Args:
+        platform: Nền tảng có dữ liệu cần xử lý.
+
+    Returns:
+        Kết quả xử lý hoặc `None` khi không tạo được kết quả.
+    """
     return PLATFORM_POST_MAPPERS.get(platform)
 
 
@@ -187,7 +211,11 @@ CommentDraft = dict[str, Any]
 
 def _map_facebook_comment(payload: dict[str, Any]) -> CommentDraft:
     """Tên trường FacebookCommentItem của spider-hub -> CommentDraft (xem
-    social_crawler/spiders/facebook/items.py bên đó)."""
+    social_crawler/spiders/facebook/items.py bên đó).
+
+    Args:
+        payload: Dữ liệu được chuyển cho thao tác.
+    """
     timestamp = payload.get("timestamp")
 
     return {
@@ -210,7 +238,11 @@ def _map_threads_comment(payload: dict[str, Any]) -> CommentDraft:
     reactions/replies theo cách payload của Facebook đặt tên - "like_count"/"reply_count"
     ánh xạ thẳng vào cùng các cột reactions_count/replies_count. author_url không phải
     trường spider-hub lấy cho Threads (chỉ có username/name/id/avatar), nên được dựng ở
-    đây từ username theo đúng cách author_url của ThreadsPostItem được dựng."""
+    đây từ username theo đúng cách author_url của ThreadsPostItem được dựng.
+
+    Args:
+        payload: Dữ liệu được chuyển cho thao tác.
+    """
     timestamp = payload.get("timestamp")
     username = payload.get("author_username")
 
@@ -230,7 +262,11 @@ def _map_threads_comment(payload: dict[str, Any]) -> CommentDraft:
 
 def _map_tiktok_comment(payload: dict[str, Any]) -> CommentDraft:
     """Tên trường TikTokCommentItem của spider-hub -> CommentDraft (xem
-    social_crawler/spiders/tiktok/items.py bên đó)."""
+    social_crawler/spiders/tiktok/items.py bên đó).
+
+    Args:
+        payload: Dữ liệu được chuyển cho thao tác.
+    """
     timestamp = payload.get("timestamp")
     username = payload.get("author_username")
 
@@ -249,7 +285,11 @@ def _map_tiktok_comment(payload: dict[str, Any]) -> CommentDraft:
 
 
 def _map_youtube_comment(payload: dict[str, Any]) -> CommentDraft:
-    """Bình luận YouTube từ spider-hub. YouTube chỉ cho thời gian tương đối ("2 ngày trước") - timestamp là ước lượng."""
+    """Bình luận YouTube từ spider-hub. YouTube chỉ cho thời gian tương đối ("2 ngày trước") - timestamp là ước lượng.
+
+    Args:
+        payload: Dữ liệu được chuyển cho thao tác.
+    """
     timestamp = payload.get("timestamp")
     author = payload.get("author_name")
 
@@ -276,6 +316,14 @@ PLATFORM_COMMENT_MAPPERS: dict[str, Callable[[dict[str, Any]], CommentDraft]] = 
 
 
 def get_comment_mapper(platform: str) -> Callable[[dict[str, Any]], CommentDraft] | None:
+    """Lấy `comment_mapper`.
+
+    Args:
+        platform: Nền tảng có dữ liệu cần xử lý.
+
+    Returns:
+        Kết quả xử lý hoặc `None` khi không tạo được kết quả.
+    """
     return PLATFORM_COMMENT_MAPPERS.get(platform)
 
 

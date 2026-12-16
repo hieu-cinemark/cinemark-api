@@ -56,6 +56,7 @@ _PAGE_SIZE = 500
 
 
 async def _copy_table(d1_query, conn: sqlite3.Connection, table_name: str) -> None:
+    """Sao chép bảng."""
     offset = 0
     total = 0
     columns: list[str] | None = None

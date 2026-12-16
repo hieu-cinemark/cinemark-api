@@ -5,6 +5,7 @@ GROUPS_VERSION = 4
 
 
 def flatten(value, depth=0) -> list[dict]:
+    """Gộp các mục báo chí từ từng nhóm thành một danh sách."""
     if depth > 4:
         return []
 
@@ -30,6 +31,7 @@ def identity(item: dict) -> str:
 
 
 def select_groups(data: dict, news_data: dict) -> list[dict]:
+    """Chọn `groups`."""
     organic = flatten(data.get("organic_results", []))
     press = flatten(news_data.get("news_results", []))
     preferred = {identity(item): item for item in organic + press}
@@ -62,6 +64,7 @@ def select_groups(data: dict, news_data: dict) -> list[dict]:
 
 
 def sync_enriched(data: dict) -> None:
+    """Đồng bộ `enriched`."""
     canonical = {identity(item): item for item in data.get("sources", [])}
 
     for item in data.get("analysis_sources", []):

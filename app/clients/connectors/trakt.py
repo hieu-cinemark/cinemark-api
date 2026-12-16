@@ -43,13 +43,23 @@ async def _get(path: str, params: dict[str, Any] | None = None) -> Any:
 
 
 async def trending(page: int = 1, limit: int = 24) -> list[dict[str, Any]]:
-    """[{watchers, movie}] - phim đang được xem nhiều nhất trên Trakt."""
+    """[{watchers, movie}] - phim đang được xem nhiều nhất trên Trakt.
+
+    Args:
+        page: Trang đang được xử lý (mặc định `1`).
+        limit: Số mục tối đa cần lấy hoặc xử lý (mặc định `24`).
+    """
 
     return await _get("/movies/trending", {"page": page, "limit": limit, "extended": EXTENDED}) or []
 
 
 async def anticipated(page: int = 1, limit: int = 24) -> list[dict[str, Any]]:
-    """[{list_count, movie}] - phim sắp ra được mong chờ nhất (số danh sách người dùng Trakt đã thêm phim)."""
+    """[{list_count, movie}] - phim sắp ra được mong chờ nhất (số danh sách người dùng Trakt đã thêm phim).
+
+    Args:
+        page: Trang đang được xử lý (mặc định `1`).
+        limit: Số mục tối đa cần lấy hoặc xử lý (mặc định `24`).
+    """
 
     return await _get("/movies/anticipated", {"page": page, "limit": limit, "extended": EXTENDED}) or []
 
@@ -73,7 +83,11 @@ async def search(query: str, page: int = 1, limit: int = 24) -> list[dict[str, A
 
 
 async def movie(movie_id: str) -> dict[str, Any] | None:
-    """Chi tiết phim theo IMDb ID, Trakt ID hoặc slug."""
+    """Chi tiết phim theo IMDb ID, Trakt ID hoặc slug.
+
+    Args:
+        movie_id: Mã định danh phim.
+    """
 
     if not _ID.match(movie_id):
         raise NotFoundError("Trakt id must be an IMDb id, a Trakt id or a slug", error_code="trakt_id_invalid")

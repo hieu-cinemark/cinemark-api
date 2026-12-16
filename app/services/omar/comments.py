@@ -61,7 +61,11 @@ def _daily() -> bool:
 
 
 def iso_week(now: datetime) -> str:
-    """Mã của kỳ xếp hàng: ngày (YYYY-MM-DD) khi chạy mỗi ngày, tuần ISO (YYYY-Www) khi chạy mỗi tuần."""
+    """Mã của kỳ xếp hàng: ngày (YYYY-MM-DD) khi chạy mỗi ngày, tuần ISO (YYYY-Www) khi chạy mỗi tuần.
+
+    Args:
+        now: Thời điểm dùng làm mốc để tính toán.
+    """
 
     if _daily():
         return now.date().isoformat()
@@ -72,7 +76,11 @@ def iso_week(now: datetime) -> str:
 
 def weekly_due(now: datetime) -> bool:
     """Đã qua mốc giờ của hôm nay (mỗi ngày) / mốc (thứ, giờ) của tuần này (mỗi tuần) chưa - bỏ lỡ mốc (API tắt) thì chạy
-    bù khi bật lại trong kỳ."""
+    bù khi bật lại trong kỳ.
+
+    Args:
+        now: Thời điểm dùng làm mốc để tính toán.
+    """
 
     try:
         hour_text, minute_text = settings.omar_comments_time.split(":", 1)
@@ -193,7 +201,11 @@ async def set_all_videos(enabled: bool) -> bool:
 
 async def _all_videos(keyword_ids: list[str]) -> dict[str, list[dict[str, Any]]]:
     """Mọi video TikTok liên quan, có bình luận, của các từ khoá này mà Omar chưa cào xong (comments_crawl_reason không
-    bắt đầu bằng "omar") - nhiều tương tác trước. Video Omar đã cào thì lịch tuần (top 7 ngày) lo phần bình luận mới."""
+    bắt đầu bằng "omar") - nhiều tương tác trước. Video Omar đã cào thì lịch tuần (top 7 ngày) lo phần bình luận mới.
+
+    Args:
+        keyword_ids: Danh sách mã định danh của từ khoá.
+    """
 
     if not keyword_ids:
         return {}
@@ -229,7 +241,11 @@ async def selected_keyword_ids() -> list[str]:
 
 
 async def set_selected_keyword_ids(keyword_ids: list[str]) -> list[str]:
-    """Thay toàn bộ danh sách (chỉ giữ id là từ khoá TikTok đang có). Danh sách rỗng = quay về mặc định."""
+    """Thay toàn bộ danh sách (chỉ giữ id là từ khoá TikTok đang có). Danh sách rỗng = quay về mặc định.
+
+    Args:
+        keyword_ids: Danh sách mã định danh của từ khoá.
+    """
     known = set()
 
     for keyword in await get_enabled_keywords(platform="tiktok"):
@@ -270,7 +286,11 @@ async def comment_keywords() -> list[dict[str, Any]]:
 
 
 async def _queued_video_ids(redis: Any) -> set[str]:
-    """Id video còn trong hàng đợi Redis (chưa cào xong từ lượt trước)."""
+    """Id video còn trong hàng đợi Redis (chưa cào xong từ lượt trước).
+
+    Args:
+        redis: Client Redis dùng cho thao tác.
+    """
     existing = set()
 
     for key in await redis.hkeys(JOBS_KEY) or []:
@@ -493,6 +513,7 @@ class _QueueRun:
         stats: dict[str, Any],
         should_stop: Callable[[], bool],
     ) -> None:
+        """Khởi tạo `_QueueRun`."""
         self.client = client
         self.pacer = pacer
         self.api_key = api_key
@@ -522,7 +543,12 @@ class _QueueRun:
         return None
 
     async def replies_of(self, video_id: str, comment_id: str) -> bool:
-        """Mọi trả lời của một bình luận. False khi hết ngân sách giữa chừng."""
+        """Mọi trả lời của một bình luận. False khi hết ngân sách giữa chừng.
+
+        Args:
+            video_id: Mã định danh video.
+            comment_id: Mã định danh bình luận.
+        """
         cursor = "0"
 
         for _ in range(_MAX_REPLY_PAGES):

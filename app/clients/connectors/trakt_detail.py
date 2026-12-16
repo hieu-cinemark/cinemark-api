@@ -22,7 +22,11 @@ def _first(values: Any) -> str | None:
 
 
 def people_of(raw: dict[str, Any] | None) -> dict[str, Any]:
-    """Diễn viên (tên, vai, ảnh) + tên đạo diễn / biên kịch."""
+    """Diễn viên (tên, vai, ảnh) + tên đạo diễn / biên kịch.
+
+    Args:
+        raw: Giá trị thô từ nguồn dữ liệu.
+    """
     raw = raw or {}
     cast = [
         {
@@ -52,7 +56,11 @@ def people_of(raw: dict[str, Any] | None) -> dict[str, Any]:
 
 
 def comments_of(raw: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
-    """Bình luận không đánh dấu spoiler: nội dung, điểm người viết chấm, tên hiển thị."""
+    """Bình luận không đánh dấu spoiler: nội dung, điểm người viết chấm, tên hiển thị.
+
+    Args:
+        raw: Giá trị thô từ nguồn dữ liệu.
+    """
     out = []
 
     for item in raw or []:
@@ -75,7 +83,11 @@ def comments_of(raw: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
 
 
 def releases_of(raw: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
-    """Ngày phát hành theo nước, sớm nhất trước: {country (ISO-2 viết hoa), date, type, note}."""
+    """Ngày phát hành theo nước, sớm nhất trước: {country (ISO-2 viết hoa), date, type, note}.
+
+    Args:
+        raw: Giá trị thô từ nguồn dữ liệu.
+    """
     rows = [
         {
             "country": str(item.get("country") or "").upper(),
@@ -91,7 +103,11 @@ def releases_of(raw: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
 
 
 def vietnamese_of(raw: list[dict[str, Any]] | None) -> dict[str, str | None] | None:
-    """Tên / tóm tắt tiếng Việt từ /translations/vi (mỗi trường lấy bản đầu tiên có chữ); None khi không có gì."""
+    """Tên / tóm tắt tiếng Việt từ /translations/vi (mỗi trường lấy bản đầu tiên có chữ); None khi không có gì.
+
+    Args:
+        raw: Giá trị thô từ nguồn dữ liệu.
+    """
     found = {
         key: next((str(item[key]).strip() for item in raw or [] if str(item.get(key) or "").strip()), None)
         for key in ("title", "overview")
@@ -101,7 +117,12 @@ def vietnamese_of(raw: list[dict[str, Any]] | None) -> dict[str, str | None] | N
 
 
 def aliases_of(raw: list[dict[str, Any]] | None, title: str | None) -> list[dict[str, str]]:
-    """Tên khác của phim (bỏ tên trùng tên chính / trùng nhau, không phân biệt hoa thường)."""
+    """Tên khác của phim (bỏ tên trùng tên chính / trùng nhau, không phân biệt hoa thường).
+
+    Args:
+        raw: Giá trị thô từ nguồn dữ liệu.
+        title: Tiêu đề của mục đang xử lý.
+    """
     seen = {str(title or "").strip().casefold()}
     out = []
 
@@ -116,7 +137,11 @@ def aliases_of(raw: list[dict[str, Any]] | None, title: str | None) -> list[dict
 
 
 def sentiments_of(raw: dict[str, Any] | None) -> dict[str, list[str]]:
-    """Ý khen / chê Trakt tự tổng hợp từ bình luận (tiếng Anh). Chỉ giữ chữ."""
+    """Ý khen / chê Trakt tự tổng hợp từ bình luận (tiếng Anh). Chỉ giữ chữ.
+
+    Args:
+        raw: Giá trị thô từ nguồn dữ liệu.
+    """
 
     def texts(group: str) -> list[str]:
         items = (raw or {}).get(group) or []
@@ -128,7 +153,11 @@ def sentiments_of(raw: dict[str, Any] | None) -> dict[str, list[str]]:
 
 
 async def detail(movie_id: str) -> dict[str, Any]:
-    """Gộp mọi phần của trang chi tiết; thiếu phim thì NotFoundError, phần phụ Trakt lỗi thì rỗng."""
+    """Gộp mọi phần của trang chi tiết; thiếu phim thì NotFoundError, phần phụ Trakt lỗi thì rỗng.
+
+    Args:
+        movie_id: Mã định danh phim.
+    """
     summary = await trakt.movie(movie_id)
 
     if not summary:

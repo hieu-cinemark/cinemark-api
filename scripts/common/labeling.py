@@ -13,7 +13,11 @@ logger = get_logger(__name__)
 
 
 def since_iso(days: float | None) -> str | None:
-    """Mốc thời gian ISO (UTC) cách bây giờ `days` ngày; None khi không giới hạn ngày."""
+    """Mốc thời gian ISO (UTC) cách bây giờ `days` ngày; None khi không giới hạn ngày.
+
+    Args:
+        days: Số ngày áp dụng.
+    """
     if not days:
         return None
     return (datetime.now(tz=UTC) - timedelta(days=days)).isoformat()

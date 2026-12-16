@@ -6,7 +6,11 @@ import unicodedata
 
 
 def strip_vietnamese(text: str | None) -> str:
-    """Bỏ dấu tiếng Việt (NFD) và chuyển đ/Đ -> d/D, giữ nguyên hoa/thường và khoảng trắng."""
+    """Bỏ dấu tiếng Việt (NFD) và chuyển đ/Đ -> d/D, giữ nguyên hoa/thường và khoảng trắng.
+
+    Args:
+        text: Văn bản đầu vào.
+    """
 
     if not text:
         return ""
@@ -17,6 +21,10 @@ def strip_vietnamese(text: str | None) -> str:
 
 
 def fold_vietnamese(text: str | None) -> str:
-    """Bỏ dấu tiếng Việt và chuyển về chữ thường."""
+    """Bỏ dấu tiếng Việt và chuyển về chữ thường.
+
+    Args:
+        text: Văn bản đầu vào.
+    """
 
     return strip_vietnamese(text).lower()

@@ -21,6 +21,7 @@ def _forget_ai_settings() -> None:
 
 
 async def get_ai_settings() -> dict[str, Any]:
+    """Lấy `ai_settings`."""
     global _ai_settings_cache
 
     if _ai_settings_cache is not None and time.monotonic() - _ai_settings_cache[0] < _AI_SETTINGS_TTL:
@@ -40,6 +41,7 @@ async def get_ai_settings() -> dict[str, Any]:
 
 
 async def set_active_ai_provider(key: str) -> None:
+    """Đặt `active_ai_provider`."""
     await d1_store.set_active_ai_provider(key)
     _forget_ai_settings()
 
@@ -58,10 +60,16 @@ async def upsert_ai_settings(*, enabled: bool, prompts: dict[str, str]) -> dict[
 
 
 async def list_ai_providers() -> list[dict[str, Any]]:
+    """Liệt kê `ai_providers`."""
     return await d1_store.list_ai_providers()
 
 
 async def get_ai_provider(key: str) -> dict[str, Any] | None:
+    """Lấy `ai_provider`.
+
+    Returns:
+        Bản ghi đã xử lý hoặc `None` khi không tạo được kết quả.
+    """
     return await d1_store.get_ai_provider(key)
 
 
@@ -82,6 +90,7 @@ async def upsert_ai_provider(
 
 
 async def delete_ai_provider(key: str) -> bool:
+    """Xoá `ai_provider`."""
     return await d1_store.delete_ai_provider(key)
 
 
@@ -91,8 +100,14 @@ async def delete_ai_provider(key: str) -> bool:
 
 
 async def insert_accuracy_run(*, labeled_at: str, sample_size: int, metrics: dict[str, Any], note: str | None) -> None:
+    """Chèn `accuracy_run`."""
     await d1_store.insert_accuracy_run(labeled_at=labeled_at, sample_size=sample_size, metrics=metrics, note=note)
 
 
 async def get_latest_accuracy_run() -> dict[str, Any] | None:
+    """Lấy `latest_accuracy_run`.
+
+    Returns:
+        Bản ghi đã xử lý hoặc `None` khi không tạo được kết quả.
+    """
     return await d1_store.get_latest_accuracy_run()

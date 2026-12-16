@@ -15,7 +15,11 @@ def account_key(account: dict) -> str:
     thường/khác dạng ở đây (ví dụ platform_accounts.account_id thô) sẽ âm thầm trượt
     session của spider-hub và không làm gì thay vì tác động lên đúng tài khoản. Dùng
     chung cho app/api/routes/token_refresh.py và route nurture-accounts của settings.py
-    để hai bên không bao giờ lệch nhau nữa."""
+    để hai bên không bao giờ lệch nhau nữa.
+
+    Args:
+        account: Tài khoản dùng cho thao tác.
+    """
 
     return (account.get("email") or account.get("account_id") or "").strip().lower()
 
@@ -62,6 +66,9 @@ async def get_token_status(platform: str) -> tuple[str | None, int | None]:
 
     Facebook/Threads: TTL session_cache trong Redis của spider-hub (graphql_client).
     TikTok: dòng platform_accounts đang bật có cookie sessionid còn sống.
+
+    Args:
+        platform: Nền tảng có dữ liệu cần xử lý.
     """
 
     if platform == "tiktok":

@@ -40,6 +40,7 @@ class RunScraperResponse(BaseModel):
     published: int
 
 
+# Trạng thái của một lượt chạy tác vụ thu thập.
 class JobStatus(BaseModel):
     running: bool
     keyword: str | None = None
@@ -70,6 +71,7 @@ class TokenStatus(BaseModel):
     expires_in_seconds: int | None = None
 
 
+# Đầu vào để nhập cookie cho tài khoản thu thập.
 class ImportCookiesRequest(BaseModel):
     # platform_accounts.id (id số của dòng) - phía server tra ra account_key thật (email
     # hoặc account_id) mà --account của bootstrap.py cần, xem
@@ -115,6 +117,7 @@ class SourcePageUpdate(BaseModel):
     enabled: bool
 
 
+# Câu hỏi và phạm vi bình luận dùng để tìm dẫn chứng.
 class AskCommentsRequest(BaseModel):
     movie_id: str = Field(min_length=1)
     question: str = Field(min_length=3, max_length=500)

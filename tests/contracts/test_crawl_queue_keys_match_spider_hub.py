@@ -36,3 +36,25 @@ def test_youtube_queue_keys_match_spider_hub() -> None:
     text = (HUB / "consumer/jobs/youtube.py").read_text(encoding="utf-8")
     for key in q.YOUTUBE_QUEUE_KEYS:
         assert key.removeprefix(REDIS_KEY_PREFIX) in text
+
+
+@pytest.mark.skipif(not HUB.is_dir(), reason="không có repo spider-hub cạnh cinemark-api")
+def test_kafka_topics_and_tiktok_queue_match_consumer():
+    import ast
+
+    from app.clients.utils import kafka
+
+    def constants(relative_path):
+        tree = ast.parse((HUB / relative_path).read_text())
+        return {
+            target.id: node.value.value
+            for node in tree.body
+            if isinstance(node, ast.Assign) and isinstance(node.value, ast.Constant)
+            for target in node.targets
+            if isinstance(target, ast.Name)
+        }
+
+    topics = constants("clients/kafka.py")
+    assert kafka.CRAWL_REQUESTS_TOPIC == topics["CRAWL_REQUESTS_TOPIC"]
+    assert kafka.FACEBOOK_PUBLIC_COMMENTS_TOPIC == topics["FACEBOOK_PUBLIC_COMMENTS_TOPIC"]
+    assert q.TIKTOK_QUEUE == REDIS_KEY_PREFIX + constants("consumer/common.py")["TIKTOK_QUEUE_KEY"]

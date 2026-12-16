@@ -36,8 +36,8 @@ from app.core.logging import get_logger
 # Bảng nguồn của phần tổng hợp - import với tên khác để không trùng với tham số
 # `posts` / `comments` của subtract_deleted (biến trùng tên bảng làm dùng nhầm, lỗi bị
 # `except` nuốt im lặng - xem docs/review-angles-va-attack.md mục 3).
-from app.services.stats.hourly import bump_hourly
-from app.services.stats.stats_tables import (
+from app.repositories.stats.hourly import bump_hourly
+from app.repositories.stats.stats_tables import (
     SQL_TODAY,
     SQL_YESTERDAY,
     _as_int,
@@ -104,10 +104,12 @@ async def _counts_by_platform(metric: str) -> list[dict[str, Any]]:
 
 
 async def get_post_counts_by_platform() -> list[dict[str, Any]]:
+    """Lấy `post_counts_by_platform`."""
     return await _counts_by_platform("posts")
 
 
 async def get_comment_counts_by_platform() -> list[dict[str, Any]]:
+    """Lấy `comment_counts_by_platform`."""
     return await _counts_by_platform("comments")
 
 
@@ -123,15 +125,29 @@ async def _timeseries(metric: str, days: int) -> list[dict[str, Any]]:
 
 
 async def get_post_timeseries(days: int) -> list[dict[str, Any]]:
+    """Lấy `post_timeseries`.
+
+    Args:
+        days: Số ngày áp dụng.
+    """
     return await _timeseries("posts", days)
 
 
 async def get_comment_timeseries(days: int) -> list[dict[str, Any]]:
+    """Lấy `comment_timeseries`.
+
+    Args:
+        days: Số ngày áp dụng.
+    """
     return await _timeseries("comments", days)
 
 
 async def get_keyword_volume(platform: str | None = None) -> list[dict[str, Any]]:
-    """Cùng dạng response với phép join toàn bảng cũ, lấy dữ liệu từ bảng tổng hợp theo ngày."""
+    """Cùng dạng response với phép join toàn bảng cũ, lấy dữ liệu từ bảng tổng hợp theo ngày.
+
+    Args:
+        platform: Nền tảng có dữ liệu cần xử lý (mặc định `None`).
+    """
     from app.repositories.d1.movies.overview import related_hashtags_for_keywords
     from app.repositories.d1.tables import keywords, movies
 

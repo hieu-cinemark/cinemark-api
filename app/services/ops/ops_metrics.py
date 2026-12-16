@@ -22,7 +22,7 @@ from typing import Any
 from app.clients.databases.redis import REDIS_KEY_PREFIX, get_redis_client
 from app.core.jsonutil import loads_or_none
 from app.core.logging import get_logger
-from app.services.crawl.queue.task_queue import PLATFORMS, list_history, list_pending
+from app.repositories.redis.task_queue import PLATFORMS, list_history, list_pending
 
 SAMPLES_KEY = f"{REDIS_KEY_PREFIX}ops_metrics_samples"
 logger = get_logger(__name__)
@@ -44,6 +44,7 @@ def _rss_mb() -> float:
 
 
 def _load_averages() -> tuple[float, float, float]:
+    """Nạp `averages`."""
     try:
         load1, load5, load15 = os.getloadavg()
 
@@ -53,7 +54,8 @@ def _load_averages() -> tuple[float, float, float]:
 
 
 async def _queue_counts() -> tuple[int, int]:
-    from app.services.crawl.queue.crawl_jobs import get_running_jobs, is_platform_draining
+    """Xếp hàng `counts`."""
+    from app.repositories.redis.crawl_jobs import get_running_jobs, is_platform_draining
 
     running = 0
     queued = 0
@@ -89,6 +91,7 @@ async def _history_window_counts(now: int) -> tuple[int, int]:
 
 
 async def collect_sample() -> dict[str, Any]:
+    """Thu thập `sample`."""
     now = int(time.time())
     load1, load5, load15 = _load_averages()
     running, queued = await _queue_counts()
@@ -151,6 +154,7 @@ async def _sampler_loop() -> None:
 
 
 def start_sampler() -> None:
+    """Bắt đầu `sampler`."""
     global _sampler_task
 
     if _sampler_task is None:
@@ -158,6 +162,7 @@ def start_sampler() -> None:
 
 
 def stop_sampler() -> None:
+    """Dừng `sampler`."""
     global _sampler_task
 
     if _sampler_task is not None:

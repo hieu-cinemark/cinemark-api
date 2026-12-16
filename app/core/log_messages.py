@@ -200,6 +200,8 @@ MESSAGES: dict[str, str] = {
     "visobert_relevance_unavailable": "Model liên quan ViSoBERT không dùng được",
     "visobert_unavailable": "Model ViSoBERT không dùng được",
     # D1
+    "d1_backup_done": "D1: sao lưu hoàn tất",
+    "d1_backup_failed": "D1: sao lưu thất bại",
     "d1_post_engagement_update_failed": "D1: cập nhật tương tác bài thất bại",
     "d1_post_insert_failed": "D1: thêm bài thất bại",
     "d1_post_update_failed": "D1: cập nhật bài thất bại",
@@ -207,6 +209,7 @@ MESSAGES: dict[str, str] = {
     "d1_read_timeout_retry": "D1: đọc quá thời gian, thử lại",
     "d1_request_failed": "D1: request thất bại",
     "d1_set_keyword_enabled_failed": "D1: bật/tắt từ khoá thất bại",
+    "d1_size_query_failed": "D1: lấy dung lượng database thất bại",
     "d1_storage_backoff_retries_exhausted": "D1: quá tải, hết số lần thử lại",
     "d1_storage_backoff_retry": "D1: quá tải, chờ rồi thử lại",
     "d1_target": "D1: đích đang dùng",
@@ -469,6 +472,7 @@ MESSAGES: dict[str, str] = {
     "local_db_schema_created": "Kéo DB về máy: đã tạo schema",
     "local_db_table_copied": "Kéo DB về máy: đã chép xong một bảng",
     "local_db_table_empty": "Kéo DB về máy: bảng không có dữ liệu",
+    "negative_target_label_done": "Tiêu cực về: đã gán nhãn xong",
     "post_visuals_finished": "Ảnh bài viết: xong",
     "post_visuals_preview": "Ảnh bài viết: xem thử một ảnh (chạy thử, không ghi)",
     "post_visuals_progress": "Ảnh bài viết: tiến độ",
@@ -550,6 +554,10 @@ MESSAGES: dict[str, str] = {
 
 
 def describe(event: str) -> str:
-    """Câu tiếng Việt của một sự kiện; chưa có trong danh mục thì giữ mã (test bắt thiếu trước khi tới đây)."""
+    """Câu tiếng Việt của một sự kiện; chưa có trong danh mục thì giữ mã (test bắt thiếu trước khi tới đây).
+
+    Args:
+        event: Sự kiện cần xử lý.
+    """
 
     return MESSAGES.get(event, event)

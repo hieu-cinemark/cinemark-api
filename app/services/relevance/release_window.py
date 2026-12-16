@@ -44,7 +44,11 @@ _RELEASE_CONTEXT_PHRASES = (
 
 def franchise_names(title: str | None) -> list[str]:
     """Tên loạt phim từ tên phim (đã bỏ dấu, bỏ số phần): cả tên, phần trước ":" / "(", và tên trong ngoặc - mỗi tên từ
-    hai chữ và năm ký tự viết liền trở lên."""
+    hai chữ và năm ký tự viết liền trở lên.
+
+    Args:
+        title: Tiêu đề của mục đang xử lý.
+    """
     raw = str(title or "")
     names: list[str] = []
 
@@ -140,7 +144,11 @@ _HEAD_SPLIT_RE = re.compile(r"[:：(（]|\s+[-–]\s+")
 
 
 def _is_part_number(word: str) -> bool:
-    """Từ là số sau "phần"/"part": một-hai chữ số (không tính năm), số La Mã II-X hoặc số 1-10 bằng chữ."""
+    """Từ là số sau "phần"/"part": một-hai chữ số (không tính năm), số La Mã II-X hoặc số 1-10 bằng chữ.
+
+    Returns:
+        `True` khi điều kiện được thoả mãn, `False` trong trường hợp còn lại.
+    """
 
     if word.isdigit():
         return len(word) <= 2
@@ -191,7 +199,11 @@ def part_marker(raw_head: str, known: Iterable[str] = ()) -> tuple[list[str], li
 
 
 def _title_pieces(title: str | None) -> list[str]:
-    """Các phần của tên phim (đã bỏ dấu): từng phần tách bởi ":" / " - " (bỏ phần trong ngoặc) và tên trong ngoặc."""
+    """Các phần của tên phim (đã bỏ dấu): từng phần tách bởi ":" / " - " (bỏ phần trong ngoặc) và tên trong ngoặc.
+
+    Args:
+        title: Tiêu đề của mục đang xử lý.
+    """
     raw = str(title or "")
     pieces = [*_TITLE_SPLIT_RE.split(raw), *re.findall(r"[(（]([^)）]+)[)）]", raw)]
     names: list[str] = []
@@ -207,7 +219,11 @@ def _title_pieces(title: str | None) -> list[str]:
 
 @lru_cache(maxsize=4096)
 def _title_info(raw: str) -> tuple[str, tuple[str, ...], str | None, str | None]:
-    """(tên đã bỏ dấu, các phần tên, tên gốc nếu có dấu hiệu phần, giá trị số phần) của một tên phim - tính một lần cho mỗi tên."""
+    """(tên đã bỏ dấu, các phần tên, tên gốc nếu có dấu hiệu phần, giá trị số phần) của một tên phim - tính một lần cho mỗi tên.
+
+    Args:
+        raw: Giá trị thô từ nguồn dữ liệu.
+    """
     head = _HEAD_SPLIT_RE.split(raw, maxsplit=1)[0]
     marker = part_marker(head)
 
@@ -311,7 +327,11 @@ def _part_forms(value: str, *, spaced: bool) -> list[str]:
 def part_phrases(title: str | None) -> tuple[str, ...]:
     """Các cách viết cả "tên gốc + số phần" của phim có dấu hiệu phần (đã bỏ dấu, nguyên cụm): "quy an tang phan 4", "quy an
     tang part 4", "quy an tang 4", "quy an tang bon", "quy an tang p4", "quy an tang pt 4", "quy an tang phan4". Rỗng khi tên
-    không có dấu hiệu phần."""
+    không có dấu hiệu phần.
+
+    Args:
+        title: Tiêu đề của mục đang xử lý.
+    """
     info = _title_info(str(title or ""))
     base, value = info[2], info[3]
 
@@ -350,13 +370,21 @@ def _part_hashtag_cached(raw: str) -> tuple[frozenset[str], tuple[str, ...]]:
 def part_hashtag_forms(title: str | None) -> tuple[frozenset[str], tuple[str, ...]]:
     """(các tên gốc viết liền, các hashtag đầy đủ tên gốc + số phần) của phim có dấu hiệu phần. Tên gốc gồm tên gốc của phần đầu
     tên và tên trong ngoặc: "quyantang" / "teeyod"; hashtag: "quyantang4", "teeyod4", "quyantangphan4", "quyantangp4"...
-    Rỗng khi tên không có dấu hiệu phần."""
+    Rỗng khi tên không có dấu hiệu phần.
+
+    Args:
+        title: Tiêu đề của mục đang xử lý.
+    """
 
     return _part_hashtag_cached(str(title or ""))
 
 
 def part_suffix_phrases(title: str | None) -> tuple[str, ...]:
-    """Các cách viết số phần (nguyên cụm, đã bỏ dấu) có thể đứng ngay sau hashtag tên gốc ("#chichiemem 3", "#quyantang phần 4")."""
+    """Các cách viết số phần (nguyên cụm, đã bỏ dấu) có thể đứng ngay sau hashtag tên gốc ("#chichiemem 3", "#quyantang phần 4").
+
+    Args:
+        title: Tiêu đề của mục đang xử lý.
+    """
     info = _title_info(str(title or ""))
 
     if not info[2] or not info[3]:

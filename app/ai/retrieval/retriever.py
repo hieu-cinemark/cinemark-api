@@ -9,6 +9,7 @@ class VectorRetriever:
     """
 
     def __init__(self, embedder: Embedder, store: VectorStore) -> None:
+        """Khởi tạo `VectorRetriever`."""
         self._embedder = embedder
         self._store = store
 

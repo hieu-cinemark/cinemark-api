@@ -26,6 +26,7 @@ from app.core.logging import get_logger
 logger = get_logger(__name__)
 
 _BASE_URL = "https://api.cloudflare.com/client/v4"
+D1_DATABASES: tuple[str, ...] = ("scraper", "app", "config")
 
 _local_conn: sqlite3.Connection | None = None
 _local_lock = threading.Lock()
@@ -58,6 +59,7 @@ _TRANSIENT_400_MARKERS = ("overloaded", "network connection lost", "reset", "tim
 
 @contextmanager
 def d1_strict() -> Iterator[None]:
+    """Thực thi truy vấn D1 và báo lỗi trực tiếp cho bên gọi."""
     token = _strict.set(True)
 
     try:
@@ -72,6 +74,7 @@ def _unavailable(detail: str) -> None:
 
 
 def _get_local_conn() -> sqlite3.Connection:
+    """Lấy `local_conn`."""
     global _local_conn
 
     if _local_conn is None:
@@ -98,7 +101,12 @@ def _get_local_conn() -> sqlite3.Connection:
 def _run_local_query(sql: str, params: list[Any] | None) -> list[dict[str, Any]]:
     """Chạy đồng bộ trên một worker thread (xem d1_query bên dưới) - sqlite3 của stdlib
     Python không có API async, và chặn thẳng event loop sẽ làm treo mọi request khác
-    đang xử lý trong suốt thời gian chạy query."""
+    đang xử lý trong suốt thời gian chạy query.
+
+    Args:
+        sql: Câu lệnh SQL cần thực thi.
+        params: Các tham số kèm theo.
+    """
     conn = _get_local_conn()
     # Một connection dùng chung, nhiều worker asyncio.to_thread - nếu không khoá, SQLite
     # sẽ chạy xen kẽ execute/fetch và raise "bad parameter or other API misuse" /
@@ -119,7 +127,11 @@ def _run_local_query(sql: str, params: list[Any] | None) -> list[dict[str, Any]]
 
 
 def _database_id(database: str) -> str | None:
-    """scraper = cinemark-scraper (mặc định); app = cinemark-db; config = cinemark-config-db (xem config.py)."""
+    """scraper = cinemark-scraper (mặc định); app = cinemark-db; config = cinemark-config-db (xem config.py).
+
+    Args:
+        database: Tên cơ sở dữ liệu đích.
+    """
 
     return {
         "scraper": settings.cloudflare_d1_database_id,
@@ -136,6 +148,7 @@ def _configured() -> bool:
 
 
 async def _get_http_client() -> httpx.AsyncClient:
+    """Lấy `http_client`."""
     global _http_client
 
     if _http_client is not None and not _http_client.is_closed:
@@ -172,7 +185,11 @@ def _is_storage_backoff_response(status_code: int, body_text: str) -> bool:
     """True nếu lỗi 429 này là trường hợp backoff storage của Cloudflare có thể tự hồi
     phục (mã 7429) chứ không phải lỗi auth/quota vĩnh viễn. So khớp theo chuỗi con của
     mã lỗi - body có dạng '{"success":false,"errors":[{"code":7429,"message":"..."}]}'
-    và không cần parse JSON chỉ để kiểm tra chừng này."""
+    và không cần parse JSON chỉ để kiểm tra chừng này.
+
+    Returns:
+        `True` khi điều kiện được thoả mãn, `False` trong trường hợp còn lại.
+    """
 
     if status_code != 429:
         return False
@@ -213,7 +230,11 @@ async def _query_local(sql: str, params: list[Any] | None, quiet: bool) -> list[
 def _is_retryable_read_timeout(sql: str, exc: httpx.HTTPError, attempt: int) -> bool:
     """D1 chạy tuần tự từng câu: một câu nặng của tiến trình khác (ingest, Worker) làm câu SELECT nhỏ ở đây
     quá giờ (tra một phim theo id hết 10 giây). Câu chỉ đọc thì thử lại an toàn - tối đa 2 lần,
-    chờ lâu dần; câu ghi không thử lại (có thể đã chạy xong ở D1, ghi lại sẽ thành hai lần)."""
+    chờ lâu dần; câu ghi không thử lại (có thể đã chạy xong ở D1, ghi lại sẽ thành hai lần).
+
+    Returns:
+        `True` khi điều kiện được thoả mãn, `False` trong trường hợp còn lại.
+    """
     read_only = sql.lstrip().upper().startswith(("SELECT", "WITH"))
 
     return read_only and isinstance(exc, httpx.TimeoutException) and attempt < _READ_TIMEOUT_RETRIES
@@ -235,7 +256,15 @@ def _request_failed(exc: httpx.HTTPError, attempt: int, quiet: bool) -> None:
 async def _post_query(
     url: str, headers: dict[str, str], sql: str | list[tuple[str, list[Any]]], params: list[Any] | None, timeout: float
 ) -> httpx.Response:
-    """Gửi một request tới HTTP API của D1 qua HTTP client dùng chung, trong giới hạn số request đồng thời."""
+    """Gửi một request tới HTTP API của D1 qua HTTP client dùng chung, trong giới hạn số request đồng thời.
+
+    Args:
+        url: Địa chỉ URL cần xử lý.
+        headers: Các header của yêu cầu HTTP.
+        sql: Câu lệnh SQL cần thực thi.
+        params: Các tham số kèm theo.
+        timeout: Thời gian chờ tối đa.
+    """
 
     if isinstance(sql, str):
         body = {"sql": sql, "params": params or []}
@@ -427,3 +456,42 @@ def _as_int(value: Any) -> int:
         return int(value or 0)
     except TypeError, ValueError:
         return 0
+
+
+async def get_database_size(database: str = "scraper") -> int | None:
+    """Dung lượng hiện tại (bytes) của database D1 qua Cloudflare REST API (hoặc file local khi db_mode=local).
+
+    Args:
+        database: Tên cơ sở dữ liệu đích (mặc định `'scraper'`).
+
+    Returns:
+        Số nguyên xác định được hoặc `None` khi không tạo được kết quả.
+    """
+    if settings.db_mode == "local" and database == "scraper":
+        local_path = Path(settings.local_db_path)
+        return local_path.stat().st_size if local_path.exists() else None
+
+    database_id = _database_id(database)
+
+    if not database_id or not settings.cloudflare_account_id or not settings.cloudflare_api_token:
+        return None
+
+    url = f"{_BASE_URL}/accounts/{settings.cloudflare_account_id}/d1/database/{database_id}"
+    headers = {"Authorization": f"Bearer {settings.cloudflare_api_token}"}
+
+    try:
+        async with _remote_sem:
+            client = await _get_http_client()
+            resp = await client.get(url, headers=headers, timeout=15.0)
+        if resp.status_code != 200:
+            logger.warning("d1_size_query_failed", database=database, status_code=resp.status_code)
+            return None
+        payload = resp.json()
+        result = payload.get("result") if isinstance(payload, dict) else None
+        if not isinstance(result, dict):
+            return None
+        file_size = result.get("file_size")
+        return int(file_size) if file_size is not None else None
+    except Exception as exc:  # noqa: BLE001 - kiểm tra cảnh báo không làm treo ops_alerts
+        logger.warning("d1_size_query_failed", database=database, error=exc)
+        return None

@@ -29,7 +29,12 @@ def _decode(data: bytes) -> np.ndarray | None:
 
 
 async def scan_project(project_id: str, limit: int) -> dict[str, int]:
-    """Tải song song (8 file), xử lý tuần tự từng ảnh trong thread (model InsightFace dùng chung, không gọi song song)."""
+    """Tải song song (8 file), xử lý tuần tự từng ảnh trong thread (model InsightFace dùng chung, không gọi song song).
+
+    Args:
+        project_id: Mã định danh của `project`.
+        limit: Số mục tối đa cần lấy hoặc xử lý.
+    """
     files = await repo.pending_files(project_id, limit)
     sem = asyncio.Semaphore(_DOWNLOADS)
 
@@ -81,7 +86,12 @@ async def _upload_track_crop(
 
 
 async def scan_videos(project_id: str, limit: int = 2) -> dict[str, int]:
-    """Quét các video chưa xử lý của project."""
+    """Quét các video chưa xử lý của project.
+
+    Args:
+        project_id: Mã định danh của `project`.
+        limit: Số mục tối đa cần lấy hoặc xử lý (mặc định `2`).
+    """
     files = await repo.pending_files(project_id, limit, kind="video")
     upload_sem = asyncio.Semaphore(_DOWNLOADS)
 

@@ -15,7 +15,11 @@ TH = FaceThresholds()
 
 
 async def assign_project(project_id: str) -> dict[str, int]:
-    """Bước B: gán mặt chưa có người (và mặt đang 'suggest') vào người có sẵn: auto thì gán, suggest thì lưu để hỏi."""
+    """Bước B: gán mặt chưa có người (và mặt đang 'suggest') vào người có sẵn: auto thì gán, suggest thì lưu để hỏi.
+
+    Args:
+        project_id: Mã định danh của `project`.
+    """
     samples = await repo.person_samples(project_id)
 
     if not samples:
@@ -61,7 +65,11 @@ async def assign_project(project_id: str) -> dict[str, int]:
 
 
 async def cluster_project(project_id: str) -> dict[str, int]:
-    """Bước C: gom mặt core chưa có người thành người mới (chưa tên). Không tự gộp vào người đã có."""
+    """Bước C: gom mặt core chưa có người thành người mới (chưa tên). Không tự gộp vào người đã có.
+
+    Args:
+        project_id: Mã định danh của `project`.
+    """
     faces = await repo.unassigned_faces(project_id, core_only=True, only_null=True)
 
     if len(faces) < TH.min_cluster:

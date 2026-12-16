@@ -84,7 +84,12 @@ async def omar_get(
 
 async def fetch_usage(api_key: str, client: httpx.AsyncClient | None = None) -> dict[str, Any] | None:
     """GET /usage: {"plan", "status", "expires_at", "day": {...}, "minute": {...}} hoặc None khi không đọc được. Đọc giới hạn
-    của GÓI mỗi lượt nên nâng gói Omar thì cào nhanh/nhiều hơn mà không phải sửa gì. Dùng cho cả lượt cào và tab Omar."""
+    của GÓI mỗi lượt nên nâng gói Omar thì cào nhanh/nhiều hơn mà không phải sửa gì. Dùng cho cả lượt cào và tab Omar.
+
+    Args:
+        api_key: Khoá xác thực API.
+        client: Client thực hiện yêu cầu (mặc định `None`).
+    """
     url = f"{settings.omar_api_base_url.rstrip('/')}/usage"
 
     try:
@@ -194,7 +199,12 @@ def map_video(item: dict[str, Any]) -> dict[str, Any] | None:
 
 
 def map_comment(raw: dict[str, Any], *, parent_comment_id: str | None = None) -> dict[str, Any] | None:
-    """Một bình luận dạng gốc của TikTok -> tên trường TikTokCommentItem của spider-hub. None khi thiếu id."""
+    """Một bình luận dạng gốc của TikTok -> tên trường TikTokCommentItem của spider-hub. None khi thiếu id.
+
+    Args:
+        raw: Giá trị thô từ nguồn dữ liệu.
+        parent_comment_id: Mã định danh của `parent_comment` (mặc định `None`).
+    """
     cid = raw.get("cid")
 
     if not cid:

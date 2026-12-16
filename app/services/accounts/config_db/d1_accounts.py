@@ -83,6 +83,11 @@ def _account_row(raw: dict[str, Any]) -> dict[str, Any]:
 
 
 async def count_crawl_ready_accounts(platform: str) -> int:
+    """Đếm `crawl_ready_accounts`.
+
+    Args:
+        platform: Nền tảng có dữ liệu cần xử lý.
+    """
     stmt = (
         select(func.count().label("n"))
         .select_from(platform_accounts)
@@ -100,6 +105,7 @@ async def count_crawl_ready_accounts(platform: str) -> int:
 
 
 async def record_account_event(account: dict[str, Any], event: str, **details: Any) -> None:
+    """Ghi nhận `account_event`."""
     key = str(account.get("email") or account.get("account_id") or "").strip().lower()
 
     try:
@@ -117,6 +123,7 @@ async def record_account_event(account: dict[str, Any], event: str, **details: A
 
 
 async def list_accounts(platform: str | None = None, *, with_secrets: bool = True) -> list[dict[str, Any]]:
+    """Liệt kê các tài khoản."""
     stmt = select(*_ACCOUNT_COLUMNS)
     stmt = stmt.where(_A.platform == platform).order_by(_A.id) if platform else stmt.order_by(_A.platform, _A.id)
     rows = [_account_row(r) for r in await _run(stmt)]
@@ -132,6 +139,14 @@ async def list_accounts(platform: str | None = None, *, with_secrets: bool = Tru
 
 
 async def get_account(account_id: int) -> dict[str, Any] | None:
+    """Lấy tài khoản.
+
+    Args:
+        account_id: Mã định danh tài khoản.
+
+    Returns:
+        Bản ghi đã xử lý hoặc `None` khi không tạo được kết quả.
+    """
     rows = await _run(select(*_ACCOUNT_COLUMNS).where(_A.id == account_id))
 
     return _account_row(rows[0]) if rows else None
@@ -147,6 +162,11 @@ def _account_values(fields: dict[str, Any]) -> dict[str, Any]:
 
 
 async def create_account(fields: dict[str, Any]) -> dict[str, Any]:
+    """Tạo tài khoản.
+
+    Args:
+        fields: Các trường dữ liệu kèm theo.
+    """
     now = now_text()
     stmt = (
         insert(platform_accounts)
@@ -158,6 +178,12 @@ async def create_account(fields: dict[str, Any]) -> dict[str, Any]:
 
 
 async def update_account(account_id: int, fields: dict[str, Any]) -> dict[str, Any]:
+    """Cập nhật tài khoản.
+
+    Args:
+        account_id: Mã định danh tài khoản.
+        fields: Các trường dữ liệu kèm theo.
+    """
     values = _account_values(fields)
 
     if not values:
@@ -178,6 +204,12 @@ async def update_account(account_id: int, fields: dict[str, Any]) -> dict[str, A
 
 
 async def update_account_check_result(account_id: int, *, status: str) -> dict[str, Any]:
+    """Cập nhật `account_check_result`.
+
+    Args:
+        account_id: Mã định danh tài khoản.
+        status: Trạng thái cần xử lý.
+    """
     still_dead = and_(
         _A.last_check_status.is_("dead"),
         or_(_A.last_checked_at.is_(None), _A.updated_at.is_(None), _A.last_checked_at >= _A.updated_at),
@@ -200,6 +232,18 @@ async def update_account_check_result(account_id: int, *, status: str) -> dict[s
 
 
 async def set_account_enabled(account_id: int, enabled: bool) -> dict[str, Any]:
+    """Bật hoặc tắt tài khoản theo yêu cầu quản trị.
+
+    Args:
+        account_id: Mã tài khoản trong bảng platform_accounts.
+        enabled: Bật lại sẽ đặt trạng thái hoạt động và xoá thời gian nghỉ cùng bộ đếm lỗi.
+
+    Returns:
+        Bản ghi tài khoản sau khi cập nhật.
+
+    Raises:
+        NotFoundError: Khi tài khoản đã bị xoá hoặc mã không tồn tại.
+    """
     values: dict[str, Any] = {"enabled": int(enabled)}
 
     if enabled:
@@ -217,6 +261,11 @@ async def set_account_enabled(account_id: int, enabled: bool) -> dict[str, Any]:
 
 
 async def delete_account(account_id: int) -> None:
+    """Xoá tài khoản.
+
+    Args:
+        account_id: Mã định danh tài khoản.
+    """
     account = await get_account(account_id)
 
     if account is not None:
@@ -283,6 +332,11 @@ def _proxy_values(fields: dict[str, Any]) -> dict[str, Any]:
 
 
 async def list_proxies(platform: str | None = None) -> list[dict[str, Any]]:
+    """Liệt kê `proxies`.
+
+    Args:
+        platform: Nền tảng có dữ liệu cần xử lý (mặc định `None`).
+    """
     source = platform_proxies.outerjoin(proxy_providers, _V.key == _P.provider_key)
     stmt = select(
         *_PROXY_COLUMNS, _V.last_used_at.label("provider_last_used_at"), _V.last_status.label("provider_last_status")
@@ -293,12 +347,25 @@ async def list_proxies(platform: str | None = None) -> list[dict[str, Any]]:
 
 
 async def get_proxy(proxy_id: int) -> dict[str, Any] | None:
+    """Lấy proxy.
+
+    Args:
+        proxy_id: Mã định danh proxy.
+
+    Returns:
+        Bản ghi đã xử lý hoặc `None` khi không tạo được kết quả.
+    """
     rows = await _run(select(*_PROXY_COLUMNS).where(_P.id == proxy_id))
 
     return _proxy_row(rows[0]) if rows else None
 
 
 async def create_proxy(fields: dict[str, Any]) -> dict[str, Any]:
+    """Tạo proxy.
+
+    Args:
+        fields: Các trường dữ liệu kèm theo.
+    """
     now = now_text()
     stmt = (
         insert(platform_proxies)
@@ -310,6 +377,12 @@ async def create_proxy(fields: dict[str, Any]) -> dict[str, Any]:
 
 
 async def update_proxy(proxy_id: int, fields: dict[str, Any]) -> dict[str, Any]:
+    """Cập nhật proxy.
+
+    Args:
+        proxy_id: Mã định danh proxy.
+        fields: Các trường dữ liệu kèm theo.
+    """
     values = _proxy_values(fields)
 
     if not values:
@@ -331,6 +404,11 @@ async def update_proxy(proxy_id: int, fields: dict[str, Any]) -> dict[str, Any]:
 
 
 async def delete_proxy(proxy_id: int) -> None:
+    """Xoá proxy.
+
+    Args:
+        proxy_id: Mã định danh proxy.
+    """
     if not await _run(delete(platform_proxies).where(_P.id == proxy_id).returning(_P.id)):
         raise NotFoundError(f"Proxy {proxy_id} not found", error_code="proxy_not_found", params={"proxy_id": proxy_id})
 
@@ -348,6 +426,7 @@ def _provider_row(raw: dict[str, Any]) -> dict[str, Any]:
 
 
 async def list_proxy_providers() -> list[dict[str, Any]]:
+    """Liệt kê `proxy_providers`."""
     count = select(func.count()).where(_P.provider_key == _V.key).correlate(proxy_providers).scalar_subquery()
     rows = await _run(select(*_PROVIDER_COLUMNS, count.label("proxy_count")).order_by(_V.key))
 
@@ -355,6 +434,7 @@ async def list_proxy_providers() -> list[dict[str, Any]]:
 
 
 async def upsert_proxy_provider(key: str, *, api_url: str, token: str | None) -> dict[str, Any]:
+    """Thêm mới hoặc cập nhật `proxy_provider`."""
     now = now_text()
     fields: dict[str, Any] = {"api_url": api_url}
 

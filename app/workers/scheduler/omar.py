@@ -22,6 +22,7 @@ _OMAR_ROUND_KEY = f"{KEY_PREFIX}omar_round:last_hour"
 
 
 async def _run_omar_round(trigger: str) -> None:
+    """Chạy `omar_round`."""
     try:
         await run_omar_round_tracked(trigger)
     except Exception as exc:  # noqa: BLE001 - lượt lỗi chỉ để giờ sau chạy lại
@@ -31,6 +32,7 @@ async def _run_omar_round(trigger: str) -> None:
 async def _enqueue_weekly_comments(week: str) -> None:
     # Chạy nền: xếp hàng bình luận tuần mất lâu hơn một tick (một truy vấn D1 mỗi hashtag) - chạy trong tick thì bị cắt và
     # chặn luôn việc mở lượt Omar (lỗi 2026-10-12).
+    """Đưa vào hàng đợi `weekly_comments`."""
     try:
         await comments.enqueue_weekly_job(week=week)
     except Exception as exc:  # noqa: BLE001 - khoá hết hạn sau 15 phút, tick sau thử lại
@@ -88,6 +90,7 @@ async def omar_tick() -> None:
 
 
 async def _run_hashtag_stats() -> None:
+    """Chạy `hashtag_stats`."""
     try:
         await tiktok_hashtag_stats.snapshot_all()
     except Exception as exc:  # noqa: BLE001 - bản chụp hôm nay hỏng thì ngày mai chụp lại

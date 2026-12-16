@@ -65,7 +65,12 @@ async def _empty() -> dict:
 
 async def _web_page(movie_id: str, params: GoogleNewsRequest) -> dict | None:
     """Một trang kết quả web (SearXNG tự host, hoặc SerpApi). None khi lỗi (SearXNG không chạy, hết quota, quá giờ): khi đó
-    chỉ ngừng lật phần kết quả web, phần tin báo (Google News RSS, miễn phí) vẫn lật tiếp."""
+    chỉ ngừng lật phần kết quả web, phần tin báo (Google News RSS, miễn phí) vẫn lật tiếp.
+
+    Args:
+        movie_id: Mã định danh phim.
+        params: Các tham số kèm theo.
+    """
 
     try:
         return await google_news.search_web(params)
@@ -76,7 +81,11 @@ async def _web_page(movie_id: str, params: GoogleNewsRequest) -> dict | None:
 
 
 def _has_next(data: dict) -> bool:
-    """Còn trang kế tiếp (SerpApi, hoặc RSS còn bài - google_news.search_rss) thì mới đáng gọi tiếp."""
+    """Còn trang kế tiếp (SerpApi, hoặc RSS còn bài - google_news.search_rss) thì mới đáng gọi tiếp.
+
+    Returns:
+        `True` khi điều kiện được thoả mãn, `False` trong trường hợp còn lại.
+    """
     pagination = data.get("serpapi_pagination") or {}
 
     return bool(pagination.get("next_link"))

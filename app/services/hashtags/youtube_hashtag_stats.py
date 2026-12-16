@@ -30,7 +30,12 @@ _DAY_KEY = "youtube_hashtag_stats:day"
 
 
 async def snapshot_all(now: datetime | None = None, pause_seconds: float = PAUSE_SECONDS) -> dict[str, int]:
-    """Chụp tổng video / kênh YouTube của mọi hashtag phim. Hashtag YouTube không có trang (hoặc không đọc được số) thì bỏ qua."""
+    """Chụp tổng video / kênh YouTube của mọi hashtag phim. Hashtag YouTube không có trang (hoặc không đọc được số) thì bỏ qua.
+
+    Args:
+        now: Thời điểm dùng làm mốc để tính toán (mặc định `None`).
+        pause_seconds: Số giây dùng cho của `pause` (mặc định `PAUSE_SECONDS`).
+    """
     moment = (now or datetime.now(tz=UTC)).astimezone(VN_TZ)
     day, captured_at = moment.date().isoformat(), datetime.now(tz=UTC).isoformat()
     keywords = [k for k in await get_enabled_keywords(platform="tiktok") if str(k["keyword"]).startswith("#")]
@@ -65,7 +70,11 @@ async def snapshot_all(now: datetime | None = None, pause_seconds: float = PAUSE
 
 
 async def snapshot_due(now: datetime) -> bool:
-    """Đến giờ chụp của hôm nay và chưa chụp (khoá Redis theo ngày nên restart không chụp lặp)."""
+    """Đến giờ chụp của hôm nay và chưa chụp (khoá Redis theo ngày nên restart không chụp lặp).
+
+    Args:
+        now: Thời điểm dùng làm mốc để tính toán.
+    """
 
     if now.hour < SNAPSHOT_FROM_HOUR:
         return False

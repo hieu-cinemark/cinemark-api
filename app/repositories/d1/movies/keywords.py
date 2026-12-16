@@ -24,7 +24,16 @@ async def get_or_create_keyword(movie_id: str, platform: str, keyword: str) -> d
     """Dùng cho luồng "gõ từ khoá mới" ngay trên dashboard (form kích hoạt crawl) - tìm
     dòng (movie_id, platform, keyword) đã có trước (bộ ba đó có unique index - xem
     src/db/schema.ts của cinemark-scraper) để gửi lặp lại hoặc đua với một tab khác chỉ
-    trả về cùng dòng đó thay vì lỗi ràng buộc."""
+    trả về cùng dòng đó thay vì lỗi ràng buộc.
+
+    Args:
+        movie_id: Mã định danh phim.
+        platform: Nền tảng có dữ liệu cần xử lý.
+        keyword: Từ khoá cần xử lý.
+
+    Returns:
+        Bản ghi đã xử lý hoặc `None` khi không tạo được kết quả.
+    """
     existing = await d1_exec(
         select(*KEYWORD_ROW)
         .select_from(KEYWORD_JOIN)
@@ -85,7 +94,11 @@ async def enable_keyword(keyword_id: str, enabled: bool) -> None:
 
 
 async def movie_of_keyword(keyword_id: str) -> dict[str, Any] | None:
-    """Thông tin phim (MOVIE_CONTEXT_FIELDS) của phim sở hữu từ khoá; None khi không có hoặc D1 lỗi."""
+    """Thông tin phim (MOVIE_CONTEXT_FIELDS) của phim sở hữu từ khoá; None khi không có hoặc D1 lỗi.
+
+    Args:
+        keyword_id: Mã định danh từ khoá.
+    """
     rows = await d1_exec(
         select(*(movies.c[f] for f in MOVIE_CONTEXT_FIELDS))
         .select_from(KEYWORD_JOIN)
@@ -100,7 +113,11 @@ async def list_keywords(platform: str) -> list[dict[str, Any]]:
     """Mọi từ khoá đang bật của nền tảng này, kèm tên phim - cấp dữ liệu cho ô chọn từ khoá
     trên dashboard (GET /<platform>/keywords) để một lần kích hoạt crawl tay có thể nhắm
     vào một từ khoá thay vì "mọi từ khoá đang bật của nền tảng này" (xem
-    get_enabled_keywords bên dưới, vẫn dùng cho trường hợp chạy hàng loạt đó)."""
+    get_enabled_keywords bên dưới, vẫn dùng cho trường hợp chạy hàng loạt đó).
+
+    Args:
+        platform: Nền tảng có dữ liệu cần xử lý.
+    """
     rows = await d1_exec(
         select(*KEYWORD_ROW)
         .select_from(KEYWORD_JOIN)
@@ -120,7 +137,11 @@ async def get_keyword(keyword_id: str, platform: str, *, include_disabled: bool 
     khớp ở đây.
 
     include_disabled=True (ingest): nhận cả từ khoá đã tắt - bài đang trên đường về khi keyword_yield/người dùng vừa tắt
-    từ khoá vẫn là bài thật của phim, trước đây bị bỏ với lý do unknown_keyword_id. Phim vẫn phải đang bật."""
+    từ khoá vẫn là bài thật của phim, trước đây bị bỏ với lý do unknown_keyword_id. Phim vẫn phải đang bật.
+
+    Returns:
+        Bản ghi đã xử lý hoặc `None` khi không tạo được kết quả.
+    """
     stmt = (
         select(
             *KEYWORD_ROW,
@@ -143,7 +164,12 @@ async def get_keyword(keyword_id: str, platform: str, *, include_disabled: bool 
 async def get_enabled_keywords(platform: str, movie_id: str | None = None) -> list[dict[str, Any]]:
     """Mọi từ khoá đang bật trên nền tảng đã cho (có thể giới hạn trong một phim) mà phim
     của nó cũng đang bật - dùng cho cả nút "chạy mọi từ khoá của một phim" lẫn lời gọi
-    cron hằng ngày của một nền tảng ("chạy mọi thứ của nền tảng này")."""
+    cron hằng ngày của một nền tảng ("chạy mọi thứ của nền tảng này").
+
+    Args:
+        platform: Nền tảng có dữ liệu cần xử lý.
+        movie_id: Mã định danh phim (mặc định `None`).
+    """
     stmt = (
         select(keywords.c.id, keywords.c.movie_id, keywords.c.platform, keywords.c.keyword)
         .select_from(KEYWORD_JOIN)

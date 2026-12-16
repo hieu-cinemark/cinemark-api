@@ -72,7 +72,12 @@ def is_running() -> bool:
 
 
 async def _candidates(platform: str, limit: int) -> list[dict[str, Any]]:
-    """Kênh `platform` cần hỏi follower (xem docstring module), nhiều bài nhất trước."""
+    """Kênh `platform` cần hỏi follower (xem docstring module), nhiều bài nhất trước.
+
+    Args:
+        platform: Nền tảng có dữ liệu cần xử lý.
+        limit: Số mục tối đa cần lấy hoặc xử lý.
+    """
     since = (datetime.now(tz=UTC) - timedelta(days=LOOKBACK_DAYS)).isoformat()
     fresh_after = (datetime.now(tz=UTC) - timedelta(days=REFRESH_DAYS)).isoformat()
     p = posts_table.alias("p")
@@ -114,7 +119,13 @@ async def _candidates(platform: str, limit: int) -> list[dict[str, Any]]:
 
 async def _upsert(platform: str, rows: list[dict[str, Any]], now: str) -> None:
     """rows: {handle, name, followers}. Không tìm thấy (followers None) vẫn ghi followers_at để không hỏi lại tới lượt
-    REFRESH_DAYS sau; follower nhập tay (followers_source='manual') không bao giờ bị ghi đè."""
+    REFRESH_DAYS sau; follower nhập tay (followers_source='manual') không bao giờ bị ghi đè.
+
+    Args:
+        platform: Nền tảng có dữ liệu cần xử lý.
+        rows: Danh sách bản ghi nguồn.
+        now: Thời điểm dùng làm mốc để tính toán.
+    """
     t = channel_profiles
 
     for start in range(0, len(rows), 200):
@@ -140,6 +151,11 @@ async def _upsert(platform: str, rows: list[dict[str, Any]], now: str) -> None:
 
 
 async def _fetch_profile(client: httpx.AsyncClient, api_key: str, handle: str) -> dict[str, Any] | None:
+    """Lấy hồ sơ.
+
+    Returns:
+        Bản ghi đã xử lý hoặc `None` khi không tạo được kết quả.
+    """
     base = settings.omar_api_base_url.rstrip("/")
 
     for attempt in range(3):
@@ -169,7 +185,11 @@ async def _fetch_profile(client: httpx.AsyncClient, api_key: str, handle: str) -
 
 
 async def refresh_followers(limit: int = MAX_PER_RUN) -> dict[str, int]:
-    """Một lượt: hỏi follower cho tối đa `limit` kênh TikTok, ghi channel_profiles."""
+    """Một lượt: hỏi follower cho tối đa `limit` kênh TikTok, ghi channel_profiles.
+
+    Args:
+        limit: Số mục tối đa cần lấy hoặc xử lý (mặc định `MAX_PER_RUN`).
+    """
     global _running
 
     if _running:

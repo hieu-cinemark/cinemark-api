@@ -51,7 +51,11 @@ class NoEmbeddingsError(Exception):
 
 
 def load_vectors(movie_id: str) -> tuple[list[str], np.ndarray]:
-    """Đọc embedding bình luận của phim, chuẩn hoá độ dài. Raise NoEmbeddingsError khi phim chưa có embedding nào."""
+    """Đọc embedding bình luận của phim, chuẩn hoá độ dài. Raise NoEmbeddingsError khi phim chưa có embedding nào.
+
+    Args:
+        movie_id: Mã định danh phim.
+    """
     conn = sqlite3.connect(f"file:{DB_PATH}?mode=ro", uri=True)
     rows = conn.execute(
         "SELECT comment_id, embedding FROM comment_embeddings WHERE movie_id = ?", (movie_id,)
@@ -64,7 +68,14 @@ def load_vectors(movie_id: str) -> tuple[list[str], np.ndarray]:
 
 
 def has_content(message: str | None) -> bool:
-    """Câu đủ nội dung để gom: không phải tag/icon/tiếng cười và có ít nhất MIN_WORDS chữ."""
+    """Câu đủ nội dung để gom: không phải tag/icon/tiếng cười và có ít nhất MIN_WORDS chữ.
+
+    Args:
+        message: Nội dung thông điệp.
+
+    Returns:
+        `True` khi điều kiện được thoả mãn, `False` trong trường hợp còn lại.
+    """
     if rule_sentiment(message) is not None:
         return False
     words = [
@@ -76,7 +87,11 @@ def has_content(message: str | None) -> bool:
 
 
 async def comment_details(movie_id: str) -> dict[str, dict[str, Any]]:
-    """Bình luận gốc của các bài liên quan, không phải bài trend, của phim - đọc theo từng nhóm bài qua index post_id."""
+    """Bình luận gốc của các bài liên quan, không phải bài trend, của phim - đọc theo từng nhóm bài qua index post_id.
+
+    Args:
+        movie_id: Mã định danh phim.
+    """
     p = posts_table.alias("p")
     stmt = select(p.c.id).where(
         p.c.movie_id == movie_id,

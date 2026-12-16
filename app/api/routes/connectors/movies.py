@@ -22,6 +22,7 @@ _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
 def _check_released_at(value: str | None) -> None:
+    """Kiểm tra `released_at`."""
     if value and not _DATE.match(value.strip()):
         raise ValidationError("Release date must be YYYY-MM-DD", error_code="release_date_invalid")
 
@@ -35,6 +36,11 @@ async def movies() -> list[MovieOut]:
 
 @router.post("", response_model=MovieOut)
 async def create(payload: MovieCreate) -> MovieOut:
+    """Tạo bản ghi phim từ dữ liệu do client gửi.
+
+    Args:
+        payload: Dữ liệu được chuyển cho thao tác.
+    """
     if not payload.title.strip():
         raise ValidationError("Title must not be empty", error_code="movie_title_empty")
     _check_released_at(payload.released_at)
@@ -48,6 +54,12 @@ async def create(payload: MovieCreate) -> MovieOut:
 
 @router.patch("/{movie_id}", response_model=MovieOut)
 async def patch(movie_id: str, payload: MovieUpdate) -> MovieOut:
+    """Cập nhật các trường của phim có trong yêu cầu.
+
+    Args:
+        movie_id: Mã định danh phim.
+        payload: Dữ liệu được chuyển cho thao tác.
+    """
     fields = payload.model_dump(exclude_unset=True)
 
     if "released_at" in fields:
@@ -65,6 +77,11 @@ async def patch(movie_id: str, payload: MovieUpdate) -> MovieOut:
 
 @router.delete("/{movie_id}")
 async def delete(movie_id: str) -> dict[str, bool]:
+    """Xoá bản ghi phim theo mã định danh.
+
+    Args:
+        movie_id: Mã định danh phim.
+    """
     result = await disable_movie(movie_id)
 
     if result is None:
@@ -81,7 +98,11 @@ async def generate_report(movie_id: str) -> dict[str, str]:
     """Nút "Tạo report" bấm tay (xem MoviesTable của spider-hub-dashboard) - chạy đúng logic theo từng phim như lượt quét
     hằng ngày của scripts/jobs/social_topic_reports.py, cho một phim, khi cần. Chỉ xếp job vào hàng đợi Redis rồi trả về
     ngay (xem app.services.reports.report_queue); tiến trình scheduler mới là nơi chạy, nên restart API không mất job.
-    GET .../generate-report là cách dashboard hỏi định kỳ kết quả queued/running/done/failed."""
+    GET .../generate-report là cách dashboard hỏi định kỳ kết quả queued/running/done/failed.
+
+    Args:
+        movie_id: Mã định danh phim.
+    """
     movie = await get_movie_for_report(movie_id)
 
     if movie is None:
@@ -93,7 +114,11 @@ async def generate_report(movie_id: str) -> dict[str, str]:
 
 @router.get("/{movie_id}/generate-report")
 async def get_generate_report_status(movie_id: str) -> dict[str, str | None]:
-    """Dashboard gọi định kỳ sau khi POST ở trên; trạng thái đọc từ Redis (key report_job:<movie_id>)."""
+    """Dashboard gọi định kỳ sau khi POST ở trên; trạng thái đọc từ Redis (key report_job:<movie_id>).
+
+    Args:
+        movie_id: Mã định danh phim.
+    """
     job = await get_report_job(movie_id)
 
     if job is None:

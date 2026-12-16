@@ -90,6 +90,7 @@ async def top_comments(post_ids: list[str]) -> list[str]:
 
 
 def build_text(movie: dict[str, Any], scene: dict[str, Any], comments: list[str]) -> str:
+    """Dựng văn bản."""
     samples = json.loads(scene["samples"] or "[]")
     lines = [
         f"Phim: {movie.get('title')}",
@@ -105,7 +106,11 @@ def build_text(movie: dict[str, Any], scene: dict[str, Any], comments: list[str]
 
 
 def parse_scene_reply(raw: str) -> dict[str, Any] | None:
-    """Lấy object JSON từ câu trả lời của AI (có thể kèm chữ thừa quanh); không đọc được thì trả None."""
+    """Lấy object JSON từ câu trả lời của AI (có thể kèm chữ thừa quanh); không đọc được thì trả None.
+
+    Args:
+        raw: Giá trị thô từ nguồn dữ liệu.
+    """
     try:
         parsed = parse_json_response(raw)
     except json.JSONDecodeError:

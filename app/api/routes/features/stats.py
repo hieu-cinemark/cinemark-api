@@ -22,6 +22,7 @@ from app.repositories.d1.movies.overview import (
     get_post_timeseries,
 )
 from app.repositories.d1.posts.posts import post_repo
+from app.repositories.stats.hourly import get_hourly_counts, get_ingest_funnel
 from app.schemas.stats import (
     Comment,
     CommentPage,
@@ -36,7 +37,6 @@ from app.schemas.stats import (
     TimeseriesPoint,
 )
 from app.services.stats.cache import cached_rows
-from app.services.stats.hourly import get_hourly_counts, get_ingest_funnel
 from app.services.stats.rollup.movie_series import movie_totals
 
 router = APIRouter(prefix="/stats", tags=["stats"])
@@ -134,6 +134,7 @@ async def posts(
     # frontend và không dùng được keyset (xem docstring của list_posts_cursor) - vẫn dùng
     # đường offset của list_posts, thực tế luôn là offset=0 (useTopPostsByKeyword/
     # useTopPostsByMovie lấy một lô cố định, không bao giờ phân trang tiếp).
+    """Truy vấn danh sách bài viết cho trang thống kê."""
     if sort == "engagement":
         rows, _total = await post_repo.list_posts(
             platform=platform,
@@ -176,6 +177,7 @@ async def comments(
     cursor: str | None = Query(default=None),
     limit: int = Query(default=50, ge=1, le=200),
 ) -> CommentPage:
+    """Truy vấn danh sách bình luận cho trang thống kê."""
     label = sentiment if sentiment in {"positive", "negative", "neutral"} else None
     rows, next_cursor = await comment_repo.list_all_comments_cursor(
         platform=platform, movie_id=movie_id, keyword_id=keyword_id, sentiment=label, cursor=cursor, limit=limit

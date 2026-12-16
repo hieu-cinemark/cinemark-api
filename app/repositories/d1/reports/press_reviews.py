@@ -16,6 +16,11 @@ _CLEAR_ANALYSIS = dict.fromkeys(
 
 
 async def load(movie_id: str) -> dict | None:
+    """Đọc dữ liệu bài điểm báo dùng trong báo cáo.
+
+    Args:
+        movie_id: Mã định danh phim.
+    """
     with d1_strict():
         rows = await d1_exec(select(press).where(press.c.movie_id == movie_id).limit(1))
 

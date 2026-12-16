@@ -44,6 +44,7 @@ def _keyword_row(row: dict[str, Any]) -> dict[str, Any]:
 
 
 async def list_filter_keywords(category: str | None) -> list[dict[str, Any]]:
+    """Liệt kê `filter_keywords`."""
     stmt = (
         select(*_FK).where(_FK.category == category).order_by(_FK.id)
         if category
@@ -54,6 +55,11 @@ async def list_filter_keywords(category: str | None) -> list[dict[str, Any]]:
 
 
 async def create_filter_keyword(fields: dict[str, Any]) -> dict[str, Any]:
+    """Tạo `filter_keyword`.
+
+    Args:
+        fields: Các trường dữ liệu kèm theo.
+    """
     category, keyword = fields.get("category"), fields.get("keyword")
 
     if await _run(select(_FK.id).where(_FK.category == category, _FK.keyword == keyword)):
@@ -77,6 +83,12 @@ async def create_filter_keyword(fields: dict[str, Any]) -> dict[str, Any]:
 
 
 async def update_filter_keyword(keyword_id: int, fields: dict[str, Any]) -> dict[str, Any]:
+    """Cập nhật `filter_keyword`.
+
+    Args:
+        keyword_id: Mã định danh từ khoá.
+        fields: Các trường dữ liệu kèm theo.
+    """
     values = {k: fields[k] for k in ("keyword", "category", "enabled") if k in fields}
 
     if not values:
@@ -107,6 +119,11 @@ async def update_filter_keyword(keyword_id: int, fields: dict[str, Any]) -> dict
 
 
 async def delete_filter_keyword(keyword_id: int) -> None:
+    """Xoá `filter_keyword`.
+
+    Args:
+        keyword_id: Mã định danh từ khoá.
+    """
     if not await _run(delete(filter_keywords).where(_FK.id == keyword_id).returning(_FK.id)):
         raise NotFoundError(
             f"Filter keyword {keyword_id} not found",
@@ -130,6 +147,11 @@ _CS_COLUMNS = (
 
 
 def _crawl_schedule_row(row: dict[str, Any]) -> dict[str, Any]:
+    """Thu thập `schedule_row`.
+
+    Args:
+        row: Một bản ghi nguồn.
+    """
     return {
         **row,
         "enabled": bool(row["enabled"]),
@@ -141,10 +163,12 @@ def _crawl_schedule_row(row: dict[str, Any]) -> dict[str, Any]:
 
 
 async def list_crawl_schedules() -> list[dict[str, Any]]:
+    """Liệt kê `crawl_schedules`."""
     return [_crawl_schedule_row(r) for r in await _run(select(*_CS_COLUMNS).order_by(_CS.platform))]
 
 
 async def ensure_default_crawl_schedules(platforms: set[str]) -> None:
+    """Bổ sung lịch mặc định cho các lượt thu thập bài còn thiếu lịch."""
     for platform in platforms:
         await _run(
             insert(crawl_schedules)
@@ -156,6 +180,7 @@ async def ensure_default_crawl_schedules(platforms: set[str]) -> None:
 async def upsert_crawl_schedule(
     platform: str, *, run_time: str, enabled: bool, nurture_before: bool, nurture_after: bool
 ) -> dict[str, Any]:
+    """Thêm mới hoặc cập nhật `crawl_schedule`."""
     now = _now()
     stmt = insert(crawl_schedules).values(
         platform=platform,
@@ -175,6 +200,7 @@ async def upsert_crawl_schedule(
 
 
 async def mark_crawl_schedule_triggered(platform: str, triggered_date: str) -> None:
+    """Đánh dấu `crawl_schedule_triggered`."""
     await _run(update(crawl_schedules).where(_CS.platform == platform).values(last_triggered_date=str(triggered_date)))
 
 
@@ -195,10 +221,12 @@ def _comment_schedule_row(row: dict[str, Any]) -> dict[str, Any]:
 
 
 async def list_comment_crawl_schedules() -> list[dict[str, Any]]:
+    """Liệt kê `comment_crawl_schedules`."""
     return [_comment_schedule_row(r) for r in await _run(select(*_CC_COLUMNS).order_by(_CC.platform))]
 
 
 async def ensure_default_comment_crawl_schedules(platforms: set[str]) -> None:
+    """Bổ sung lịch mặc định cho các lượt thu thập bình luận còn thiếu lịch."""
     for platform in platforms:
         await _run(
             insert(comment_crawl_schedules)
@@ -208,6 +236,7 @@ async def ensure_default_comment_crawl_schedules(platforms: set[str]) -> None:
 
 
 async def mark_comment_crawl_schedule_triggered(platform: str, triggered_at: str) -> None:
+    """Đánh dấu `comment_crawl_schedule_triggered`."""
     await _run(
         update(comment_crawl_schedules)
         .where(_CC.platform == platform)
@@ -216,6 +245,7 @@ async def mark_comment_crawl_schedule_triggered(platform: str, triggered_at: str
 
 
 async def upsert_comment_crawl_schedule(platform: str, *, run_time: str, enabled: bool, top_n: int) -> dict[str, Any]:
+    """Thêm mới hoặc cập nhật `comment_crawl_schedule`."""
     now = _now()
     stmt = insert(comment_crawl_schedules).values(
         platform=platform, run_time=run_time, enabled=int(enabled), top_n=top_n, updated_at=now
@@ -232,6 +262,7 @@ async def upsert_comment_crawl_schedule(platform: str, *, run_time: str, enabled
 
 
 async def get_cleanup_settings() -> dict[str, Any]:
+    """Lấy `cleanup_settings`."""
     rows = await _run(
         select(cleanup_settings.c.settings, cleanup_settings.c.updated_at).where(cleanup_settings.c.id == 1)
     )
@@ -257,6 +288,7 @@ async def upsert_cleanup_settings(values: dict[str, Any]) -> dict[str, Any]:
 
 
 async def record_cleanup_run_start(*, dry_run: bool, triggered_by: str) -> int:
+    """Ghi nhận `cleanup_run_start`."""
     stmt = (
         insert(cleanup_run_history)
         .values(started_at=_now(), dry_run=int(dry_run), triggered_by=triggered_by)
@@ -267,6 +299,7 @@ async def record_cleanup_run_start(*, dry_run: bool, triggered_by: str) -> int:
 
 
 async def record_cleanup_run_finish(run_id: int, *, summary: dict[str, Any], error: str | None = None) -> None:
+    """Ghi nhận `cleanup_run_finish`."""
     await _run(
         update(cleanup_run_history)
         .where(cleanup_run_history.c.id == run_id)
@@ -283,6 +316,11 @@ async def record_cleanup_run_finish(run_id: int, *, summary: dict[str, Any], err
 
 
 async def list_cleanup_run_history(limit: int) -> list[dict[str, Any]]:
+    """Liệt kê `cleanup_run_history`.
+
+    Args:
+        limit: Số mục tối đa cần lấy hoặc xử lý.
+    """
     c = cleanup_run_history.c
     rows = await _run(
         select(
@@ -317,6 +355,7 @@ async def list_cleanup_run_history(limit: int) -> list[dict[str, Any]]:
 
 
 async def get_discovery_settings() -> dict[str, Any]:
+    """Lấy `discovery_settings`."""
     rows = await _run(
         select(discovery_settings.c.enabled, discovery_settings.c.updated_at).where(discovery_settings.c.id == 1)
     )
@@ -328,6 +367,7 @@ async def get_discovery_settings() -> dict[str, Any]:
 
 
 async def set_discovery_enabled(enabled: bool) -> dict[str, Any]:
+    """Đặt `discovery_enabled`."""
     now = _now()
     stmt = insert(discovery_settings).values(id=1, enabled=int(enabled), updated_at=now)
     stmt = stmt.on_conflict_do_update(
@@ -339,6 +379,11 @@ async def set_discovery_enabled(enabled: bool) -> dict[str, Any]:
 
 
 async def get_omar_api_settings() -> dict[str, Any] | None:
+    """Lấy `omar_api_settings`.
+
+    Returns:
+        Bản ghi đã xử lý hoặc `None` khi không tạo được kết quả.
+    """
     c = omar_api_settings.c
     rows = await _run(
         select(c.api_key, c.requests_per_minute, c.daily_requests, c.concurrency, c.updated_at).where(c.id == 1)
@@ -348,6 +393,7 @@ async def get_omar_api_settings() -> dict[str, Any] | None:
 
 
 async def set_omar_limits(changes: dict[str, int]) -> None:
+    """Đặt `omar_limits`."""
     now = _now()
     stmt = insert(omar_api_settings).values(id=1, updated_at=now, **changes)
     await _run(
@@ -358,6 +404,11 @@ async def set_omar_limits(changes: dict[str, int]) -> None:
 
 
 async def upsert_omar_api_key(api_key: str) -> dict[str, Any]:
+    """Thêm mới hoặc cập nhật khoá `omar_api`.
+
+    Args:
+        api_key: Khoá xác thực API.
+    """
     now = _now()
     stmt = insert(omar_api_settings).values(id=1, api_key=api_key, updated_at=now)
     stmt = stmt.on_conflict_do_update(
@@ -369,12 +420,18 @@ async def upsert_omar_api_key(api_key: str) -> dict[str, Any]:
 
 
 async def get_external_api_key(name: str) -> str | None:
+    """Lấy khoá `external_api`.
+
+    Returns:
+        Chuỗi tìm được hoặc `None` khi không tạo được kết quả.
+    """
     rows = await _run(select(external_api_keys.c.api_key).where(external_api_keys.c.name == name))
 
     return (rows[0]["api_key"] or None) if rows else None
 
 
 async def set_external_api_key(name: str, api_key: str) -> None:
+    """Đặt khoá `external_api`."""
     stmt = insert(external_api_keys).values(name=name, api_key=api_key, updated_at=_now())
     await _run(
         stmt.on_conflict_do_update(

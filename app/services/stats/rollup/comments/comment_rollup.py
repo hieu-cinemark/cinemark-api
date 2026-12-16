@@ -20,7 +20,11 @@ _lock = asyncio.Lock()
 
 
 async def rebuild_days(days: list[str]) -> dict[str, int]:
-    """Tính lại lần lượt từng ngày; bỏ lượt nếu một lượt khác đang chạy (lượt đêm dài không chồng lên lượt 10 phút)."""
+    """Tính lại lần lượt từng ngày; bỏ lượt nếu một lượt khác đang chạy (lượt đêm dài không chồng lên lượt 10 phút).
+
+    Args:
+        days: Số ngày áp dụng.
+    """
 
     if _lock.locked():
         return {"skipped": 1}

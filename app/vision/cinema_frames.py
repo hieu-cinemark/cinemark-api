@@ -54,6 +54,7 @@ class CinemaFrameClassifier:
     lô, `classify` trả nhãn cho từng ảnh."""
 
     def __init__(self, batch_size: int = 32) -> None:
+        """Khởi tạo `CinemaFrameClassifier`."""
         import torch
         from transformers import AutoImageProcessor, SiglipVisionModel
 
@@ -75,6 +76,7 @@ class CinemaFrameClassifier:
         self._model = model.to(self.device).eval()
 
     def embed(self, images: list[Image.Image]) -> np.ndarray:
+        """Chuyển khung hình thành các vector đặc trưng."""
         torch = self._torch
         chunks = []
         with torch.no_grad():
@@ -88,6 +90,7 @@ class CinemaFrameClassifier:
         return np.concatenate(chunks).astype(np.float32) if chunks else np.zeros((0, self._coef.shape[1]), np.float32)
 
     def classify(self, images: list[Image.Image]) -> list[FrameLabel]:
+        """Dự đoán nhãn cho các khung hình đầu vào."""
         embeddings = self.embed(images)
         logits = embeddings @ self._coef.T + self._intercept
         logits -= logits.max(axis=1, keepdims=True)

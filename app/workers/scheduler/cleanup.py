@@ -16,6 +16,7 @@ _purge_running = False
 
 
 async def _run_purge(triggered_by: str) -> None:
+    """Chạy `purge`."""
     global _purge_running
 
     try:
@@ -38,6 +39,7 @@ def _start(triggered_by: str) -> bool:
 
 
 async def cleanup_tick() -> None:
+    """Kiểm tra lịch dọn dữ liệu và chạy lượt đến hạn."""
     if _purge_running:
         return
     # Tham số lưu trên dashboard ưu tiên hơn mặc định từ env (resolve_cleanup_settings).

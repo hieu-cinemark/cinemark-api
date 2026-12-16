@@ -83,6 +83,7 @@ async def omar_status() -> dict[str, Any]:
 
 @router.post("/run")
 async def omar_run() -> dict[str, bool]:
+    """Khởi chạy tác vụ thu thập dữ liệu qua Omar."""
     from app.workers.scheduler import trigger_omar_now
 
     # Bấm "Chạy ngay" là bỏ trạng thái dừng (vd. vừa nâng gói / đổi key) - lượt tự kiểm tra lại hạn mức.
@@ -131,6 +132,11 @@ async def omar_comment_keywords() -> dict[str, Any]:
 
 @router.put("/comments/keywords")
 async def omar_set_comment_keywords(payload: OmarCommentKeywordsRequest) -> dict[str, Any]:
+    """Cập nhật bộ từ khoá dùng để lọc bình luận từ Omar.
+
+    Args:
+        payload: Dữ liệu được chuyển cho thao tác.
+    """
     saved = await omar_comments.set_selected_keyword_ids(payload.keyword_ids)
 
     if payload.all_videos is not None:
@@ -143,7 +149,11 @@ async def omar_set_comment_keywords(payload: OmarCommentKeywordsRequest) -> dict
 async def omar_add_hashtag(payload: OmarHashtagRequest) -> dict[str, Any]:
     """Ô "Thêm hashtag" ở tab Omar: người dùng gõ hashtag cho một phim -> kiểm tra có video trên TikTok, tạo (hoặc bật lại)
     từ khoá TikTok, rồi cào ngay tới hết (omar_hashtag.crawl_hashtag_now). Spider TikTok và các lượt Omar sau dùng từ khoá
-    này như mọi từ khoá khác."""
+    này như mọi từ khoá khác.
+
+    Args:
+        payload: Dữ liệu được chuyển cho thao tác.
+    """
     tag = payload.hashtag.strip().lstrip("#").replace(" ", "")
 
     if len(tag) < 2:
@@ -208,7 +218,11 @@ async def omar_search_hashtags(q: str = Query(min_length=2, max_length=60)) -> d
 @router.post("/hashtags/{keyword_id}/recrawl")
 async def omar_recrawl_hashtag(keyword_id: str) -> dict[str, Any]:
     """Nút "Cào lại" trên từng dòng bảng tiến độ hashtag: bỏ con trỏ của hashtag và cào lại từ trang đầu ngay, độc lập với lượt
-    Omar đang chạy (nhịp theo omar_manual_requests_per_minute). started=False khi hashtag đang được cào riêng."""
+    Omar đang chạy (nhịp theo omar_manual_requests_per_minute). started=False khi hashtag đang được cào riêng.
+
+    Args:
+        keyword_id: Mã định danh từ khoá.
+    """
     keywords = await get_enabled_keywords(platform="tiktok")
     keyword = next((k for k in keywords if k["id"] == keyword_id and str(k["keyword"]).startswith("#")), None)
 

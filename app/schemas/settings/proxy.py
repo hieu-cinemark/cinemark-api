@@ -170,6 +170,7 @@ class ProxySettingsOut(BaseModel):
     updated_at: datetime | None = None
 
 
+# Cấu hình của nguồn proxy trả về cho trang cài đặt.
 class ProxyProviderOut(BaseModel):
     key: str
     # Link đổi IP của nguồn - có thể chứa placeholder {token} / {proxy} / {username} /

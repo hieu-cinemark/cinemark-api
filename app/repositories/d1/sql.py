@@ -79,6 +79,10 @@ def json_values(values: Iterable[Any]) -> Select:
 def json_rows(rows: Iterable[dict[str, Any]]) -> Any:
     """Bảng ảo từ một danh sách dict qua MỘT tham số JSON (json_each): `src.c.value.op("->>")("khoá")` lấy một trường.
     Dùng cho INSERT ... SELECT nhiều dòng một câu (insert().from_select) mà không vướng 100 tham số của D1. Lưu ý SQLite:
-    INSERT ... SELECT ... ON CONFLICT cần SELECT có WHERE (đặt `.where(true())` nếu không lọc gì) để khỏi nhầm cú pháp."""
+    INSERT ... SELECT ... ON CONFLICT cần SELECT có WHERE (đặt `.where(true())` nếu không lọc gì) để khỏi nhầm cú pháp.
+
+    Args:
+        rows: Danh sách bản ghi nguồn.
+    """
 
     return func.json_each(json.dumps(list(rows), ensure_ascii=False)).table_valued("value")

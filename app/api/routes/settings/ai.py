@@ -86,6 +86,7 @@ async def _ai_settings_out(row: dict) -> AiSettingsOut:
 
 @router.get("/ai", response_model=AiSettingsOut)
 async def get_ai_settings() -> AiSettingsOut:
+    """Lấy `ai_settings`."""
     row = await ai_config_db.get_ai_settings()
 
     return await _ai_settings_out(row)
@@ -93,7 +94,11 @@ async def get_ai_settings() -> AiSettingsOut:
 
 @router.put("/ai", response_model=AiSettingsOut)
 async def set_ai_settings(payload: AiSettingsUpdate) -> AiSettingsOut:
-    """Hai công tắc AI (gán nhãn & nhóm `enabled`; chatbot `chat_enabled`, không gửi thì giữ nguyên) và prompt theo từng task (chỉ lưu prompt khác default hiện tại). Nhà cung cấp và model chọn ở /ai/providers."""
+    """Hai công tắc AI (gán nhãn & nhóm `enabled`; chatbot `chat_enabled`, không gửi thì giữ nguyên) và prompt theo từng task (chỉ lưu prompt khác default hiện tại). Nhà cung cấp và model chọn ở /ai/providers.
+
+    Args:
+        payload: Dữ liệu được chuyển cho thao tác.
+    """
     from app.ai.prompts.defaults import AI_PROMPT_TASKS, default_system_prompts
     from app.ai.runtime import CHAT_ENABLED_CONFIG_KEY, invalidate_ai_runtime_cache
     from app.repositories.d1.config import d1_store
@@ -133,7 +138,11 @@ def _ai_provider_out(row: dict, active: str = "") -> AiProviderOut:
 @router.put("/ai/active", response_model=AiSettingsOut)
 async def set_active_ai_provider(payload: AiActiveProviderUpdate) -> AiSettingsOut:
     """Chọn nhà cung cấp cho MỌI lời gọi AI - cinemark-api, spider-hub (đọc D1) và Worker cinemark
-    (qua ai_runtime của D1) đều theo trong vòng một phút."""
+    (qua ai_runtime của D1) đều theo trong vòng một phút.
+
+    Args:
+        payload: Dữ liệu được chuyển cho thao tác.
+    """
     from app.ai.providers.client import invalidate_provider_cache
     from app.ai.runtime import invalidate_ai_runtime_cache
     from app.services.ops.ai_runtime_sync import sync_ai_runtime
@@ -220,7 +229,11 @@ async def delete_ai_provider(key: str) -> None:
 
 @router.post("/ai/models", response_model=AiModelsOut)
 async def list_ai_models(payload: AiModelsRequest) -> AiModelsOut:
-    """Danh sách model của một nhà cung cấp (GET {base_url}/models) để chọn ở form. api_key trống thì dùng key đã lưu của `key`."""
+    """Danh sách model của một nhà cung cấp (GET {base_url}/models) để chọn ở form. api_key trống thì dùng key đã lưu của `key`.
+
+    Args:
+        payload: Dữ liệu được chuyển cho thao tác.
+    """
     import httpx
 
     api_key = (payload.api_key or "").strip()

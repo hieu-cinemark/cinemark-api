@@ -176,7 +176,11 @@ async def round_status_full() -> dict[str, Any]:
 
 
 def is_running() -> bool:
-    """Có lượt Omar đang chạy trong tiến trình này không. Trả về True/False."""
+    """Có lượt Omar đang chạy trong tiến trình này không. Trả về True/False.
+
+    Returns:
+        `True` khi điều kiện được thoả mãn, `False` trong trường hợp còn lại.
+    """
 
     return bool(_round["running"])
 
@@ -243,6 +247,7 @@ class _OmarRound:
         spend: Budget,
         now: datetime,
     ) -> None:
+        """Khởi tạo `_OmarRound`."""
         self.client = client
         self.api_key = api_key
         self.redis = redis
@@ -263,12 +268,20 @@ class _OmarRound:
     # trạng thái chung
 
     def should_stop(self) -> bool:
-        """Lượt cần dừng chưa: có lệnh dừng từ dashboard hoặc đã bị halt (hết hạn mức, key sai). Trả về True/False."""
+        """Lượt cần dừng chưa: có lệnh dừng từ dashboard hoặc đã bị halt (hết hạn mức, key sai). Trả về True/False.
+
+        Returns:
+            `True` khi điều kiện được thoả mãn, `False` trong trường hợp còn lại.
+        """
 
         return _stop_requested or self.halted
 
     def halt(self, exc: OmarStop) -> None:
-        """Dừng cả lượt (hết hạn mức ngày, key sai...); chỉ ghi nhận lần đầu."""
+        """Dừng cả lượt (hết hạn mức ngày, key sai...); chỉ ghi nhận lần đầu.
+
+        Args:
+            exc: Ngoại lệ bắt được.
+        """
 
         if not self.halted:
             self.halted = True
@@ -276,7 +289,11 @@ class _OmarRound:
             log_stop(exc)
 
     def entry_of(self, keyword: dict[str, Any]) -> dict[str, Any]:
-        """Con trỏ/thông tin đã lưu của hashtag (dict rỗng nếu chưa có). Trả về dict."""
+        """Con trỏ/thông tin đã lưu của hashtag (dict rỗng nếu chưa có). Trả về dict.
+
+        Args:
+            keyword: Từ khoá cần xử lý.
+        """
 
         return self.state.get(keyword["id"]) or {}
 
@@ -292,12 +309,20 @@ class _OmarRound:
     # chọn hashtag
 
     def missing(self, keyword: dict[str, Any]) -> bool:
-        """Hashtag bị đánh dấu không có trên TikTok gần đây (chưa tới lúc kiểm tra lại) không. Trả về True/False."""
+        """Hashtag bị đánh dấu không có trên TikTok gần đây (chưa tới lúc kiểm tra lại) không. Trả về True/False.
+
+        Args:
+            keyword: Từ khoá cần xử lý.
+        """
 
         return (self.entry_of(keyword).get("missing_at") or "") >= self.missing_before
 
     def todo(self, keyword: dict[str, Any]) -> bool:
-        """Hashtag cần cào ở lượt này không: không bị missing, và chưa cào xong hoặc đã tới hạn cào lại. Trả về True/False."""
+        """Hashtag cần cào ở lượt này không: không bị missing, và chưa cào xong hoặc đã tới hạn cào lại. Trả về True/False.
+
+        Args:
+            keyword: Từ khoá cần xử lý.
+        """
         entry = self.entry_of(keyword)
 
         if self.missing(keyword):
@@ -315,12 +340,20 @@ class _OmarRound:
         chiếu trước; cào lại thì hashtag xong lâu nhất trước."""
 
         def deep_order(keyword: dict[str, Any]) -> tuple[bool, float, str]:
-            """Khoá sắp xếp hàng cần cào: chưa cào trang nào trước, rồi phim gần ngày chiếu, rồi theo id."""
+            """Khoá sắp xếp hàng cần cào: chưa cào trang nào trước, rồi phim gần ngày chiếu, rồi theo id.
+
+            Args:
+                keyword: Từ khoá cần xử lý.
+            """
             started = int(self.entry_of(keyword).get("pages") or 0) > 0
             return started, priority.get(keyword["movie_id"], 365.0), keyword["id"]
 
         def fresh_order(keyword: dict[str, Any]) -> str:
-            """Khoá sắp xếp hàng cào lại: hashtag xong lâu nhất trước."""
+            """Khoá sắp xếp hàng cào lại: hashtag xong lâu nhất trước.
+
+            Args:
+                keyword: Từ khoá cần xử lý.
+            """
             return self.entry_of(keyword).get("done_at") or ""
 
         deep_candidates = []
@@ -350,7 +383,11 @@ class _OmarRound:
     # gọi Omar
 
     async def refresh_info(self, keyword: dict[str, Any]) -> None:
-        """Tổng video / lượt xem của một hashtag (hashtag_info), làm mới mỗi settings.omar_hashtag_info_days ngày."""
+        """Tổng video / lượt xem của một hashtag (hashtag_info), làm mới mỗi settings.omar_hashtag_info_days ngày.
+
+        Args:
+            keyword: Từ khoá cần xử lý.
+        """
 
         if self.should_stop() or not self.spend.take():
             return
@@ -370,7 +407,13 @@ class _OmarRound:
     async def fetch(
         self, keyword: dict[str, Any], cursor: str, hashtag_id: str | None = None
     ) -> tuple[list[dict[str, Any]], str | None, str | None] | None:
-        """Một trang video của hashtag, đã map và publish lên Kafka; None khi trang lỗi (lượt sau thử lại đúng trang đó)."""
+        """Một trang video của hashtag, đã map và publish lên Kafka; None khi trang lỗi (lượt sau thử lại đúng trang đó).
+
+        Args:
+            keyword: Từ khoá cần xử lý.
+            cursor: Con trỏ để tiếp tục từ lần đọc trước.
+            hashtag_id: Mã định danh của `hashtag` (mặc định `None`).
+        """
 
         try:
             videos, next_cursor, hashtag_id = await fetch_page(
@@ -410,7 +453,11 @@ class _OmarRound:
     # cào từng trang
 
     def _entry_for_crawl(self, keyword_id: str) -> dict[str, Any]:
-        """Con trỏ của hashtag trong lượt này; hashtag đã xong và đến hạn cào lại thì bắt đầu từ đầu (giữ số liệu hashtag_info)."""
+        """Con trỏ của hashtag trong lượt này; hashtag đã xong và đến hạn cào lại thì bắt đầu từ đầu (giữ số liệu hashtag_info).
+
+        Args:
+            keyword_id: Mã định danh từ khoá.
+        """
         entry = self.entries.get(keyword_id)
 
         if entry is None:
@@ -429,7 +476,11 @@ class _OmarRound:
     async def crawl_page(self, keyword: dict[str, Any]) -> float | None:
         """MỘT trang của hashtag `keyword` (cào tới hết bằng nhiều lần gọi xen kẽ với hashtag khác - run_round_robin). Trả về
         số giây chờ trước trang kế, hoặc None khi hashtag xong / để đó tới lượt sau / hết ngân sách. Con trỏ lưu sau mỗi
-        trang nên lượt sau đi tiếp."""
+        trang nên lượt sau đi tiếp.
+
+        Args:
+            keyword: Từ khoá cần xử lý.
+        """
         keyword_id = keyword["id"]
 
         if keyword_id in manual_running:
@@ -552,6 +603,7 @@ class _OmarRound:
         self.stats["concurrency"] = workers
 
         def stop_or_spent() -> bool:
+            """Dừng `or_spent`."""
             return self.should_stop() or self.spend.exhausted
 
         comment_workers = max(1, workers // 2)
@@ -574,7 +626,11 @@ class _OmarRound:
 
 
 async def _load_state(redis: Any) -> dict[str, dict[str, Any]]:
-    """Con trỏ và thông tin từng hashtag đã lưu trong Redis (omar:hashtag_state); bản ghi hỏng bị bỏ qua."""
+    """Con trỏ và thông tin từng hashtag đã lưu trong Redis (omar:hashtag_state); bản ghi hỏng bị bỏ qua.
+
+    Args:
+        redis: Client Redis dùng cho thao tác.
+    """
     state: dict[str, dict[str, Any]] = {}
 
     for key, value in (await redis.hgetall(STATE_KEY) or {}).items():
@@ -597,6 +653,7 @@ class _BudgetPlan:
     def __init__(
         self, budget: int, reset_at: datetime | None, per_minute: int, workers: int, day_remaining: Any
     ) -> None:
+        """Khởi tạo `_BudgetPlan`."""
         self.budget = budget
         self.reset_at = reset_at
         self.per_minute = per_minute

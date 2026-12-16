@@ -24,6 +24,11 @@ def history_key() -> str:
 
 
 def task_label(request: dict[str, Any]) -> str:
+    """Tạo nhãn ngắn cho tác vụ được hiển thị trong hàng đợi.
+
+    Args:
+        request: Yêu cầu cần xử lý.
+    """
     kind = request.get("type") or "search"
 
     if kind == "comments":
@@ -50,6 +55,11 @@ def task_label(request: dict[str, Any]) -> str:
 
 
 def task_from_request(request: dict[str, Any]) -> dict[str, Any]:
+    """Chuyển yêu cầu thu thập thành bản ghi trạng thái trong hàng đợi.
+
+    Args:
+        request: Yêu cầu cần xử lý.
+    """
     return {
         "id": request.get("run_id") or "",
         "platform": request.get("platform") or "",
@@ -64,6 +74,11 @@ def task_from_request(request: dict[str, Any]) -> dict[str, Any]:
 
 
 async def enqueue_published(request: dict[str, Any]) -> None:
+    """Đưa vào hàng đợi `published`.
+
+    Args:
+        request: Yêu cầu cần xử lý.
+    """
     platform = request.get("platform")
 
     if not platform:
@@ -78,7 +93,11 @@ async def enqueue_published(request: dict[str, Any]) -> None:
 
 async def clear_pending(platform: str) -> None:
     """Giao diện trống ngay khi bấm Dừng; các message Kafka còn sót được consumer bỏ qua nhờ
-    platform_drain / comments_drain."""
+    platform_drain / comments_drain.
+
+    Args:
+        platform: Nền tảng có dữ liệu cần xử lý.
+    """
     client = get_redis_client()
     await client.delete(_pending_key(platform))
 
@@ -89,7 +108,12 @@ async def remove_pending(platform: str, run_id: str) -> bool:
     tảng này được giữ nguyên. Mục này chỉ là một dấu "hiện là đang chờ" phía dashboard
     (xem enqueue_published); bản thân nó không bao giờ được consume từ một topic Kafka,
     nên xoá nó khỏi list Redis này là đủ - phía spider-hub không còn gì cần được báo để
-    bỏ qua nó."""
+    bỏ qua nó.
+
+    Args:
+        platform: Nền tảng có dữ liệu cần xử lý.
+        run_id: Mã định danh lượt chạy.
+    """
     client = get_redis_client()
     raw_items = await client.lrange(_pending_key(platform), 0, -1)
 
@@ -107,6 +131,11 @@ async def remove_pending(platform: str, run_id: str) -> bool:
 
 
 async def list_pending(platform: str) -> list[dict[str, Any]]:
+    """Liệt kê `pending`.
+
+    Args:
+        platform: Nền tảng có dữ liệu cần xử lý.
+    """
     client = get_redis_client()
     raw_items = await client.lrange(_pending_key(platform), 0, -1)
     out: list[dict[str, Any]] = []
@@ -121,6 +150,11 @@ async def list_pending(platform: str) -> list[dict[str, Any]]:
 
 
 async def list_history(limit: int = 100) -> list[dict[str, Any]]:
+    """Liệt kê lịch sử.
+
+    Args:
+        limit: Số mục tối đa cần lấy hoặc xử lý (mặc định `100`).
+    """
     client = get_redis_client()
     raw_items = await client.lrange(history_key(), 0, limit - 1)
     out: list[dict[str, Any]] = []
@@ -135,7 +169,8 @@ async def list_history(limit: int = 100) -> list[dict[str, Any]]:
 
 
 async def snapshot() -> dict[str, list[dict[str, Any]]]:
-    from app.services.crawl.queue.crawl_jobs import get_running_jobs, is_platform_draining
+    """Đọc thông tin tổng hợp về các tác vụ trong hàng đợi."""
+    from app.repositories.redis.crawl_jobs import get_running_jobs, is_platform_draining
 
     running: list[dict[str, Any]] = []
     queued: list[dict[str, Any]] = []

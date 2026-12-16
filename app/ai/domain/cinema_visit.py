@@ -20,6 +20,11 @@ _NEGATED_EAGER = re.compile(r"\b(?:khong|chang|cha|chua)\s+(?:con\s+)?(?:hao huc
 
 
 def cinema_visit_aspect(message: str) -> str | None:
+    """Xác định nhãn khía cạnh liên quan đến trải nghiệm đi rạp.
+
+    Args:
+        message: Nội dung thông điệp.
+    """
     folded = re.sub(r"\s+", " ", fold_vietnamese(message)).strip()
 
     if not _VISIT.search(folded):

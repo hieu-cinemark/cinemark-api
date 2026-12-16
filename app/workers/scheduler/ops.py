@@ -63,6 +63,7 @@ async def health_checks_tick() -> None:
 
 
 async def stats_reconcile_tick() -> None:
+    """Đối soát số liệu gần đây trong nhịp bảo trì."""
     now = now_vn()
     slot = now.minute // _STATS_RECONCILE_EVERY_MINUTES
 
@@ -107,6 +108,7 @@ async def post_rollup_tick() -> None:
 
 
 async def _run_report_schedule() -> None:
+    """Chạy `report_schedule`."""
     global _report_schedule_running
     from app.services.reports.report_schedule import run_due_reports
 
@@ -131,6 +133,12 @@ async def report_schedule_tick() -> None:
 
 
 async def _run_report_job(movie_id: str, run_id: str) -> None:
+    """Chạy `report_job`.
+
+    Args:
+        movie_id: Mã định danh phim.
+        run_id: Mã định danh lượt chạy.
+    """
     from app.services.reports.report_queue import run_report_job
 
     await run_report_job(movie_id, run_id)
@@ -158,3 +166,15 @@ async def ai_runtime_tick() -> None:
 
     if await claim("ai_runtime_sync", AI_RUNTIME_SYNC_SECONDS, now_vn().isoformat()):
         spawn(sync_ai_runtime())
+
+
+async def d1_backup_tick() -> None:
+    """Backup D1 hằng đêm lên R2 khi đã cấu hình data lake (app/clients/databases/lake.py)."""
+    from app.clients.databases.lake import lake_configured
+    from scripts.jobs.d1_backup import run_backup
+
+    if not lake_configured():
+        return
+    now = now_vn()
+    if now.hour == NIGHTLY_HOUR and await claim(f"d1_backup:{now:%Y-%m-%d}", 26 * 3600):
+        spawn(_guarded("d1_backup", run_backup))

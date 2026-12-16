@@ -107,7 +107,11 @@ _MUSIC_PHRASES = (
 
 def _distinctive_title(title: str) -> bool:
     """Tên đủ đặc trưng để hashtag của nó là tín hiệu phim: từ ba chữ, hoặc viết liền dài từ 10 ký
-    tự. Tên ngắn như "Anh Hùng"/"Loạn Thế" là cụm từ thường ngày, hashtag của chúng không nói lên gì."""
+    tự. Tên ngắn như "Anh Hùng"/"Loạn Thế" là cụm từ thường ngày, hashtag của chúng không nói lên gì.
+
+    Args:
+        title: Tiêu đề của mục đang xử lý.
+    """
 
     return len(title.split()) >= 3 or len(squash(title)) >= 10
 
@@ -297,7 +301,11 @@ def common_phrase_reason(content: str | None, movie: dict | None) -> str | None:
 
 
 def has_film_context(content: str | None, movie: dict | None = None) -> bool:
-    """Xem film_context_reason."""
+    """Xem film_context_reason.
+
+    Returns:
+        `True` khi điều kiện được thoả mãn, `False` trong trường hợp còn lại.
+    """
 
     return film_context_reason(content, movie) is not None
 
@@ -344,7 +352,11 @@ FULL_TITLE_MIN_WORDS = 3
 
 
 def _has_digit_word(folded: str) -> bool:
-    """Chuỗi đã bỏ dấu có một từ là chữ số."""
+    """Chuỗi đã bỏ dấu có một từ là chữ số.
+
+    Returns:
+        `True` khi điều kiện được thoả mãn, `False` trong trường hợp còn lại.
+    """
 
     for word in folded.split():
         if word.isdigit():
@@ -354,7 +366,11 @@ def _has_digit_word(folded: str) -> bool:
 
 
 def full_title_variants(title: str | None) -> list[str]:
-    """Xem _full_title_variants_cached (kết quả được nhớ theo tên, trả về bản sao danh sách)."""
+    """Xem _full_title_variants_cached (kết quả được nhớ theo tên, trả về bản sao danh sách).
+
+    Args:
+        title: Tiêu đề của mục đang xử lý.
+    """
 
     return list(_full_title_variants_cached(str(title or "")))
 
@@ -365,7 +381,11 @@ def _full_title_variants_cached(title: str) -> tuple[str, ...]:
     - cả tên, khi từ FULL_TITLE_MIN_WORDS chữ trở lên;
     - phần trước dấu ":" / "(" khi phần đó có số phần phim - bài thường chỉ ghi "Quỷ Ăn Tạng 4" cho "QUỶ ĂN TẠNG 4: HỔ
       TINH (Tee Yod)" (hàng trăm bài như "Xem QUỶ ĂN TẠNG 4 chỉ từ 40.000Đ/vé" bị ẩn). Phần trước dấu ":"
-      KHÔNG có số ("Thám Tử Kiên", "Shaun the Sheep") là tên loạt phim - bài phần cũ - nên không tính."""
+      KHÔNG có số ("Thám Tử Kiên", "Shaun the Sheep") là tên loạt phim - bài phần cũ - nên không tính.
+
+    Args:
+        title: Tiêu đề của mục đang xử lý.
+    """
     raw = title
     variants: list[str] = []
     words = normalize_title(raw).split()
@@ -685,7 +705,11 @@ def plain_text_without_hashtags(content: str | None) -> str:
 
 
 def _squash_keep_accents(text: str) -> str:
-    """Chữ thường, bỏ mọi khoảng trắng/dấu câu nhưng GIỮ dấu tiếng Việt - để "mẹ min" không khớp "mẹ mìn"."""
+    """Chữ thường, bỏ mọi khoảng trắng/dấu câu nhưng GIỮ dấu tiếng Việt - để "mẹ min" không khớp "mẹ mìn".
+
+    Args:
+        text: Văn bản đầu vào.
+    """
 
     return re.sub(r"[\W_]+", "", unicodedata.normalize("NFC", text).lower())
 
@@ -1207,7 +1231,11 @@ def find_film(
     (mentions_keyword_or_title), không có thì tên rút gọn quanh ngày công chiếu khi đúng một phim khớp.
     strict=True (chuyển bài tìm bằng từ khoá phim khác sang phim này): chỉ khi có tín hiệu rõ (_clearly_about) - từ khoá
     của phim có cả hashtag chung chung, và tên ngắn ("Mẹ Mìn", "Người Được Chọn") trùng cụm từ thường ngày, nên khớp lỏng
-    gán truyện đời thường hay bài phim khác vào phim (chạy thử 13/11/2026 trên bản sao lưu đợt xoá)."""
+    gán truyện đời thường hay bài phim khác vào phim (chạy thử 13/11/2026 trên bản sao lưu đợt xoá).
+
+    Returns:
+        Bản ghi đã xử lý hoặc `None` khi không tạo được kết quả.
+    """
 
     if not content:
         return None
@@ -1232,7 +1260,11 @@ def find_film(
 
 def title_acronym(title: str | None) -> str | None:
     """Chữ đầu các từ của tên phim, khi tên có từ ba chữ trở lên ("Hộ Linh Tráng Sĩ" -> "hlts"). Tên ngắn hơn thì
-    viết tắt quá dễ trùng nên không dùng."""
+    viết tắt quá dễ trùng nên không dùng.
+
+    Args:
+        title: Tiêu đề của mục đang xử lý.
+    """
     words = normalize_title(title).split()
 
     return "".join(word[0] for word in words) if len(words) >= 3 else None

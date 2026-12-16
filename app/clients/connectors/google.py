@@ -72,7 +72,11 @@ def _check(response: httpx.Response, label: str) -> None:
 
 
 def _strip_xssi(text: str) -> str:
-    """Bỏ tiền tố chống XSSI: ")]}'" (explore, batchexecute) hoặc ")]}'," (widgetdata). Trả về chuỗi đã bỏ tiền tố."""
+    """Bỏ tiền tố chống XSSI: ")]}'" (explore, batchexecute) hoặc ")]}'," (widgetdata). Trả về chuỗi đã bỏ tiền tố.
+
+    Args:
+        text: Văn bản đầu vào.
+    """
 
     if not text.startswith(_XSSI):
         return text
@@ -93,7 +97,11 @@ def _iso(pubdate: str | None) -> str | None:
 
 
 def _split_title(title: str) -> tuple[str, str | None]:
-    """'Tiêu đề - Báo' -> ('Tiêu đề', 'Báo'). Không tách được thì trả (tiêu đề đã cắt khoảng trắng, None)."""
+    """'Tiêu đề - Báo' -> ('Tiêu đề', 'Báo'). Không tách được thì trả (tiêu đề đã cắt khoảng trắng, None).
+
+    Args:
+        title: Tiêu đề của mục đang xử lý.
+    """
     head, sep, source = (title or "").rpartition(" - ")
 
     if sep and source and len(source) < 60:
@@ -212,7 +220,11 @@ def _garturlreq(ident: str, signature: str, timestamp: str) -> str:
 
 
 def parse_batchexecute_link(text: str) -> str | None:
-    """Tìm URL bài gốc trong phản hồi batchexecute (gói garturlres). Trả về None khi không thấy."""
+    """Tìm URL bài gốc trong phản hồi batchexecute (gói garturlres). Trả về None khi không thấy.
+
+    Args:
+        text: Văn bản đầu vào.
+    """
 
     for line in _strip_xssi(text).splitlines():
         line = line.strip()
@@ -238,7 +250,12 @@ def parse_batchexecute_link(text: str) -> str | None:
 
 
 async def resolve_news_link(link_or_id: str, *, client: httpx.AsyncClient | None = None) -> str | None:
-    """URL bài gốc của một bài Google News, None khi không giải được."""
+    """URL bài gốc của một bài Google News, None khi không giải được.
+
+    Args:
+        link_or_id: Mã định danh của `link_or`.
+        client: Client thực hiện yêu cầu (mặc định `None`).
+    """
     ident = article_id(link_or_id) or link_or_id.strip()
     async with _maybe(client) as http_client:
         page = await http_client.get(f"{NEWS_SITE}/rss/articles/{ident}")
@@ -510,6 +527,11 @@ class _maybe:
     """Dùng client của chỗ gọi nếu có, không thì mở client riêng và tự đóng."""
 
     def __init__(self, client: httpx.AsyncClient | None) -> None:
+        """Khởi tạo `_maybe`.
+
+        Args:
+            client: Client thực hiện yêu cầu.
+        """
         self._given = client
         self._own: httpx.AsyncClient | None = None
 

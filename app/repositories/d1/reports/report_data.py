@@ -88,7 +88,11 @@ def _normalize_comment_text(message: str) -> str:
     bản copy-paste giống hệt/gần giống hệt (trại spam, nhóm bot đăng lại cùng một câu
     dưới nhiều bài) mà không tốn chi phí/độ phức tạp của so khớp mờ thật sự - xem
     docstring của get_report_sample_for_movie để biết vì sao điều này quan trọng với một
-    mẫu mà LLM coi là đại diện."""
+    mẫu mà LLM coi là đại diện.
+
+    Args:
+        message: Nội dung thông điệp.
+    """
     # bỏ dấu câu / emoji và rút chữ kéo dài - "Phim hay quá!!!", "phim hayyy quá 😍" là một ý.
     text = re.sub(r"[^\w\s]", " ", message.casefold())
     text = re.sub(r"(\w)\1{2,}", r"\1", text)
@@ -97,7 +101,11 @@ def _normalize_comment_text(message: str) -> str:
 
 
 def _aspect_tags(raw: Any) -> list[str]:
-    """Cột comments.aspects (JSON ["dien_vien:+", ...]) -> danh sách tag; hỏng / trống -> []."""
+    """Cột comments.aspects (JSON ["dien_vien:+", ...]) -> danh sách tag; hỏng / trống -> [].
+
+    Args:
+        raw: Giá trị thô từ nguồn dữ liệu.
+    """
 
     if not raw:
         return []
@@ -246,7 +254,12 @@ async def _comments_of_posts(
 async def _clamp_comment_stages(movie_id: str, rows: list[dict[str, Any]]) -> None:
     """Kẹp audience_stage 'da_xem' -> 'khac' tại chỗ cho bình luận đăng trước mốc có thể đã xem của phim (chiếu sớm, không
     có thì khởi chiếu - 3 ngày; phim không có ngày nào thì không bình luận nào là đã xem) - nhãn LLM cũ gán da_xem cho
-    "phim hay quá" dưới bài về phim chưa chiếu. Cần row["posted_at"]; posted_at trống giữ nguyên."""
+    "phim hay quá" dưới bài về phim chưa chiếu. Cần row["posted_at"]; posted_at trống giữ nguyên.
+
+    Args:
+        movie_id: Mã định danh phim.
+        rows: Danh sách bản ghi nguồn.
+    """
     has_watched = False
 
     for row in rows:
@@ -282,7 +295,11 @@ async def _report_posts(movie_id: str) -> dict[str, dict[str, Any]]:
     """Mọi bài của phim qua cổng relevance_label + movie_hashtag_present (xem docstring của
     get_report_sample_for_movie), theo id, mỗi bài có thêm "is_channel": True khi tác giả là một kênh
     (_channel_authors) hoặc đã đăng >= CHANNEL_MIN_POSTS bài về chính phim này (trang chính thức của phim, fanpage)
-    - bài của kênh chỉ làm ngữ cảnh, không được coi là ý kiến khán giả."""
+    - bài của kênh chỉ làm ngữ cảnh, không được coi là ý kiến khán giả.
+
+    Args:
+        movie_id: Mã định danh phim.
+    """
     movie_rows = await d1_exec(select(movies.c.title).where(movies.c.id == movie_id))
     movie_title = movie_rows[0]["title"] if movie_rows else None
     post_alias = posts_table.alias("p")
@@ -426,7 +443,11 @@ def _pick_comment_sample(eligible: list[dict[str, Any]], comment_limit: int) -> 
 
 
 def _sample_rng(movie_id: str) -> random.Random:
-    """Ngẫu nhiên nhưng cố định theo phim + ngày: bấm "Tạo report" hai lần trong ngày ra cùng một mẫu."""
+    """Ngẫu nhiên nhưng cố định theo phim + ngày: bấm "Tạo report" hai lần trong ngày ra cùng một mẫu.
+
+    Args:
+        movie_id: Mã định danh phim.
+    """
 
     return random.Random(f"{movie_id}:{datetime.now(tz=UTC).date().isoformat()}")
 
@@ -512,7 +533,12 @@ _QUOTE_MIN_CHARS = 15
 
 
 def _positive_pct(positive_count: int, negative_count: int) -> int | None:
-    """% khen trong số lượt khen + chê; None khi tổng chưa tới ASPECT_MIN_N (quá ít để tin). Trả về số nguyên hoặc None."""
+    """% khen trong số lượt khen + chê; None khi tổng chưa tới ASPECT_MIN_N (quá ít để tin). Trả về số nguyên hoặc None.
+
+    Args:
+        positive_count: Số lượng của `positive`.
+        negative_count: Số lượng của `negative`.
+    """
     total = positive_count + negative_count
 
     if total < ASPECT_MIN_N:
@@ -690,7 +716,11 @@ async def get_movie_aspect_stats(movie_id: str) -> dict[str, Any]:
       slipping khi tụt >= ASPECT_SLIP_POINTS điểm.
     - stage: số comment đang hóng / đã xem / khác.
     - expectation: % khen (positive / (positive + negative)) của nhóm đang hóng so với nhóm đã xem.
-    - quotes: tối đa ASPECT_QUOTES_PER_SIDE câu khen và chê nhiều like nhất mỗi khía cạnh, mỗi bài một câu."""
+    - quotes: tối đa ASPECT_QUOTES_PER_SIDE câu khen và chê nhiều like nhất mỗi khía cạnh, mỗi bài một câu.
+
+    Args:
+        movie_id: Mã định danh phim.
+    """
     posts = await _report_posts(movie_id)
     rows = await _comments_of_posts(
         list(posts),

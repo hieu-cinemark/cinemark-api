@@ -55,7 +55,11 @@ async def _api_key() -> str:
 async def search(query: str) -> dict[str, Any] | None:
     """Tìm hashtag liên quan cho tab Omar: {query, exact, related}; None khi chưa có key Omar.
 
-    `tracked` đánh dấu hashtag đang là từ khoá TikTok của một phim (để giao diện không gợi ý thêm lại)."""
+    `tracked` đánh dấu hashtag đang là từ khoá TikTok của một phim (để giao diện không gợi ý thêm lại).
+
+    Args:
+        query: Chuỗi truy vấn.
+    """
     api_key = await _api_key()
 
     if not api_key:
@@ -88,7 +92,11 @@ async def search(query: str) -> dict[str, Any] | None:
 
 async def snapshot_all(now: datetime | None = None) -> dict[str, int]:
     """Chụp tổng video / lượt xem của mọi hashtag TikTok đang theo dõi (mỗi hashtag một request). Hashtag không có mục khớp
-    chính xác thì bỏ qua; dừng cả lượt khi Omar báo hết hạn mức hoặc key sai."""
+    chính xác thì bỏ qua; dừng cả lượt khi Omar báo hết hạn mức hoặc key sai.
+
+    Args:
+        now: Thời điểm dùng làm mốc để tính toán (mặc định `None`).
+    """
     api_key = await _api_key()
     stats = {"hashtags": 0, "saved": 0, "missing": 0, "failed": 0}
 
@@ -137,7 +145,11 @@ async def snapshot_all(now: datetime | None = None) -> dict[str, int]:
 
 async def snapshot_due(now: datetime) -> bool:
     """Đến giờ chụp của hôm nay và chưa chụp: dùng khoá Redis theo ngày nên restart không chụp lặp. Đang tạm dừng vì hạn mức
-    hoặc key thì bỏ qua (không gọi Omar thêm)."""
+    hoặc key thì bỏ qua (không gọi Omar thêm).
+
+    Args:
+        now: Thời điểm dùng làm mốc để tính toán.
+    """
 
     if now.hour < SNAPSHOT_FROM_HOUR:
         return False

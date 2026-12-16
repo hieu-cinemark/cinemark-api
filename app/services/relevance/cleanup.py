@@ -122,7 +122,12 @@ _LOCK_TTL_SECONDS = 2 * 60 * 60
 
 async def _run(sql: str, params: list[Any]) -> list[dict[str, Any]]:
     """Chạy câu đã dựng bằng SQLAlchemy (compile_sql ở _run_stmt) - đây là ngõ duy nhất của module này
-    gọi D1, nên timeout và cách báo lỗi giống nhau cho mọi câu."""
+    gọi D1, nên timeout và cách báo lỗi giống nhau cho mọi câu.
+
+    Args:
+        sql: Câu lệnh SQL cần thực thi.
+        params: Các tham số kèm theo.
+    """
     from app.clients.databases.d1 import d1_query
 
     for attempt in range(_RUN_RETRIES + 1):

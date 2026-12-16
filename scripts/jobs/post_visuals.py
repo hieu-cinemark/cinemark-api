@@ -87,7 +87,11 @@ async def recent_candidates(hours: float, limit: int) -> list[dict[str, Any]]:
 
 
 async def rows_for_ids(post_ids: list[str]) -> list[dict[str, Any]]:
-    """Bài (chưa có trong post_visuals) cho các ảnh đã tải sẵn ở máy."""
+    """Bài (chưa có trong post_visuals) cho các ảnh đã tải sẵn ở máy.
+
+    Args:
+        post_ids: Danh sách mã định danh của bài viết.
+    """
     out: list[dict[str, Any]] = []
     for start in range(0, len(post_ids), 500):
         p, v = posts_table.alias("p"), post_visuals.alias("v")
@@ -115,6 +119,7 @@ async def download(client: httpx.AsyncClient, sem: asyncio.Semaphore, url: str) 
 
 
 def _encode_embedding(vector: np.ndarray) -> str:
+    """Mã hoá `embedding`."""
     return base64.b64encode(vector.astype(np.float16).tobytes()).decode()
 
 
@@ -207,11 +212,20 @@ def _base(row: dict[str, Any]) -> dict[str, Any]:
 
 
 def _decode_embedding(text: str) -> np.ndarray:
+    """Giải mã `embedding`.
+
+    Args:
+        text: Văn bản đầu vào.
+    """
     return np.frombuffer(base64.b64decode(text), dtype=np.float16).astype(np.float32)
 
 
 async def build_scenes(movie_id: str) -> int:
-    """Gom lại cảnh của một phim, thay toàn bộ dòng movie_scenes của phim đó. Trả về số cảnh."""
+    """Gom lại cảnh của một phim, thay toàn bộ dòng movie_scenes của phim đó. Trả về số cảnh.
+
+    Args:
+        movie_id: Mã định danh phim.
+    """
     rows: list[dict[str, Any]] = []
     v, p = post_visuals.alias("v"), posts_table.alias("p")
     page_query = (

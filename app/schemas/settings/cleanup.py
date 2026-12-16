@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field
 # D1 không còn gì để xoá theo tuổi nữa.
 
 
+# Tham số quyết định dữ liệu nào đủ điều kiện dọn.
 class CleanupSettings(BaseModel):
     # "HH:MM", 24 giờ, Asia/Ho_Chi_Minh (xem TIMEZONE trong app/workers/scheduler/).
     run_time: str = Field(default="03:00", pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
@@ -31,6 +32,7 @@ class CleanupSettings(BaseModel):
     grace_hours: int = Field(default=24, ge=0, le=720)
 
 
+# Cấu hình dọn dữ liệu đang có hiệu lực cùng thông tin lịch chạy.
 class CleanupSettingsOut(BaseModel):
     values: CleanupSettings
     defaults: CleanupSettings
@@ -46,6 +48,7 @@ class CleanupSettingsUpdate(BaseModel):
     grace_hours: int | None = Field(default=None, ge=0, le=720)
 
 
+# Một lượt dọn dữ liệu được ghi trong lịch sử.
 class CleanupRunHistoryEntry(BaseModel):
     started_at: datetime
     finished_at: datetime | None = None

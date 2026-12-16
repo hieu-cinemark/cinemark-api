@@ -68,6 +68,11 @@ _POST_EVIDENCE_TEXT_CHARS = 1500
 
 
 def _lookup_sample_comment(item: dict, by_id: dict[str, dict], by_text: dict[str, dict]) -> dict | None:
+    """Tra cứu `sample_comment`.
+
+    Returns:
+        Bản ghi đã xử lý hoặc `None` khi không tạo được kết quả.
+    """
     comment_id = item.get("id")
 
     if isinstance(comment_id, str) and comment_id in by_id:
@@ -168,6 +173,14 @@ async def _latest_accuracy() -> dict | None:
 
 
 async def get_movie_for_report(movie_id: str) -> dict | None:
+    """Lấy `movie_for_report`.
+
+    Args:
+        movie_id: Mã định danh phim.
+
+    Returns:
+        Bản ghi đã xử lý hoặc `None` khi không tạo được kết quả.
+    """
     rows = await d1_exec(
         select(movies.c.id, *(movies.c[f] for f in MOVIE_CONTEXT_FIELDS)).where(movies.c.id == movie_id)
     )

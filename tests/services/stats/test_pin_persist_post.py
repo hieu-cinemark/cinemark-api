@@ -14,7 +14,7 @@ import pytest
 
 from app.repositories.d1.posts import posts as posts_module
 from app.repositories.d1.sql import compile_sql
-from app.services.stats import summary
+from app.repositories.stats import summary
 from tests.support.pin_helpers import FakeLogger, digest
 
 FIXED_NOW = datetime(2026, 12, 7, 9, 30, tzinfo=UTC)

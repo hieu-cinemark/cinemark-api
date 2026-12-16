@@ -38,6 +38,7 @@ async def put_object(key: str, body: bytes, content_type: str = "application/gzi
 
 
 async def get_object(key: str) -> bytes:
+    """Lấy `object`."""
     async with _client() as s3:
         response = await s3.get_object(Bucket=settings.lake_bucket, Key=key)
         async with response["Body"] as body:
@@ -45,6 +46,7 @@ async def get_object(key: str) -> bytes:
 
 
 async def list_keys(prefix: str) -> list[str]:
+    """Liệt kê `keys`."""
     keys: list[str] = []
     async with _client() as s3:
         paginator = s3.get_paginator("list_objects_v2")

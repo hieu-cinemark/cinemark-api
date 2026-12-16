@@ -35,6 +35,7 @@ build_comments_run_route(router, "facebook")
 
 @router.get("/sources")
 async def list_source_pages() -> dict[str, Any]:
+    """Liệt kê `source_pages`."""
     return {"items": await source_pages.list_sources()}
 
 
@@ -47,11 +48,22 @@ async def source_page_suggestions() -> dict[str, Any]:
 
 @router.post("/sources")
 async def create_source_page(payload: SourcePageCreate) -> dict[str, Any]:
+    """Tạo `source_page`.
+
+    Args:
+        payload: Dữ liệu được chuyển cho thao tác.
+    """
     return await source_pages.add_source(url=payload.url, movie_id=payload.movie_id, name=payload.name)
 
 
 @router.patch("/sources/{source_id}")
 async def update_source_page(source_id: str, payload: SourcePageUpdate) -> dict[str, bool]:
+    """Cập nhật `source_page`.
+
+    Args:
+        source_id: Mã định danh nguồn.
+        payload: Dữ liệu được chuyển cho thao tác.
+    """
     await source_pages.set_enabled(source_id, payload.enabled)
 
     return {"ok": True}
@@ -59,6 +71,11 @@ async def update_source_page(source_id: str, payload: SourcePageUpdate) -> dict[
 
 @router.delete("/sources/{source_id}")
 async def delete_source_page(source_id: str) -> dict[str, bool]:
+    """Xoá `source_page`.
+
+    Args:
+        source_id: Mã định danh nguồn.
+    """
     await source_pages.delete_source(source_id)
 
     return {"ok": True}
@@ -66,4 +83,9 @@ async def delete_source_page(source_id: str) -> dict[str, bool]:
 
 @router.post("/sources/{source_id}/run")
 async def run_source_page(source_id: str) -> dict[str, bool]:
+    """Chạy `source_page`.
+
+    Args:
+        source_id: Mã định danh nguồn.
+    """
     return {"published": await source_pages.run_source(source_id)}

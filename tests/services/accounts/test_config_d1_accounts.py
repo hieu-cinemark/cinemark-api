@@ -166,3 +166,10 @@ def test_proxy_providers_keep_token_count_and_delete_guards(d1):
         run(proxy_config.delete_proxy_provider("b"))
     run(d1_accounts.delete_proxy(proxy["id"]))
     run(proxy_config.delete_proxy_provider("a"))
+
+
+@pytest.mark.parametrize("select_fields", [d1_accounts._account_values, d1_accounts._proxy_values])
+def test_metadata_update_preserves_crawler_state(select_fields):
+    """Biểu mẫu gửi kèm trạng thái cũ không được ghi đè kết quả mới từ crawler."""
+    fields = {"pool_id": 3, "status": "active", "cooldown_until": None, "consecutive_failures": 0, "last_used_at": None}
+    assert select_fields(fields) == {"pool_id": 3}

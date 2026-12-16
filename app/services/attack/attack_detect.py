@@ -52,7 +52,12 @@ def append_backtest(result: dict[str, Any], directory: Path = BACKTEST_DIR) -> N
 
 
 async def _load_posts(movie_id: str, now: datetime) -> list[dict[str, Any]]:
-    """Bài công kích; lỗi D1 thì trả rỗng để không mất cả lượt tính (các dấu hiệu chính vẫn ghi được)."""
+    """Bài công kích; lỗi D1 thì trả rỗng để không mất cả lượt tính (các dấu hiệu chính vẫn ghi được).
+
+    Args:
+        movie_id: Mã định danh phim.
+        now: Thời điểm dùng làm mốc để tính toán.
+    """
 
     try:
         return await posts.load_attack_posts(movie_id, now, hours=WINDOW_HOURS)
@@ -63,6 +68,7 @@ async def _load_posts(movie_id: str, now: datetime) -> list[dict[str, Any]]:
 
 
 async def _attach_images(signal_dicts: list[dict[str, Any]]) -> None:
+    """Gắn `images`."""
     try:
         await posts.attach_comment_images(signal_dicts)
     except Exception as exc:  # noqa: BLE001
@@ -70,7 +76,12 @@ async def _attach_images(signal_dicts: list[dict[str, Any]]) -> None:
 
 
 async def detect(movie_id: str, now: datetime | None = None) -> dict[str, Any]:
-    """Kết quả một lần tính cho phim tại `now` (mặc định bây giờ) - chưa ghi."""
+    """Kết quả một lần tính cho phim tại `now` (mặc định bây giờ) - chưa ghi.
+
+    Args:
+        movie_id: Mã định danh phim.
+        now: Thời điểm dùng làm mốc để tính toán (mặc định `None`).
+    """
     now = (now or datetime.now(tz=UTC)).astimezone(UTC)
     start = now - timedelta(hours=WINDOW_HOURS)
     hours, events, negatives, attack_posts = await asyncio.gather(

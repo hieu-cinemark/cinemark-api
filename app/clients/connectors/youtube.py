@@ -51,7 +51,11 @@ def _metadata_texts(data: dict[str, Any]) -> list[str]:
 
 def parse_counts(html: str) -> dict[str, int] | None:
     """{video_count, channel_count} từ HTML trang hashtag; None khi trang không có số thật (hashtag không tồn tại, dưới 100
-    video - YouTube chỉ ghi "< 100", hoặc đổi giao diện)."""
+    video - YouTube chỉ ghi "< 100", hoặc đổi giao diện).
+
+    Args:
+        html: Mã nguồn HTML của trang.
+    """
     match = _INITIAL_DATA.search(html)
 
     if not match:

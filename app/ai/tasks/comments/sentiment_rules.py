@@ -77,21 +77,33 @@ _NEGATIVE = set("😡🤬😠👎🤮🤢💩😒🙄😞")
 
 def _only_tags(text: str) -> bool:
     """Chỉ tag bạn bè: "@Nguyễn Văn A", "@Lan @Hoa" - tag Facebook là họ tên đầy đủ có dấu cách, nên các
-    từ sau @ được tính là tên khi viết hoa chữ đầu. "@Lan đẹp quá" có chữ thường -> không phải."""
+    từ sau @ được tính là tên khi viết hoa chữ đầu. "@Lan đẹp quá" có chữ thường -> không phải.
+
+    Args:
+        text: Văn bản đầu vào.
+    """
     tokens = text.split()
 
     return bool(tokens) and tokens[0].startswith("@") and all(t.startswith("@") or t[:1].isupper() for t in tokens)
 
 
 def strip_placeholders(message: str | None) -> str:
-    """Nội dung comment bỏ các chỗ giữ chỗ "[Sticker]"/"[Photo]" - đưa cho model phần người viết thật sự gõ."""
+    """Nội dung comment bỏ các chỗ giữ chỗ "[Sticker]"/"[Photo]" - đưa cho model phần người viết thật sự gõ.
+
+    Args:
+        message: Nội dung thông điệp.
+    """
 
     return " ".join(_PLACEHOLDER.sub(" ", message or "").split())
 
 
 def _only_plain_name_tags(text: str) -> bool:
     """Tag tên không có "@": "Nguyễn Văn A", "Trần Thị B Lê Văn C" - mọi từ viết hoa chữ đầu và từ đầu là họ phổ biến.
-    "Thái Hoà khó mời lắm" có chữ thường -> không phải."""
+    "Thái Hoà khó mời lắm" có chữ thường -> không phải.
+
+    Args:
+        text: Văn bản đầu vào.
+    """
     tokens = [t.strip(".,!?~-") for t in emoji.replace_emoji(text, " ").split()]
     tokens = [t for t in tokens if t]
 
@@ -108,7 +120,11 @@ def _only_brackets(message: str | None) -> bool:
 
 def rule_sentiment(message: str | None) -> str | None:
     """Nhãn không cần model cho comment KHÔNG mang nội dung (rỗng, chỉ sticker/emoji, chỉ tag bạn bè, chỉ tiếng cười,
-    quá ngắn); None nghĩa là có chữ, để AI/ViSoBERT gán."""
+    quá ngắn); None nghĩa là có chữ, để AI/ViSoBERT gán.
+
+    Args:
+        message: Nội dung thông điệp.
+    """
     text = _PLACEHOLDER.sub(" ", message or "")
 
     if _only_brackets(message):
@@ -149,7 +165,14 @@ def with_parent_context(message: str | None, parent: str | None, parent_chars: i
 
 def is_tag_or_icon(message: str | None) -> bool:
     """Comment chỉ có tag tên, icon hoặc sticker: người vận hành coi là đang hóng (rủ bạn đi xem, thả cảm xúc), 05/11/2026.
-    Comment rỗng, chỉ tiếng cười hay chữ quá ngắn không tính."""
+    Comment rỗng, chỉ tiếng cười hay chữ quá ngắn không tính.
+
+    Args:
+        message: Nội dung thông điệp.
+
+    Returns:
+        `True` khi điều kiện được thoả mãn, `False` trong trường hợp còn lại.
+    """
     raw = message or ""
 
     if _only_brackets(raw):
@@ -174,12 +197,18 @@ CACHE_TTL = 30 * 24 * 3600
 
 # Cache nhãn đầy đủ (sentiment + aspects + stage) ở key riêng: cache cũ chỉ có sentiment.
 def _label_cache_key(message: str) -> str:
+    """Gán nhãn cho khoá bộ nhớ đệm.
+
+    Args:
+        message: Nội dung thông điệp.
+    """
     normalized = " ".join(message.lower().split())
 
     return f"{REDIS_KEY_PREFIX}comment_label_cache:{hashlib.sha1(normalized.encode()).hexdigest()}"
 
 
 async def cached_comment_labels(messages: list[str]) -> list[dict[str, Any] | None]:
+    """Tra kết quả gán nhãn đã lưu đệm cho các bình luận."""
     try:
         values = await get_redis_client().mget([_label_cache_key(m) for m in messages])
     except Exception as exc:  # noqa: BLE001 - Redis lỗi thì coi như cache trống
@@ -196,6 +225,7 @@ async def cached_comment_labels(messages: list[str]) -> list[dict[str, Any] | No
 
 
 async def remember_comment_labels(pairs: list[tuple[str, dict[str, Any]]]) -> None:
+    """Lưu kết quả gán nhãn để dùng lại khi gặp nội dung tương ứng."""
     try:
         pipe = get_redis_client().pipeline()
 
@@ -218,7 +248,11 @@ _SLANG_NEGATIVE_CONTEXT = re.compile(
 
 
 def slang_positive(message: str | None) -> bool:
-    """Câu dùng tiếng lóng khen ("gãy", "u mê", "rụng tim"...) và không phải nghĩa chê "phim gãy nhịp"."""
+    """Câu dùng tiếng lóng khen ("gãy", "u mê", "rụng tim"...) và không phải nghĩa chê "phim gãy nhịp".
+
+    Args:
+        message: Nội dung thông điệp.
+    """
     text = strip_placeholders(message)
 
     return bool(_SLANG_POSITIVE.search(text)) and not _SLANG_NEGATIVE_CONTEXT.search(text)

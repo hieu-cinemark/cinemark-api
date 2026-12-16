@@ -62,7 +62,7 @@ async def _classified_handles() -> set[str]:
     rows = await d1_exec(select(classifications.c.handle), database="app", timeout=60.0)
 
     if rows is None:
-        raise RuntimeError("author_classifications unavailable")
+        raise RuntimeError("Không đọc được bảng author_classifications")
     handles = {row["handle"] for row in rows}
     _tiers_cache = (time.monotonic(), handles)
 
@@ -83,7 +83,7 @@ async def _unclassified_authors(movie_id: str) -> list[dict[str, Any]]:
     )
 
     if rows is None:
-        raise RuntimeError("posts unavailable")
+        raise RuntimeError("Không đọc được bảng posts")
     tiers = await _classified_handles()
     by_handle: dict[str, dict[str, Any]] = {}
 
@@ -172,13 +172,17 @@ async def suggest_author_tiers(movie_id: str, wanted: list[dict[str, Any]]) -> l
 async def classify_movie_authors(movie_id: str) -> dict[str, Any]:
     """Một lượt tự gắn tầng cho tác giả chưa phân loại của một phim: bỏ tác giả đã được AI duyệt gần đây, hỏi AI theo
     lô (`BATCHES_PER_RUN` lô, mỗi lô `SUGGEST_BATCH` tác giả), tự áp nhãn đủ tự tin (`AUTO_APPLY_CONFIDENCE`) nhưng
-    không đè nhãn gắn tay, ghi lại lịch sử duyệt. Trả số liệu lượt chạy."""
+    không đè nhãn gắn tay, ghi lại lịch sử duyệt. Trả số liệu lượt chạy.
+
+    Args:
+        movie_id: Mã định danh phim.
+    """
     review_rows = await d1_exec(
         select(review.c.handle, review.c.applied, review.c.reviewed_at), database="app", timeout=60.0
     )
 
     if review_rows is None:
-        raise RuntimeError("author_ai_review unavailable")
+        raise RuntimeError("Không đọc được bảng author_ai_review")
     cutoff = _now() - REASK_AFTER
     reviewed = set()
 
@@ -289,6 +293,7 @@ async def process_author_queue() -> dict[str, Any] | None:
         return None
 
     async def set_next(delta: timedelta, error: str | None = None) -> None:
+        """Đặt `next`."""
         await d1_insert_many(
             state,
             [{"movie_id": movie_id, "next_at": _iso(_now() + delta), "error": error}],

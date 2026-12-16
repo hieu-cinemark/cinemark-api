@@ -22,6 +22,7 @@ def _channel(row: dict[str, Any]) -> str:
 
 
 def spread_of(cluster: dict[str, Any], by_id: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    """Tính độ phân tán của các bản ghi trong dữ liệu phân tích."""
     items = [by_id[i] for i in cluster.get("member_ids", []) if i in by_id]
     first_by_post: dict[str, datetime] = {}
     per_post: dict[str, int] = {}
@@ -45,6 +46,7 @@ def spread_of(cluster: dict[str, Any], by_id: dict[str, dict[str, Any]]) -> dict
 
 
 def spread_signal(rows: list[dict[str, Any]], clusters: list[dict[str, Any]]) -> Signal:
+    """Đóng gói độ phân tán và dữ liệu giải thích thành tín hiệu."""
     by_id = {r["id"]: r for r in rows}
     spreads = [spread_of(c, by_id) for c in clusters[:TOP_CLUSTERS]]
     wide = [

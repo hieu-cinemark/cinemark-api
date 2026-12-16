@@ -51,7 +51,11 @@ def post_image_urls(media_json: str | None, raw_cover: str | None, limit: int = 
 
 
 def post_evidence(row: dict[str, Any]) -> dict[str, Any]:
-    """Một dòng bài đăng -> dict cùng hình với bằng chứng bình luận (comment_id = id bài) kèm kind='post', replies, shares."""
+    """Một dòng bài đăng -> dict cùng hình với bằng chứng bình luận (comment_id = id bài) kèm kind='post', replies, shares.
+
+    Args:
+        row: Một bản ghi nguồn.
+    """
 
     return {
         "comment_id": row["id"],

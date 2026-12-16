@@ -26,7 +26,11 @@ async def import_parse(payload: ImportParseRequest) -> ImportParseResponse:
     """Bước 1 của import hàng loạt có AI hỗ trợ (xem app/ai/tasks/import_parser.py) - biến
     dữ liệu tài khoản/proxy dán vào dạng tự do thành các dòng ứng viên có cấu trúc để
     dashboard hiển thị thành bản xem trước sửa được. Không bao giờ tự ghi vào DB; xem
-    /import/commit bên dưới cho việc đó."""
+    /import/commit bên dưới cho việc đó.
+
+    Args:
+        payload: Dữ liệu được chuyển cho thao tác.
+    """
 
     try:
         rows = await parse_import(payload.target, payload.format_hint, payload.content)
@@ -52,7 +56,11 @@ async def import_commit(payload: ImportCommitRequest) -> ImportCommitResponse:
     """Bước 2 - người vận hành đã xem/sửa bản xem trước của /import/parse và đang xác
     nhận. Ghi từng dòng bằng create_account/create_proxy (cùng đường cột được cho phép
     mà form thêm tài khoản/proxy thông thường dùng, xem config_db/accounts.py) - dòng nào
-    lỗi (ví dụ account_id trùng) thì bỏ qua, không làm hỏng phần còn lại của lô."""
+    lỗi (ví dụ account_id trùng) thì bỏ qua, không làm hỏng phần còn lại của lô.
+
+    Args:
+        payload: Dữ liệu được chuyển cho thao tác.
+    """
     # Pool phải tồn tại và cùng nền tảng - kiểm tra một lần trước khi ghi bất kỳ dòng nào.
     if payload.pool_id:
         await ensure_pool_matches(payload.pool_id, payload.platform)

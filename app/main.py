@@ -37,13 +37,13 @@ from app.core.config import settings
 from app.core.errors import register_exception_handlers
 from app.core.logging import get_logger
 from app.core.middleware import RequestContextMiddleware
+from app.domain.platforms import COMMENT_CRAWL_PLATFORMS, registered_platforms
 from app.services.accounts.config_db.proxy_settings import ensure_proxy_settings_complete
 from app.services.accounts.config_db.schedules import (
     ensure_default_comment_crawl_schedules,
     ensure_default_crawl_schedules,
 )
 from app.services.crawl.queue import refresh_tracker
-from app.services.crawl.queue.platforms import COMMENT_CRAWL_PLATFORMS, registered_platforms
 from app.services.ops import ops_metrics
 from app.workers import scheduler
 
@@ -100,6 +100,7 @@ _STARTUP_SCHEDULE_SEED_TIMEOUT_SECONDS = 10.0
 
 @app.on_event("startup")
 async def on_startup() -> None:
+    """Khởi động các thành phần nền khi ứng dụng nhận yêu cầu."""
     await start_kafka_producer()
 
     try:
@@ -137,6 +138,7 @@ async def on_shutdown() -> None:
     # Việc flush Kafka có giới hạn thời gian: không giới hạn thì nó từng làm
     # `uvicorn --reload` kẹt giữa lúc restart (port đã đóng, worker mới không bao giờ khởi
     # động) vào 2026-09-30.
+    """Đóng các thành phần nền và kết nối khi ứng dụng dừng."""
     refresh_tracker.shutdown()
     scheduler.stop()
     ops_metrics.stop_sampler()

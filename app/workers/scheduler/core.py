@@ -20,7 +20,11 @@ _background_tasks: set[asyncio.Task] = set()
 
 
 def is_due(run_time: str, now: datetime) -> bool:
-    """`run_time` "HH:MM" đã tới và chưa quá CATCH_UP_MINUTES."""
+    """`run_time` "HH:MM" đã tới và chưa quá CATCH_UP_MINUTES.
+
+    Returns:
+        `True` khi điều kiện được thoả mãn, `False` trong trường hợp còn lại.
+    """
 
     try:
         hour, minute = (int(part) for part in run_time.split(":", 1))

@@ -34,6 +34,7 @@ def _now() -> str:
 
 
 def to_datetime(value: Any) -> datetime | None:
+    """Chuyển mốc thời gian lưu trong D1 thành đối tượng datetime."""
     if not value:
         return None
     parsed = datetime.fromisoformat(str(value))
@@ -63,6 +64,7 @@ async def seed_ai_settings_row() -> None:
 
 
 def reset_for_tests() -> None:
+    """Đặt lại `for_tests`."""
     global _ai_settings_seeded
     _ai_settings_seeded = False
 
@@ -90,6 +92,11 @@ _SETTINGS_COLUMNS = (
 
 
 async def get_ai_settings() -> dict[str, Any] | None:
+    """Lấy `ai_settings`.
+
+    Returns:
+        Bản ghi đã xử lý hoặc `None` khi không tạo được kết quả.
+    """
     await seed_ai_settings_row()
     rows = await _run(select(*_SETTINGS_COLUMNS).where(ai_settings.c.id == 1))
 
@@ -97,11 +104,13 @@ async def get_ai_settings() -> dict[str, Any] | None:
 
 
 async def set_active_ai_provider(key: str) -> None:
+    """Đặt `active_ai_provider`."""
     await seed_ai_settings_row()
     await _run(update(ai_settings).where(ai_settings.c.id == 1).values(active_provider=key, updated_at=_now()))
 
 
 async def upsert_ai_settings(*, enabled_flag: bool, prompts: dict[str, str]) -> dict[str, Any]:
+    """Thêm mới hoặc cập nhật `ai_settings`."""
     await seed_ai_settings_row()
     now = _now()
     stmt = insert(ai_settings).values(
@@ -116,7 +125,11 @@ async def upsert_ai_settings(*, enabled_flag: bool, prompts: dict[str, str]) -> 
 
 
 async def get_config_value(key: str) -> str | None:
-    """Đọc giá trị theo mã định danh của mục cấu hình."""
+    """Đọc giá trị theo mã định danh của mục cấu hình.
+
+    Returns:
+        Chuỗi tìm được hoặc `None` khi không tạo được kết quả.
+    """
     rows = await _run(select(config_settings.c.value).where(config_settings.c.id == key))
     return rows[0]["value"] if rows else None
 
@@ -150,10 +163,16 @@ def _provider_row(row: dict[str, Any]) -> dict[str, Any]:
 
 
 async def list_ai_providers() -> list[dict[str, Any]]:
+    """Liệt kê `ai_providers`."""
     return [_provider_row(r) for r in await _run(select(*_PROVIDER_COLUMNS).order_by(ai_providers.c.key))]
 
 
 async def get_ai_provider(key: str) -> dict[str, Any] | None:
+    """Lấy `ai_provider`.
+
+    Returns:
+        Bản ghi đã xử lý hoặc `None` khi không tạo được kết quả.
+    """
     rows = await _run(select(*_PROVIDER_COLUMNS).where(ai_providers.c.key == key))
 
     return _provider_row(rows[0]) if rows else None
@@ -171,6 +190,7 @@ async def upsert_ai_provider(key: str, fields: dict[str, str]) -> dict[str, Any]
 
 
 async def delete_ai_provider(key: str) -> bool:
+    """Xoá `ai_provider`."""
     rows = await _run(delete(ai_providers).where(ai_providers.c.key == key).returning(ai_providers.c.key))
 
     return bool(rows)
@@ -180,6 +200,7 @@ async def delete_ai_provider(key: str) -> bool:
 
 
 async def insert_accuracy_run(*, labeled_at: str, sample_size: int, metrics: dict[str, Any], note: str | None) -> None:
+    """Chèn `accuracy_run`."""
     await _run(
         insert(ai_accuracy_runs).values(
             labeled_at=labeled_at,
@@ -192,6 +213,11 @@ async def insert_accuracy_run(*, labeled_at: str, sample_size: int, metrics: dic
 
 
 async def get_latest_accuracy_run() -> dict[str, Any] | None:
+    """Lấy `latest_accuracy_run`.
+
+    Returns:
+        Bản ghi đã xử lý hoặc `None` khi không tạo được kết quả.
+    """
     cols = ai_accuracy_runs.c
     rows = await _run(
         select(cols.labeled_at, cols.sample_size, cols.metrics, cols.note, cols.created_at)
@@ -216,6 +242,11 @@ async def get_latest_accuracy_run() -> dict[str, Any] | None:
 
 
 async def get_proxy_settings() -> dict[str, Any] | None:
+    """Lấy `proxy_settings`.
+
+    Returns:
+        Bản ghi đã xử lý hoặc `None` khi không tạo được kết quả.
+    """
     rows = await _run(select(proxy_settings.c.settings, proxy_settings.c.updated_at).where(proxy_settings.c.id == 1))
 
     if not rows:
@@ -225,6 +256,7 @@ async def get_proxy_settings() -> dict[str, Any] | None:
 
 
 async def upsert_proxy_settings(values: dict[str, Any]) -> dict[str, Any]:
+    """Thêm mới hoặc cập nhật `proxy_settings`."""
     now = _now()
     stmt = insert(proxy_settings).values(id=1, settings=json.dumps(values, ensure_ascii=False), updated_at=now)
     stmt = stmt.on_conflict_do_update(

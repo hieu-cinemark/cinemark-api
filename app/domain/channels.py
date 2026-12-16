@@ -15,6 +15,7 @@ _GROUP_URL = re.compile(r"facebook\.com/groups/([^/?#]+)", re.IGNORECASE)
 
 
 def extract_handle(platform: str, author: str | None, url: str | None) -> str:
+    """Trích xuất `handle`."""
     safe_author = (author or "").lower()
     url = url or ""
 
@@ -40,6 +41,7 @@ def extract_handle(platform: str, author: str | None, url: str | None) -> str:
 
 
 def channel_of_post(post: dict[str, Any]) -> dict[str, str] | None:
+    """Lấy định danh kênh nguồn từ dữ liệu bài viết."""
     url = post.get("url") or ""
 
     if post.get("platform") == "facebook":
@@ -56,6 +58,7 @@ def channel_of_post(post: dict[str, Any]) -> dict[str, str] | None:
 
 
 def channel_url(platform: str, kind: str, handle: str) -> str:
+    """Dựng URL công khai của kênh theo nền tảng."""
     if kind == "group":
         return f"https://www.facebook.com/{handle}"
 

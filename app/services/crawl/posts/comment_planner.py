@@ -92,6 +92,7 @@ SOURCE_PERSONAL = "ca_nhan"
 
 @dataclass(frozen=True)
 class CrawlPick:
+    """Bài viết được chọn kèm điều kiện thu thập bình luận."""
     post_id: str
     external_id: str
     url: str
@@ -103,19 +104,31 @@ class CrawlPick:
 
 
 def max_publish(platform: str) -> int:
-    """Số request tối đa mỗi giờ của nền tảng."""
+    """Số request tối đa mỗi giờ của nền tảng.
+
+    Args:
+        platform: Nền tảng có dữ liệu cần xử lý.
+    """
 
     return MAX_PUBLISH_BY_PLATFORM.get(platform, MAX_PUBLISH_PER_ROUND)
 
 
 def first_pages(platform: str) -> int:
-    """Số trang (trước khi nhân PAGE_MULTIPLIER) của lần quét đầu bài nóng."""
+    """Số trang (trước khi nhân PAGE_MULTIPLIER) của lần quét đầu bài nóng.
+
+    Args:
+        platform: Nền tảng có dữ liệu cần xử lý.
+    """
 
     return HOT_FIRST_PAGES_BY_PLATFORM.get(platform, HOT_FIRST_PAGES)
 
 
 def refresh_pages(platform: str) -> int:
-    """Số trang (trước khi nhân PAGE_MULTIPLIER) của lần quét lại bài nóng."""
+    """Số trang (trước khi nhân PAGE_MULTIPLIER) của lần quét lại bài nóng.
+
+    Args:
+        platform: Nền tảng có dữ liệu cần xử lý.
+    """
 
     return HOT_REFRESH_PAGES_BY_PLATFORM.get(platform, HOT_REFRESH_PAGES)
 
@@ -125,6 +138,11 @@ def _plain(text: str | None) -> str:
 
 
 def _parse_time(value: str | None) -> datetime | None:
+    """Phân tích thời gian.
+
+    Returns:
+        Thời điểm xác định được hoặc `None` khi không tạo được kết quả.
+    """
     if not value:
         return None
 
@@ -145,7 +163,12 @@ def _num(value: Any) -> int:
 
 def enough_comments(rows: list[dict[str, Any]], min_count: int) -> list[dict[str, Any]]:
     """Bài đáng cào bình luận: ít nhất `min_count` bình luận theo số nền tảng báo (reply_count), tối thiểu 1. Bài ít bình luận
-    tốn một job (và request của tài khoản) mà gần như không ra dữ liệu - bỏ ở mọi lượt tự động (18/11/2026)."""
+    tốn một job (và request của tài khoản) mà gần như không ra dữ liệu - bỏ ở mọi lượt tự động (18/11/2026).
+
+    Args:
+        rows: Danh sách bản ghi nguồn.
+        min_count: Số lượng của `min`.
+    """
     floor = max(1, int(min_count))
 
     return [row for row in rows if _num(row.get("reply_count")) >= floor]
@@ -153,7 +176,12 @@ def enough_comments(rows: list[dict[str, Any]], min_count: int) -> list[dict[str
 
 def velocity(row: dict[str, Any], now: datetime) -> float:
     """Tương tác mỗi giờ kể từ lúc đăng (comment tính gấp 3 như ENGAGEMENT_SCORE_SQL; tối thiểu 1 giờ để bài vừa
-    đăng không thành vô hạn)."""
+    đăng không thành vô hạn).
+
+    Args:
+        row: Một bản ghi nguồn.
+        now: Thời điểm dùng làm mốc để tính toán.
+    """
     posted = _parse_time(row.get("posted_at")) or now
     hours = max((now - posted).total_seconds() / 3600, 1.0)
     interactions = _num(row.get("like_count")) + 3 * _num(row.get("reply_count")) + _num(row.get("shares"))
@@ -162,7 +190,12 @@ def velocity(row: dict[str, Any], now: datetime) -> float:
 
 
 def queued_recently(row: dict[str, Any], now: datetime) -> bool:
-    """Bài đã có job comment đang xếp hàng/đang chạy (lease còn hạn) - lượt này không xếp trùng."""
+    """Bài đã có job comment đang xếp hàng/đang chạy (lease còn hạn) - lượt này không xếp trùng.
+
+    Args:
+        row: Một bản ghi nguồn.
+        now: Thời điểm dùng làm mốc để tính toán.
+    """
     queued_at = _parse_time(row.get("comments_queued_at"))
 
     return queued_at is not None and now - queued_at < QUEUE_LEASE
@@ -170,7 +203,12 @@ def queued_recently(row: dict[str, Any], now: datetime) -> bool:
 
 def refresh_due(row: dict[str, Any], now: datetime) -> bool:
     """Bài nóng đã từng quét: đến lượt quét lại chưa? Theo tuổi bài (REFRESH_EVERY) và khi số comment nền tảng báo đã
-    tăng đáng kể so với lần quét trước - riêng bài còn trẻ (YOUNG_POST_AGE) thì cứ YOUNG_REFRESH_EVERY quét lại."""
+    tăng đáng kể so với lần quét trước - riêng bài còn trẻ (YOUNG_POST_AGE) thì cứ YOUNG_REFRESH_EVERY quét lại.
+
+    Args:
+        row: Một bản ghi nguồn.
+        now: Thời điểm dùng làm mốc để tính toán.
+    """
     crawled_at = _parse_time(row.get("comments_crawled_at"))
 
     if crawled_at is None:
@@ -372,6 +410,7 @@ _NO_LEASE = {"comments_queued_at": None, "comments_queued_replies": None, "comme
 
 
 async def _release_queued(pick: CrawlPick, run_id: str) -> None:
+    """Giải phóng `queued`."""
     await d1_exec(
         update(posts).where(posts.c.id == pick.post_id, posts.c.comments_queued_run_id == run_id).values(**_NO_LEASE),
         quiet=True,
@@ -518,6 +557,12 @@ YOUTUBE_REFRESH = (
 
 
 def youtube_due(row: dict[str, Any], now: datetime) -> bool:
+    """Chọn các video YouTube đến hạn lấy bình luận.
+
+    Args:
+        row: Một bản ghi nguồn.
+        now: Thời điểm dùng làm mốc để tính toán.
+    """
     crawled = _parse_time(row.get("comments_crawled_at"))
 
     if crawled is None:

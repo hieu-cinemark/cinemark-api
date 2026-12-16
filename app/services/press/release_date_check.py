@@ -21,18 +21,31 @@ _CONCURRENCY = 5
 
 
 def title_key(title: str | None) -> str:
-    """Khoá so tên: bỏ phần trong ngoặc, dấu câu, khoảng trắng; không phân biệt hoa thường; GIỮ dấu tiếng Việt."""
+    """Khoá so tên: bỏ phần trong ngoặc, dấu câu, khoảng trắng; không phân biệt hoa thường; GIỮ dấu tiếng Việt.
+
+    Args:
+        title: Tiêu đề của mục đang xử lý.
+    """
     text = unicodedata.normalize("NFC", str(title or "")).casefold()
 
     return re.sub(r"[\W_]+", "", re.sub(r"\(.*?\)", " ", text))
 
 
 def search_text(title: str) -> str:
+    """Tìm kiếm văn bản.
+
+    Args:
+        title: Tiêu đề của mục đang xử lý.
+    """
     return re.sub(r"\(.*?\)", " ", title).strip() or title
 
 
 def pick_match(results: list[dict[str, Any]], title: str, released_at: date) -> dict[str, Any] | None:
-    """Phim TMDB trùng tên và gần ngày chiếu nhất (năm lệch tối đa 1)."""
+    """Phim TMDB trùng tên và gần ngày chiếu nhất (năm lệch tối đa 1).
+
+    Returns:
+        Bản ghi đã xử lý hoặc `None` khi không tạo được kết quả.
+    """
     wanted = title_key(title)
     candidates = []
 

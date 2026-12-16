@@ -63,6 +63,10 @@ class RelevanceSettings(BaseModel):
         return frozenset(slug.strip() for slug in self.common_phrase_movie_slugs.split(",") if slug.strip())
 
     def is_strict_movie(self, slug: str | None, platform: str | None) -> bool:
-        """Phim "chặt" (cần tín hiệu gắn đúng phim mới hiện): mọi nền tảng, hoặc chỉ YouTube (youtube_strict_movie_slugs)."""
+        """Phim "chặt" (cần tín hiệu gắn đúng phim mới hiện): mọi nền tảng, hoặc chỉ YouTube (youtube_strict_movie_slugs).
+
+        Returns:
+            `True` khi điều kiện được thoả mãn, `False` trong trường hợp còn lại.
+        """
 
         return slug in self.strict_relevance_movies or (platform == "youtube" and slug in self.youtube_strict_movies)

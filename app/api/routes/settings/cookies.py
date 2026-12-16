@@ -25,12 +25,21 @@ def refuse_bad_cookie(platform: str, account_id: str, cookie: str) -> None:
 
 
 async def record_cookie_saved(row: dict) -> None:
+    """Ghi nhận `cookie_saved`.
+
+    Args:
+        row: Một bản ghi nguồn.
+    """
     if row.get("platform") == "facebook" and row.get("cookie"):
         await record_account_event(row, "cookie_saved", **assess_cookie(row["cookie"], row["account_id"]).facts)
 
 
 def with_user_agent(fields: dict) -> dict:
-    """Ô User-Agent (form thêm tài khoản / import) -> ghép vào cookie dạng useragent=<base64> mà spider-hub đọc."""
+    """Ô User-Agent (form thêm tài khoản / import) -> ghép vào cookie dạng useragent=<base64> mà spider-hub đọc.
+
+    Args:
+        fields: Các trường dữ liệu kèm theo.
+    """
     user_agent = str(fields.pop("user_agent", "") or "").strip()
 
     if user_agent:

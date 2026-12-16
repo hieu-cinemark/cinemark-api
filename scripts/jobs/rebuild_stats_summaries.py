@@ -19,6 +19,7 @@ logger = get_logger(__name__)
 
 
 async def main() -> None:
+    """Chạy điểm vào của công cụ dòng lệnh."""
     t0 = time.perf_counter()
     counts = await rebuild_from_source()
     elapsed = time.perf_counter() - t0

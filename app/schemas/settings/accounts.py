@@ -55,6 +55,11 @@ class AccountOut(BaseModel):
 
     @classmethod
     def masked(cls, row: dict[str, Any]) -> AccountOut:
+        """Che các trường thông tin xác thực trước khi trả bản ghi tài khoản.
+
+        Args:
+            row: Một bản ghi nguồn.
+        """
         data = dict(row)
         # Danh sách tải bằng list_accounts(with_secrets=False) chỉ có cờ has_<trường>.
         data["secrets_set"] = [
@@ -70,6 +75,7 @@ class AccountOut(BaseModel):
 ACCOUNT_SECRET_FIELDS = ("password", "totp_secret", "cookie", "token", "email_password")
 
 
+# Thông tin xác thực của tài khoản cho chức năng quản trị.
 class AccountCredentialsOut(BaseModel):
     id: int
     password: str = ""
@@ -81,6 +87,7 @@ class AccountCredentialsOut(BaseModel):
     user_agent: str = ""
 
 
+# Các trường client cung cấp khi tạo tài khoản thu thập.
 class AccountCreate(BaseModel):
     platform: str
     account_id: str
@@ -106,6 +113,7 @@ class AccountSetEnabled(BaseModel):
     enabled: bool
 
 
+# Các trường có thể cập nhật của tài khoản thu thập.
 class AccountUpdate(BaseModel):
     account_id: str | None = None
     password: str | None = None
@@ -125,6 +133,7 @@ class AccountUpdate(BaseModel):
         return _clean_pool_id(value)
 
 
+# Thông tin proxy trả về từ API cài đặt.
 class ProxyOut(BaseModel):
     id: int
     platform: str
@@ -184,6 +193,7 @@ def _clean_pool_id(value: str | None) -> str | None:
     return value
 
 
+# Dữ liệu đầu vào để thêm proxy.
 class ProxyCreate(BaseModel):
     platform: str = "all"
     proxy_url: str
@@ -210,6 +220,7 @@ class ProxyCreate(BaseModel):
         return _clean_pool_id(value)
 
 
+# Các trường có thể cập nhật của proxy.
 class ProxyUpdate(BaseModel):
     platform: str | None = None
     proxy_url: str | None = None
@@ -234,6 +245,7 @@ class ProxyUpdate(BaseModel):
         return _clean_pool_id(value)
 
 
+# Bản ghi từ khoá lọc và cấu hình liên quan.
 class FilterKeywordOut(BaseModel):
     id: int
     keyword: str
@@ -266,6 +278,7 @@ class NurtureResponse(BaseModel):
     queued: int
 
 
+# Mã TOTP hiện tại cùng thông tin thời gian hiệu lực.
 class TotpCodeResponse(BaseModel):
     # Mã 6 chữ số hiện tại, tính từ totp_secret đã lưu của chính tài khoản - đúng phép
     # tính mà mọi app authenticator làm. Hiển thị cho người tự hoàn tất đăng nhập *bằng

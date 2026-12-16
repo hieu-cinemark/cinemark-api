@@ -43,8 +43,8 @@ from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import movies, source_pages
 from app.repositories.d1.tables import posts as posts_table
 from app.repositories.d1.tables import source_page_decisions as decisions
+from app.repositories.redis.task_queue import enqueue_published
 from app.services.accounts.config_db.proxy_settings import crawl_setting
-from app.services.crawl.queue.task_queue import enqueue_published
 from app.services.relevance.text_rules import normalize_title
 
 logger = get_logger(__name__)
@@ -61,10 +61,19 @@ _ENABLED_SOURCES = (
 
 
 async def set_source(source_id: str, *, quiet: bool = False, **values: Any) -> None:
+    """Đặt nguồn."""
     await d1_exec(update(source_pages).where(source_pages.c.id == source_id).values(**values), quiet=quiet)
 
 
 async def _get_source(source_id: str) -> dict[str, Any] | None:
+    """Lấy nguồn.
+
+    Args:
+        source_id: Mã định danh nguồn.
+
+    Returns:
+        Bản ghi đã xử lý hoặc `None` khi không tạo được kết quả.
+    """
     rows = await d1_exec(select(source_pages).where(source_pages.c.id == source_id))
 
     return rows[0] if rows else None
@@ -120,7 +129,11 @@ def is_threads_url(url: str) -> bool:
 
 
 def normalize_threads_url(url: str) -> str:
-    """https://www.threads.com/@<handle> (chữ thường, bỏ /post/... và query)."""
+    """https://www.threads.com/@<handle> (chữ thường, bỏ /post/... và query).
+
+    Args:
+        url: Địa chỉ URL cần xử lý.
+    """
     match = _THREADS_HANDLE.search(url or "")
 
     if not match:
@@ -132,7 +145,11 @@ def normalize_threads_url(url: str) -> str:
 
 
 def normalize_page_url(url: str) -> str:
-    """https://www.facebook.com/<trang> (bỏ query/đường dẫn con, giữ profile.php?id=...)."""
+    """https://www.facebook.com/<trang> (bỏ query/đường dẫn con, giữ profile.php?id=...).
+
+    Args:
+        url: Địa chỉ URL cần xử lý.
+    """
     raw = url.strip()
 
     if not raw:
@@ -161,6 +178,7 @@ def normalize_page_url(url: str) -> str:
 
 
 async def list_sources() -> list[dict[str, Any]]:
+    """Liệt kê `sources`."""
     rows = await d1_exec(
         select(source_pages, movies.c.title.label("movie_title"))
         .select_from(source_pages.outerjoin(movies, movies.c.id == source_pages.c.movie_id))
@@ -224,10 +242,16 @@ async def add_source(
 
 
 async def set_enabled(source_id: str, enabled: bool) -> None:
+    """Đặt `enabled`."""
     await set_source(source_id, enabled=1 if enabled else 0)
 
 
 async def delete_source(source_id: str) -> None:
+    """Xoá nguồn.
+
+    Args:
+        source_id: Mã định danh nguồn.
+    """
     await d1_exec(delete(source_pages).where(source_pages.c.id == source_id))
 
 
@@ -244,7 +268,11 @@ def _due(source: dict[str, Any], now: datetime) -> bool:
 
 async def _update_quiet_runs(source: dict[str, Any]) -> None:
     """Lượt cào trước của trang không có bài mới (spider ghi page_feed_last:<url>) -> tăng quiet_runs (giãn lịch), có
-    bài -> về 0."""
+    bài -> về 0.
+
+    Args:
+        source: Nguồn của dữ liệu hoặc yêu cầu.
+    """
 
     try:
         raw = await get_redis_client().get(f"{REDIS_KEY_PREFIX}page_feed_last:{source['url']}")
@@ -278,7 +306,11 @@ _public_plan_at: datetime | None = None
 
 async def _refresh_public_plan(now: datetime) -> None:
     """Page cần đọc: tới hạn theo lịch trang nguồn trước, rồi mọi page đã xếp quá min_gap (cũ nhất trước) để worker không rảnh.
-    Đọc lại tối đa mỗi _PUBLIC_PLAN_REFRESH, không phải mỗi page: D1 tính phí theo dòng đọc."""
+    Đọc lại tối đa mỗi _PUBLIC_PLAN_REFRESH, không phải mỗi page: D1 tính phí theo dòng đọc.
+
+    Args:
+        now: Thời điểm dùng làm mốc để tính toán.
+    """
     global _public_plan, _public_plan_at
 
     if _public_plan or (_public_plan_at and now - _public_plan_at < _PUBLIC_PLAN_REFRESH):
@@ -312,7 +344,12 @@ async def _refresh_public_plan(now: datetime) -> None:
 
 async def _public_since_days(url: str, now: datetime) -> int | None:
     """Lần đọc trước đã đi hết khoảng ngày thì lần này chỉ cần phần mới (cộng 1 ngày phòng bài đăng trễ). None: để job dùng
-    khoảng mặc định, gồm cả khi lần trước dừng giữa chừng vì bị chặn. Bài đã thấy không được gửi lại nên đi lại toàn bộ là phí."""
+    khoảng mặc định, gồm cả khi lần trước dừng giữa chừng vì bị chặn. Bài đã thấy không được gửi lại nên đi lại toàn bộ là phí.
+
+    Args:
+        url: Địa chỉ URL cần xử lý.
+        now: Thời điểm dùng làm mốc để tính toán.
+    """
 
     try:
         raw = await get_redis_client().get(f"{REDIS_KEY_PREFIX}page_feed_last:{url}")
@@ -334,7 +371,11 @@ async def _public_since_days(url: str, now: datetime) -> int | None:
 
 async def fill_public_pages_queue(now: datetime | None = None) -> int:
     """Gọi từ mỗi nhịp scheduler: thấy hàng đợi vơi là nạp đủ public_pages_queue_target (Settings › Proxy), trả số page đã xếp. Spider-hub
-    không chạy thì hàng đợi đầy và không xếp thêm; last_queued_at chỉ ghi khi đã xếp nên page không bị tính là đã đọc."""
+    không chạy thì hàng đợi đầy và không xếp thêm; last_queued_at chỉ ghi khi đã xếp nên page không bị tính là đã đọc.
+
+    Args:
+        now: Thời điểm dùng làm mốc để tính toán (mặc định `None`).
+    """
     now = now or datetime.now(tz=UTC)
 
     if not settings.facebook_public_pages_enabled:
@@ -381,6 +422,11 @@ async def fill_public_pages_queue(now: datetime | None = None) -> int:
 
 
 async def run_source(source_id: str) -> bool:
+    """Chạy nguồn.
+
+    Args:
+        source_id: Mã định danh nguồn.
+    """
     source = await _get_source(source_id)
 
     if not source:

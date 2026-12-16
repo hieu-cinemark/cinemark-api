@@ -62,6 +62,7 @@ SAVE_CONCURRENCY = 4
 
 class AspectModel:
     def __init__(self, model_dir: Path, batch_size: int) -> None:
+        """Khởi tạo `AspectModel`."""
         import torch
         from transformers import AutoModelForSequenceClassification
 
@@ -240,6 +241,7 @@ async def run(args: argparse.Namespace) -> None:
     started = time.monotonic()
 
     async def save_chunk(chunk: dict[str, list[str]]) -> int:
+        """Lưu `chunk`."""
         async with sem:
             return await _save(args.table, chunk, args.reprocess_empty)
 

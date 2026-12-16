@@ -39,12 +39,14 @@ def fit_sources(results: Sequence[ScoredDocument], max_chars: int) -> list[Score
 
 
 def build_user_prompt(question: str, context: str, lang: str = "vi") -> str:
+    """Dựng `user_prompt`."""
     prompt = f"CÂU HỎI: {question.strip()}\n\nBÌNH LUẬN:\n{context}\n\nTrả lời đúng quy tắc, kèm số nguồn."
 
     return with_answer_language(prompt, lang)
 
 
 def cited_sources(answer: str, source_count: int) -> list[int]:
+    """Ghép mã dẫn chứng trong câu trả lời với các bình luận nguồn."""
     seen: list[int] = []
 
     for match in _CITATION.finditer(answer):

@@ -16,6 +16,7 @@ _client: Redis | None = None
 
 
 def get_redis_client() -> Redis:
+    """Lấy `redis_client`."""
     global _client
 
     if _client is None:

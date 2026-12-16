@@ -22,6 +22,7 @@ class ImportParseResponse(BaseModel):
     rows: list[dict[str, Any]]
 
 
+# Các mục đã được chọn để xác nhận nhập vào hệ thống.
 class ImportCommitRequest(BaseModel):
     target: ImportTarget
     platform: str

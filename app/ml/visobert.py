@@ -46,6 +46,7 @@ def model_dir_for(kind: str = "post") -> Path:
 
 class _Classifier:
     def __init__(self, model_dir: Path) -> None:
+        """Khởi tạo `_Classifier`."""
         import torch
         from transformers import AutoModelForSequenceClassification, PreTrainedTokenizerFast
 
@@ -57,6 +58,7 @@ class _Classifier:
         self.id2label = {int(k): _LABELS[v] for k, v in self.model.config.id2label.items()}
 
     def predict(self, texts: list[str]) -> list[tuple[str, float]]:
+        """Dự đoán nhãn cảm xúc theo lô văn bản với ViSoBERT."""
         torch = self._torch
         order = sorted(range(len(texts)), key=lambda i: len(texts[i]))
         results: dict[int, tuple[str, float]] = {}

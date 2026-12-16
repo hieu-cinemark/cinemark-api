@@ -50,6 +50,11 @@ _chat_enabled_cache: tuple[float, bool] | None = None
 
 
 def _normalize_prompts(raw: object) -> dict[str, str]:
+    """Chuẩn hoá `prompts`.
+
+    Args:
+        raw: Giá trị thô từ nguồn dữ liệu.
+    """
     if not isinstance(raw, dict):
         return {}
     out: dict[str, str] = {}
@@ -87,6 +92,7 @@ async def load_ai_runtime() -> dict[str, Any]:
 
 
 def invalidate_ai_runtime_cache() -> None:
+    """Vô hiệu hoá `ai_runtime_cache`."""
     global _ai_cfg_cache, _chat_enabled_cache
     _ai_cfg_cache = None
     _chat_enabled_cache = None
@@ -149,6 +155,7 @@ async def _switch_allows(task: str, cfg: dict[str, Any]) -> bool:
 
 
 def resolve_system_prompt(task: str, fallback: str | None, stored: dict[str, str]) -> str:
+    """Xác định `system_prompt`."""
     custom = (stored.get(task) or "").strip()
 
     if custom:

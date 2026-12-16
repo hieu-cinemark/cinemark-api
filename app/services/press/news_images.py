@@ -36,6 +36,11 @@ MAX_HEAD_BYTES = 512 * 1024
 
 
 def allowed_article(url: str) -> bool:
+    """Kiểm tra URL bài viết có đủ điều kiện dùng để lấy ảnh hay không.
+
+    Args:
+        url: Địa chỉ URL cần xử lý.
+    """
     try:
         parsed = urlsplit(url)
         host = (parsed.hostname or "").lower()
@@ -52,6 +57,7 @@ def allowed_article(url: str) -> bool:
 
 
 def image_url(value: str, base: str) -> str | None:
+    """Chuẩn hoá địa chỉ ảnh lấy từ một trang tin."""
     try:
         url = urljoin(base, value.strip())
         parsed = urlsplit(url)
@@ -65,11 +71,14 @@ def image_url(value: str, base: str) -> str | None:
 
 
 class HeadImages(HTMLParser):
+    """Các thông tin ảnh tìm được trong phần đầu của trang tin."""
     def __init__(self):
+        """Khởi tạo `HeadImages`."""
         super().__init__(convert_charrefs=True)
         self.images = {}
 
     def handle_starttag(self, tag, attrs):
+        """Xử lý `starttag`."""
         if tag.lower() != "meta":
             return
         attrs = dict(attrs)
@@ -80,6 +89,12 @@ class HeadImages(HTMLParser):
 
 
 async def publisher_image(client: httpx.AsyncClient, url: str) -> str | None:
+    """Lấy ảnh đại diện từ trang của nhà xuất bản.
+
+    Args:
+        client: Client thực hiện yêu cầu.
+        url: Địa chỉ URL cần xử lý.
+    """
     for _ in range(3):
         if not allowed_article(url):
             return None
@@ -107,6 +122,7 @@ async def publisher_image(client: httpx.AsyncClient, url: str) -> str | None:
 
 
 async def enrich(articles: list[dict]) -> None:
+    """Bổ sung ảnh phù hợp cho các kết quả tin tức."""
     sem = asyncio.Semaphore(4)
     async with httpx.AsyncClient(
         timeout=6, follow_redirects=False, headers={"User-Agent": "Cinemark-PressPreview/1.0"}

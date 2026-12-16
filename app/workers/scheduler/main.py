@@ -15,12 +15,12 @@ import signal
 
 from app.clients.utils.kafka import start_kafka_producer, stop_kafka_producer
 from app.core.logging import get_logger
+from app.domain.platforms import COMMENT_CRAWL_PLATFORMS, registered_platforms
 from app.services.accounts.config_db.proxy_settings import ensure_proxy_settings_complete
 from app.services.accounts.config_db.schedules import (
     ensure_default_comment_crawl_schedules,
     ensure_default_crawl_schedules,
 )
-from app.services.crawl.queue.platforms import COMMENT_CRAWL_PLATFORMS, registered_platforms
 from app.services.ops import ops_metrics
 from app.workers import scheduler
 
@@ -46,6 +46,7 @@ async def _seed_schedules() -> None:
 
 
 async def main() -> None:
+    """Chạy điểm vào của công cụ dòng lệnh."""
     await start_kafka_producer()
     await _seed_schedules()
     scheduler.start()

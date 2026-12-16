@@ -1,4 +1,4 @@
-"""Ép chuẩn log và lỗi (docs/logging.md): log tiếng Việt qua mã sự kiện cố định, lỗi tiếng Anh, một dạng trường lỗi duy nhất.
+"""Ép chuẩn log và lỗi (docs/logging.md): log tiếng Việt qua mã sự kiện cố định, lỗi HTTP song ngữ, một dạng trường lỗi duy nhất.
 
 Quét toàn bộ app/ bằng AST nên lệch chuẩn là CI đỏ ngay, không cần chờ người review.
 """
@@ -119,29 +119,33 @@ def test_no_print_and_no_stdlib_logging_in_app_code():
     assert not problems, "\n".join(problems)
 
 
-def test_error_messages_are_english():
+def test_api_error_legacy_messages_are_english():
+    """Giữ câu tiếng Anh trong trường tương thích error của các lỗi HTTP."""
+    api_errors = {
+        "AppError",
+        "NotFoundError",
+        "ValidationError",
+        "NoSavedSessionError",
+        "UnprocessableError",
+        "ConflictError",
+        "CookieRefusedError",
+        "UpstreamError",
+    }
     problems = []
     for path, tree in _files():
-        # mọi lớp lỗi được `raise` đều tính, kể cả lớp không có đuôi Error (SettingsUnavailable, CrawlJobSkipped...)
-        raised = {id(n.exc) for n in ast.walk(tree) if isinstance(n, ast.Raise) and isinstance(n.exc, ast.Call)}
         for node in ast.walk(tree):
             if not isinstance(node, ast.Call):
                 continue
             name = getattr(node.func, "id", None) or getattr(node.func, "attr", "")
-            if not (
-                name.endswith(("Error", "Exception", "Stop", "NotReady"))
-                or name == "HTTPException"
-                or id(node) in raised
-            ):
+            if name not in api_errors:
                 continue
-            literals = [
-                n.value
-                for arg in [*node.args, *(k.value for k in node.keywords)]
-                for n in ast.walk(arg)
-                if isinstance(n, ast.Constant) and isinstance(n.value, str)
-            ]
-            if any(VI.search(text) for text in literals):
-                problems.append(f"{path.relative_to(ROOT)}:{node.lineno}: message lỗi phải bằng tiếng Anh")
+            messages = node.args[:1] or [kw.value for kw in node.keywords if kw.arg == "message"]
+            if any(
+                isinstance(part, ast.Constant) and isinstance(part.value, str) and VI.search(part.value)
+                for message in messages
+                for part in ast.walk(message)
+            ):
+                problems.append(f"{path.relative_to(ROOT)}:{node.lineno}: câu tương thích error phải bằng tiếng Anh")
     assert not problems, "\n".join(problems)
 
 

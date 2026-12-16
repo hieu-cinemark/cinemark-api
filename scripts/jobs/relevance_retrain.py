@@ -22,6 +22,7 @@ logger = get_logger(__name__)
 
 
 def main() -> int:
+    """Chạy điểm vào của công cụ dòng lệnh."""
     target = Path(settings.visobert_relevance_model_dir)
     target_path = target if target.is_absolute() else ROOT / target
     result = subprocess.run(

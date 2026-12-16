@@ -33,6 +33,11 @@ async def _check_tiktok(account_id: str) -> str:
     # update_tiktok_identity trong social_crawler/db/accounts.py về việc dùng lại cột đó).
     # Key chỉ tồn tại khi thực sự đã bị chặn (lệnh INCR đầu tiên của client.py tạo ra nó),
     # nên chỉ cần nó có mặt là đủ - không cần đọc chính con số đếm.
+    """Kiểm tra `tiktok`.
+
+    Args:
+        account_id: Mã định danh tài khoản.
+    """
     client = get_redis_client()
     key = f"{REDIS_KEY_PREFIX}tiktok_block_streak:{account_id}"
 
@@ -40,6 +45,12 @@ async def _check_tiktok(account_id: str) -> str:
 
 
 async def _check_active_session(platform: str, account_id: str) -> str:
+    """Kiểm tra `active_session`.
+
+    Args:
+        platform: Nền tảng có dữ liệu cần xử lý.
+        account_id: Mã định danh tài khoản.
+    """
     active_account, ttl_seconds = await get_token_status(platform)
 
     if account_id.strip().lower() != (active_account or "").strip().lower():
@@ -51,7 +62,11 @@ async def _check_active_session(platform: str, account_id: str) -> str:
 async def evaluate_account_health(account: dict[str, Any]) -> str:
     """Trả về trạng thái của một dòng platform_accounts: "disabled" | "ok" | "warning" |
     "unknown" - một cột chuỗi thường, không phải enum, để sau này một tín hiệu mới có
-    thể thêm giá trị trạng thái mới mà không cần migrate."""
+    thể thêm giá trị trạng thái mới mà không cần migrate.
+
+    Args:
+        account: Tài khoản dùng cho thao tác.
+    """
 
     if not account["enabled"]:
         return "disabled"

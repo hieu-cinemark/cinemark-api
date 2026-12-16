@@ -110,11 +110,13 @@ async def active_provider_key() -> str:
 
 @dataclass
 class AIUsage:
+    """Số token mà nhà cung cấp báo cho một lượt gọi mô hình."""
     prompt_tokens: int | None = None
     completion_tokens: int | None = None
     total_tokens: int | None = None
 
     def as_log_fields(self) -> dict[str, int | None]:
+        """Chuyển số liệu token thành các trường kèm theo sự kiện log."""
         return {
             "prompt_tokens": self.prompt_tokens,
             "completion_tokens": self.completion_tokens,
@@ -124,6 +126,7 @@ class AIUsage:
 
 @dataclass
 class AIResponse:
+    """Kết quả từ nhà cung cấp AI cùng thông tin model và mức sử dụng."""
     ok: bool
     provider: str
     task: str
@@ -135,6 +138,7 @@ class AIResponse:
     platform: str | None = None
 
     def as_log_fields(self) -> dict[str, Any]:
+        """Gom thông tin nhà cung cấp, model và mức sử dụng để ghi log."""
         fields: dict[str, Any] = {
             "ok": self.ok,
             "provider": self.provider,
@@ -208,6 +212,7 @@ async def load_provider(key: str | None = None) -> ProviderConfig | None:
 
 
 def client_for(cfg: ProviderConfig) -> OpenAI:
+    """Lấy client tương ứng với nhà cung cấp đã chọn."""
     cache_key = (cfg.openai_base_url, cfg.api_key)
     client = _openai_clients.get(cache_key)
 
@@ -428,7 +433,14 @@ async def _wait_before_retry(provider: str, task: str, attempt: int) -> None:
 
 def _is_transient_error(exc: Exception) -> bool:
     """Lỗi tạm thời của nhà cung cấp đáng thử lại: mất kết nối / timeout, 5xx, hoặc APIError không có mã trạng thái.
-    Không bao giờ retry 4xx (400/401/403/404/422...) và lỗi ngoài openai."""
+    Không bao giờ retry 4xx (400/401/403/404/422...) và lỗi ngoài openai.
+
+    Args:
+        exc: Ngoại lệ bắt được.
+
+    Returns:
+        `True` khi điều kiện được thoả mãn, `False` trong trường hợp còn lại.
+    """
     if isinstance(exc, openai.RateLimitError):
         return False
 
@@ -731,7 +743,11 @@ def parse_json_response(response: str) -> dict | list:
     """Đọc JSON từ câu trả lời của model, rộng rãi theo thứ tự: bỏ khối code Markdown nếu model lỡ bọc câu trả lời trong đó
     dù đã được dặn không làm vậy; json.loads; nếu dư dữ liệu ("Extra data": chữ hoặc object thứ hai phía sau) thì lấy giá trị
     JSON đầu tiên; nếu có chữ phía trước thì đọc từ dấu "{" đầu tiên. Chỉ nhận object hoặc mảng. Raise json.JSONDecodeError
-    (lỗi của lần đọc đầu) với mọi dữ liệu còn lại sai định dạng - bên gọi nên bắt rộng và fail open."""
+    (lỗi của lần đọc đầu) với mọi dữ liệu còn lại sai định dạng - bên gọi nên bắt rộng và fail open.
+
+    Args:
+        response: Phản hồi nhận được từ dịch vụ.
+    """
     cleaned = JSON_FENCE_RE.sub("", response.strip())
 
     try:

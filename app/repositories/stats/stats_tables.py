@@ -23,6 +23,7 @@ _ROLLUP_FAILURE_WINDOW_SECONDS = 3600
 
 
 async def note_rollup_failure(table: str, **context: Any) -> None:
+    """Ghi nhận lần tổng hợp thất bại để theo dõi tình trạng bảng thống kê."""
     logger.error("stats_rollup_write_failed", table=table, **context)
 
     try:

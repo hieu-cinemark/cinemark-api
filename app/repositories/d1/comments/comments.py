@@ -11,9 +11,9 @@ from typing import Any
 from sqlalchemy import and_, func, insert, or_, select, update
 
 from app.clients.databases.d1 import _configured
+from app.domain.platforms import CommentDraft
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import comments, keywords, movies, posts
-from app.services.crawl.queue.platforms import CommentDraft
 
 # Quá số dòng này thì list_comments không trả thêm - đây là danh sách để admin xem
 # lại, không phải feed phân trang như list_posts; một bài hiếm khi có quá vài trăm
@@ -107,7 +107,11 @@ class CommentRepository:
 
     async def list_comments(self, post_id: str) -> list[dict[str, Any]]:
         """Mọi comment đã lưu của một bài (id D1, xem PostRepository.get_post ở trên), mới
-        nhất trước - phục vụ GET /stats/posts/{post_id}/comments."""
+        nhất trước - phục vụ GET /stats/posts/{post_id}/comments.
+
+        Args:
+            post_id: Mã định danh bài viết.
+        """
         rows = await d1_exec(
             select(*_COMMENT_COLUMNS)
             .select_from(_WITH_PARENT)
@@ -269,7 +273,7 @@ class CommentRepository:
         if written is None:
             return False
         parent = await d1_exec(select(posts.c.keyword_id).where(posts.c.id == post_id))
-        from app.services.stats.summary import record_comment
+        from app.repositories.stats.summary import record_comment
 
         await record_comment(
             platform=platform,

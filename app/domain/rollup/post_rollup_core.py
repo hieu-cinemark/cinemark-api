@@ -74,6 +74,7 @@ def is_organic(handle: str, tiers: dict[str, str]) -> bool:
 
 @dataclass
 class RollupRow:
+    """Các giá trị tổng hợp cho một dòng thống kê bài viết."""
     movie_id: str
     platform: str
     organic: int
@@ -105,10 +106,17 @@ class _Acc:
 def build_rollup_rows(
     day: str, posts: list[dict[str, Any]], snapshots: list[dict[str, Any]], now: int
 ) -> list[RollupRow]:
-    """Các dòng tổng hợp của một ngày đăng (buildRollupRows của Worker).
+    """Tổng hợp chỉ số bài theo phim, nền tảng, nguồn và tuổi bài.
 
-    posts: {id, movie_id, platform, scraped_at, replies, shares, views, organic}; snapshots: {post_id, recorded_at, replies, shares,
-    views}; now: mili giây."""
+    Args:
+        day: Ngày đăng theo giờ Việt Nam, dạng YYYY-MM-DD.
+        posts: Bài đã phân loại nguồn tự nhiên hoặc trả phí.
+        snapshots: Các lần đo chỉ số theo mã bài và thời điểm ghi nhận.
+        now: Thời điểm chốt dữ liệu, tính bằng mili giây Unix.
+
+    Returns:
+        Các dòng hiện tại và các mốc tuổi đã đến hạn. Mỗi mốc lấy lần đo cuối trước giờ chốt.
+    """
     by_post: dict[str, list[tuple[int, dict[str, Any]]]] = {}
 
     for snapshot in snapshots:

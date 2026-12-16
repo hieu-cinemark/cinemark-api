@@ -34,17 +34,17 @@ from app.clients.utils.kafka import (
 from app.clients.utils.telegram import send_telegram_message
 from app.core.config import settings
 from app.core.logging import enable_file_logging, get_logger
+from app.domain.platforms import get_comment_mapper, get_post_mapper
 from app.repositories.d1.comments.comments import comment_repo
 from app.repositories.d1.movies.keywords import add_keyword, get_keyword
 from app.repositories.d1.movies.movies import MOVIE_CONTEXT_FIELDS
 from app.repositories.d1.posts.post_matching import contains_keyword
 from app.repositories.d1.posts.posts import post_repo
-from app.repositories.d1.posts.transcripts import transcript_has_film_context
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import keywords
 from app.repositories.d1.tables import movies as movies_table
+from app.repositories.stats.hourly import bump_ingest_decision
 from app.services.crawl.posts.tracked_posts import tracked_keyword_for
-from app.services.crawl.queue.platforms import get_comment_mapper, get_post_mapper
 from app.services.relevance.relevance_rules import (
     BEFORE_CAMPAIGN_REASON,
     HASHTAG_ONLY_REASON,
@@ -62,7 +62,7 @@ from app.services.relevance.relevance_rules import (
     resolve_relevance,
 )
 from app.services.relevance.text_rules import foreign_language_reason, no_diacritics_reason
-from app.services.stats.hourly import bump_ingest_decision
+from app.services.relevance.transcript import transcript_has_film_context
 from app.workers.ingest_consumer.sentiment_sweep import sweep_forever
 
 logger = get_logger(__name__)
@@ -101,7 +101,7 @@ DROP_ALERT_THRESHOLD = 10
 DROP_COUNTER_TTL_SECONDS = 3600
 
 _DROP_ALERT_TEXT = {
-    "mapper": "unregistered platform mapper (see app/services/crawl/queue/platforms.py)",
+    "mapper": "unregistered platform mapper (see app/domain/platforms.py)",
     "missing_keyword_id": "posts arriving with no keyword_id (producer bug?)",
     "unknown_keyword_id": "posts referencing an unknown/disabled keyword_id",
     "dead_letter": "messages moved to ingest_dead_letters after retries (scripts/tools/replay_ingest_dead_letters.py)",
@@ -132,6 +132,12 @@ class CommentParentNotReady(IngestRetryable):
     """raw_posts và raw_comments chạy độc lập nên comment có thể tới trước bài cha của nó."""
 
     def __init__(self, platform: str, post_id: str) -> None:
+        """Khởi tạo `CommentParentNotReady`.
+
+        Args:
+            platform: Nền tảng có dữ liệu cần xử lý.
+            post_id: Mã định danh bài viết.
+        """
         super().__init__(f"{platform}:{post_id}")
         self.parent = (platform, post_id)
 
@@ -144,6 +150,7 @@ _tracked_movies_cache: tuple[float, dict[str, dict[str, Any]]] | None = None
 
 
 async def tracked_movies() -> dict[str, dict[str, Any]]:
+    """Lấy danh sách phim được theo dõi để xử lý bản ghi đầu vào."""
     global _tracked_movies_cache
     now = time.monotonic()
 
@@ -311,7 +318,13 @@ async def _drop(*, platform: str | None, post_id: Any, reason: str, keyword_id: 
 async def _apply_metrics(platform: str, post_id: Any, payload: dict[str, Any]) -> None:
     """Message `kind=metrics`: chỉ cập nhật số liệu của bài đã có - không qua các cổng liên quan, không tạo bài mới. Hai nguồn
     của spider-hub: lượt xem reel Facebook từ tab Reels của trang (page_feed), và like/comment/share đọc trang bài không đăng
-    nhập (job post_metrics - cào lại bài booking đang theo dõi)."""
+    nhập (job post_metrics - cào lại bài booking đang theo dõi).
+
+    Args:
+        platform: Nền tảng có dữ liệu cần xử lý.
+        post_id: Mã định danh bài viết.
+        payload: Dữ liệu được chuyển cho thao tác.
+    """
 
     if post_id and payload.get("view_count"):
         await post_repo.update_post_views(str(platform), str(post_id), int(payload["view_count"]))
@@ -328,7 +341,12 @@ async def _apply_metrics(platform: str, post_id: Any, payload: dict[str, Any]) -
 
 async def _attach_tracked_keyword(platform: str, payload: dict[str, Any]) -> dict[str, Any]:
     """Bài booking đang theo dõi (app/services/crawl/posts/tracked_posts.py): ép gán vào phim, lưu như bài trang nguồn của phim.
-    Trả về payload đã gắn keyword_id + source=tracked, hoặc payload nguyên bản khi bài không thuộc danh sách theo dõi."""
+    Trả về payload đã gắn keyword_id + source=tracked, hoặc payload nguyên bản khi bài không thuộc danh sách theo dõi.
+
+    Args:
+        platform: Nền tảng có dữ liệu cần xử lý.
+        payload: Dữ liệu được chuyển cho thao tác.
+    """
 
     if payload.get("source") == "tracked":
         return payload
@@ -371,7 +389,13 @@ async def _resolve_keyword_id(
 
 
 async def _load_keyword(platform: str, post_id: Any, keyword_id: Any) -> dict[str, Any] | None:
-    """Từ khoá của bài (kể cả từ khoá đã tắt). Không có thì loại bài và trả về None."""
+    """Từ khoá của bài (kể cả từ khoá đã tắt). Không có thì loại bài và trả về None.
+
+    Args:
+        platform: Nền tảng có dữ liệu cần xử lý.
+        post_id: Mã định danh bài viết.
+        keyword_id: Mã định danh từ khoá.
+    """
     keyword = await get_keyword(keyword_id, platform=platform, include_disabled=True)
 
     if keyword is None:
@@ -492,7 +516,11 @@ async def _keep_source_post(
 
 
 async def _movie_of_keyword(keyword: dict[str, Any]) -> dict[str, Any]:
-    """Phim đang theo dõi của từ khoá (kèm danh sách từ khoá của phim); chưa có trong danh sách thì chỉ có tên phim."""
+    """Phim đang theo dõi của từ khoá (kèm danh sách từ khoá của phim); chưa có trong danh sách thì chỉ có tên phim.
+
+    Args:
+        keyword: Từ khoá cần xử lý.
+    """
 
     return (await tracked_movies()).get(keyword.get("movie_id") or "") or {"title": keyword.get("movie_title")}
 
@@ -736,7 +764,11 @@ async def handle_post(payload: dict[str, Any]) -> None:
     """Xử lý MỘT message bài từ Kafka `raw_posts` (xem luồng ở docs/FLOW.md mục 2.2): message `kind=metrics` chỉ cập
     nhật số liệu bài đã có; còn lại map payload thô -> `PostDraft`, tìm từ khoá/phim (bài theo dõi, bài trang nguồn
     chung), áp luật liên quan, chuyển phim khác nếu bài nêu phim khác, quyết định nhãn liên quan rồi ghi D1 và gửi
-    dòng quyết định. Bài bị loại có chủ đích thì `_drop`; lỗi thử lại được thì ném lên cho vòng consumer xử lý."""
+    dòng quyết định. Bài bị loại có chủ đích thì `_drop`; lỗi thử lại được thì ném lên cho vòng consumer xử lý.
+
+    Args:
+        payload: Dữ liệu được chuyển cho thao tác.
+    """
     platform: str = payload.get("platform") or ""
     # Payload TikTok mang id ở trường video_id - không có phương án dự phòng này thì mọi
     # quyết định ingest của TikTok đều gửi đi với post_id=None và không bao giờ join lại
@@ -850,6 +882,11 @@ async def handle_post(payload: dict[str, Any]) -> None:
 
 
 async def handle_comment(payload: dict[str, Any]) -> None:
+    """Xử lý bình luận.
+
+    Args:
+        payload: Dữ liệu được chuyển cho thao tác.
+    """
     platform: str = payload.get("platform") or ""
     external_post_id = payload.get("post_id")
 
@@ -900,6 +937,7 @@ class _OffsetTracker:
     toàn để commit."""
 
     def __init__(self) -> None:
+        """Khởi tạo `_OffsetTracker`."""
         self._dispatched: dict[TopicPartition, deque[int]] = defaultdict(deque)
         self._finished: dict[TopicPartition, set[int]] = defaultdict(set)
 
@@ -1157,6 +1195,7 @@ async def run() -> None:
 
 
 async def _run_loops() -> None:
+    """Chạy `loops`."""
     loops = {
         asyncio.create_task(
             _run_topic_consumer(RAW_POSTS_TOPIC, CONSUMER_GROUP_POSTS, _POST_MESSAGE_CONCURRENCY), name="posts"

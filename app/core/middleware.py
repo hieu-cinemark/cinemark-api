@@ -21,7 +21,9 @@ REQUEST_ID_HEADER = "x-request-id"
 
 
 class RequestContextMiddleware(BaseHTTPMiddleware):
+    """Middleware gắn ngữ cảnh cho các log của từng yêu cầu HTTP."""
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
+        """Thiết lập ngữ cảnh yêu cầu trong lúc xử lý và dọn sau khi hoàn tất."""
         request_id = request.headers.get(REQUEST_ID_HEADER) or str(uuid.uuid4())
         bind_request_context(request_id=request_id)
 

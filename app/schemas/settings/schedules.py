@@ -21,6 +21,7 @@ def parse_run_times(value: str | None) -> list[str]:
     return sorted({part.strip() for part in (value or "").split(",") if part.strip()})
 
 
+# Cấu hình lịch thu thập bài viết trả về cho client.
 class CrawlScheduleOut(BaseModel):
     platform: str
     # Giờ chạy đầu tiên trong ngày (giữ cho client cũ) - đủ danh sách ở run_times.
@@ -33,6 +34,7 @@ class CrawlScheduleOut(BaseModel):
     updated_at: datetime
 
 
+# Các thay đổi client muốn áp dụng cho lịch thu thập bài viết.
 class CrawlScheduleUpdate(BaseModel):
     # "HH:MM", 24 giờ, được app/workers/scheduler/ hiểu theo giờ Asia/Ho_Chi_Minh - xem
     # module đó để biết vì sao một múi giờ cố định là đủ (một người vận hành, không cần múi
@@ -46,6 +48,7 @@ class CrawlScheduleUpdate(BaseModel):
 
     @model_validator(mode="after")
     def _merge_run_times(self) -> CrawlScheduleUpdate:
+        """Gộp `run_times`."""
         times = sorted(set(self.run_times or ([self.run_time] if self.run_time else [])))
 
         if not times:
@@ -67,6 +70,7 @@ class CrawlScheduleUpdate(BaseModel):
         return self
 
 
+# Cấu hình lịch thu thập bình luận trả về cho client.
 class CommentScheduleOut(BaseModel):
     platform: str
     run_time: str
@@ -77,6 +81,7 @@ class CommentScheduleOut(BaseModel):
     updated_at: datetime
 
 
+# Các thay đổi client muốn áp dụng cho lịch thu thập bình luận.
 class CommentScheduleUpdate(BaseModel):
     run_time: str = Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
     enabled: bool = True

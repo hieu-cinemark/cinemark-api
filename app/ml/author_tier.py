@@ -32,7 +32,11 @@ MODEL_SOURCE = "local:author_tier"
 
 
 def normalize_tier(raw: Any) -> str | None:
-    """Chuẩn hoá tên tầng (chữ thường, đổi bí danh như fan -> outsider). Trả về tầng hợp lệ, hoặc None nếu không thuộc TIERS."""
+    """Chuẩn hoá tên tầng (chữ thường, đổi bí danh như fan -> outsider). Trả về tầng hợp lệ, hoặc None nếu không thuộc TIERS.
+
+    Args:
+        raw: Giá trị thô từ nguồn dữ liệu.
+    """
     text = str(raw or "").strip().lower()
     tier = TIER_ALIASES.get(text, text)
 
@@ -225,13 +229,21 @@ def author_features(
 
 
 def name_text(row: dict[str, Any]) -> str:
-    """Chuỗi chữ thường gộp handle + tên + bio của tác giả, đưa vào TF-IDF ký tự. Trả về chuỗi."""
+    """Chuỗi chữ thường gộp handle + tên + bio của tác giả, đưa vào TF-IDF ký tự. Trả về chuỗi.
+
+    Args:
+        row: Một bản ghi nguồn.
+    """
 
     return f"{row['handle']} {row.get('name') or ''} {row.get('signature') or ''}".lower()
 
 
 def caption_text(row: dict[str, Any]) -> str:
-    """Chuỗi chữ thường gộp các caption mẫu của tác giả, đưa vào TF-IDF từ. Trả về chuỗi."""
+    """Chuỗi chữ thường gộp các caption mẫu của tác giả, đưa vào TF-IDF từ. Trả về chuỗi.
+
+    Args:
+        row: Một bản ghi nguồn.
+    """
 
     return " \n ".join(row.get("captions") or []).lower()
 
@@ -288,6 +300,7 @@ class Featurizer:
     """TF-IDF ký tự (handle + tên + bio), TF-IDF từ (caption) và số liệu tác giả."""
 
     def __init__(self) -> None:
+        """Khởi tạo `Featurizer`."""
         self.names = TfidfVectorizer(
             analyzer="char_wb", ngram_range=(2, 4), min_df=3, max_features=60000, sublinear_tf=True
         )
@@ -295,6 +308,11 @@ class Featurizer:
         self.niches: list[str] = []
 
     def fit(self, rows: list[dict[str, Any]]) -> Featurizer:
+        """Tính các tham số cần dùng khi chuyển dữ liệu tác giả thành đặc trưng.
+
+        Args:
+            rows: Danh sách bản ghi nguồn.
+        """
         self.names.fit(self._name_texts(rows))
         self.captions.fit(self._caption_texts(rows))
         counts: Counter[str] = Counter()
@@ -312,17 +330,30 @@ class Featurizer:
 
     @staticmethod
     def _name_texts(rows: list[dict[str, Any]]) -> list[str]:
-        """Danh sách name_text của các dòng. Trả về list chuỗi."""
+        """Danh sách name_text của các dòng. Trả về list chuỗi.
+
+        Args:
+            rows: Danh sách bản ghi nguồn.
+        """
 
         return [name_text(row) for row in rows]
 
     @staticmethod
     def _caption_texts(rows: list[dict[str, Any]]) -> list[str]:
-        """Danh sách caption_text của các dòng. Trả về list chuỗi."""
+        """Danh sách caption_text của các dòng. Trả về list chuỗi.
+
+        Args:
+            rows: Danh sách bản ghi nguồn.
+        """
 
         return [caption_text(row) for row in rows]
 
     def transform(self, rows: list[dict[str, Any]]) -> csr_matrix:
+        """Chuyển dữ liệu tác giả sang vector đặc trưng của mô hình.
+
+        Args:
+            rows: Danh sách bản ghi nguồn.
+        """
         return hstack(
             [
                 self.names.transform(self._name_texts(rows)),

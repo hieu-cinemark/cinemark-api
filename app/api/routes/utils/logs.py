@@ -30,8 +30,15 @@ _TAIL_CHUNK = 64 * 1024
 
 
 def _tail(path_str: str, lines: int) -> LogTailResponse | None:
-    """Đọc lùi từ cuối file theo khối 64KB tới khi đủ `lines` dòng - không duyệt cả file (log xoay vòng ở 20MB, dashboard
-    gọi mỗi phút cho banner sức khoẻ). Bên gọi chạy trong thread để không chặn event loop của API."""
+    """Đọc phần cuối của tệp nhật ký theo từng khối để giới hạn lượng dữ liệu phải tải.
+
+    Args:
+        path_str: Đường dẫn tệp nhật ký cần đọc.
+        lines: Số dòng cuối tối đa trong phản hồi.
+
+    Returns:
+        Các dòng đã loại mã ANSI hoặc `None` nếu đường dẫn không trỏ tới một tệp.
+    """
     path = Path(path_str)
 
     if not path.is_file():
@@ -54,6 +61,14 @@ def _tail(path_str: str, lines: int) -> LogTailResponse | None:
 
 @router.get("/spider-hub", response_model=LogTailResponse)
 async def spider_hub_log(lines: int = Query(default=200, ge=1, le=2000)) -> LogTailResponse:
+    """Trả phần cuối nhật ký từ tiến trình spider-hub.
+
+    Args:
+        lines: Số dòng cuối cần đọc, từ 1 đến 2000.
+
+    Returns:
+        Các dòng log hoặc phản hồi rỗng với `ok=False` khi thiếu tệp.
+    """
     result = await asyncio.to_thread(_tail, settings.spider_hub_consumer_log_path, lines)
 
     if result is None:
@@ -64,6 +79,14 @@ async def spider_hub_log(lines: int = Query(default=200, ge=1, le=2000)) -> LogT
 
 @router.get("/ingest", response_model=LogTailResponse)
 async def ingest_log(lines: int = Query(default=200, ge=1, le=2000)) -> LogTailResponse:
+    """Trả phần cuối nhật ký từ tiến trình ghi dữ liệu vào kho.
+
+    Args:
+        lines: Số dòng cuối cần đọc, từ 1 đến 2000.
+
+    Returns:
+        Các dòng log hoặc phản hồi rỗng với `ok=False` khi thiếu tệp.
+    """
     result = await asyncio.to_thread(_tail, settings.ingest_consumer_log_path, lines)
 
     if result is None:

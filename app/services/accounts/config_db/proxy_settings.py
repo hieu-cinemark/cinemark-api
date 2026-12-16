@@ -88,10 +88,12 @@ async def crawl_setting(name: str) -> Any:
 
 
 async def upsert_proxy_settings(values: dict[str, Any]) -> dict[str, Any]:
+    """Thêm mới hoặc cập nhật `proxy_settings`."""
     return await d1_store.upsert_proxy_settings(values)
 
 
 async def list_proxy_providers() -> list[dict[str, Any]]:
+    """Liệt kê `proxy_providers`."""
     return await d1_accounts.list_proxy_providers()
 
 

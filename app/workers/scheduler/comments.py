@@ -6,12 +6,12 @@ from datetime import datetime
 
 from app.core.logging import get_logger
 from app.core.time import now_vn
+from app.domain.platforms import COMMENT_CRAWL_PLATFORMS
 from app.services.accounts.config_db.schedules import (
     list_comment_crawl_schedules,
     mark_comment_crawl_schedule_triggered,
 )
 from app.services.crawl.posts.comment_planner import run_comment_round, run_youtube_comment_round
-from app.services.crawl.queue.platforms import COMMENT_CRAWL_PLATFORMS
 from app.workers.scheduler.core import spawn
 
 logger = get_logger(__name__)
@@ -48,7 +48,12 @@ def hot_per_movie(top_n: int | None, platform: str | None = None) -> int:
 
 
 async def _mark_triggered(platform: str, now: datetime) -> None:
-    """Ghi lần chạy gần nhất (giờ VN, ISO đến phút) cho dashboard; lỗi chỉ ghi log, không làm hỏng nhịp."""
+    """Ghi lần chạy gần nhất (giờ VN, ISO đến phút) cho dashboard; lỗi chỉ ghi log, không làm hỏng nhịp.
+
+    Args:
+        platform: Nền tảng có dữ liệu cần xử lý.
+        now: Thời điểm dùng làm mốc để tính toán.
+    """
 
     try:
         await mark_comment_crawl_schedule_triggered(platform, now.strftime("%Y-%m-%dT%H:%M"))
@@ -57,6 +62,7 @@ async def _mark_triggered(platform: str, now: datetime) -> None:
 
 
 async def comments_tick() -> None:
+    """Chọn và xếp hàng các lượt thu thập bình luận đến hạn."""
     now = now_vn()
 
     if now.minute < COMMENT_ROUND_MINUTE:

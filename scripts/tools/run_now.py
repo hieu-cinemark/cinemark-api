@@ -25,10 +25,10 @@ from datetime import UTC, datetime
 from sqlalchemy import select
 
 from app.core.logging import get_logger
+from app.domain.platforms import COMMENT_CRAWL_PLATFORMS
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import movies as movies_table
 from app.services.crawl.posts.comment_planner import run_comment_round
-from app.services.crawl.queue.platforms import COMMENT_CRAWL_PLATFORMS
 from app.services.discovery.query_discovery import run_query_discovery
 from app.services.hashtags.tiktok_hashtag_stats import snapshot_all as snapshot_tiktok_hashtags
 from app.services.hashtags.youtube_hashtag_stats import snapshot_all as snapshot_youtube_hashtags
@@ -134,6 +134,7 @@ JOBS = {
 
 
 def build_parser() -> argparse.ArgumentParser:
+    """Dựng `parser`."""
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("job", choices=sorted(JOBS))
     parser.add_argument(
@@ -156,6 +157,11 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> None:
+    """Chạy điểm vào của công cụ dòng lệnh.
+
+    Args:
+        argv: Danh sách đối số dòng lệnh (mặc định `None`).
+    """
     args = build_parser().parse_args(argv)
     asyncio.run(JOBS[args.job](args))
 

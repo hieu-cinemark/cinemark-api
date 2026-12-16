@@ -21,6 +21,7 @@ async def upsert_snapshot(
     view_count: int,
     captured_at: str,
 ) -> None:
+    """Thêm mới hoặc cập nhật `snapshot`."""
     stmt = insert(hashtag_stats).values(
         day=day,
         keyword_id=keyword_id,

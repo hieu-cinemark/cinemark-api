@@ -54,6 +54,11 @@ def build_token_refresh_routes(router: APIRouter, platform: str) -> None:
 
     @router.post("/import-cookies", response_model=TriggerTokenRefreshResponse)
     async def import_cookies(payload: ImportCookiesRequest) -> TriggerTokenRefreshResponse:
+        """Nhập `cookies`.
+
+        Args:
+            payload: Dữ liệu được chuyển cho thao tác.
+        """
         account = await get_account(payload.account_id)
 
         if account is None or account["platform"] != platform:
@@ -73,6 +78,11 @@ def build_token_refresh_routes(router: APIRouter, platform: str) -> None:
 
     @router.post("/restore-session", response_model=TriggerTokenRefreshResponse)
     async def restore_session(payload: RestoreSessionRequest) -> TriggerTokenRefreshResponse:
+        """Khôi phục phiên.
+
+        Args:
+            payload: Dữ liệu được chuyển cho thao tác.
+        """
         account = await get_account(payload.account_id)
 
         if account is None or account["platform"] != platform:
@@ -103,6 +113,7 @@ def build_token_refresh_routes(router: APIRouter, platform: str) -> None:
 
     @router.websocket("/refresh-token/ws")
     async def refresh_token_ws(websocket: WebSocket) -> None:
+        """Làm mới `token_ws`."""
         await websocket.accept()
         await websocket.send_json(refresh_tracker.snapshot(platform))
         queue = refresh_tracker.subscribe(platform)

@@ -25,8 +25,8 @@ from aiokafka.errors import KafkaError, MessageSizeTooLargeError
 
 from app.core.config import settings
 from app.core.logging import get_logger
-from app.services.crawl.queue.crawl_jobs import clear_drain
-from app.services.crawl.queue.task_queue import enqueue_published
+from app.repositories.redis.crawl_jobs import clear_drain
+from app.repositories.redis.task_queue import enqueue_published
 
 logger = get_logger(__name__)
 
@@ -64,6 +64,7 @@ _START_TIMEOUT_SECONDS = 10.0
 
 
 async def start_kafka_producer() -> None:
+    """Bắt đầu `kafka_producer`."""
     global _producer
     producer = AIOKafkaProducer(
         bootstrap_servers=settings.kafka_bootstrap_servers,
@@ -85,6 +86,7 @@ async def start_kafka_producer() -> None:
 
 
 async def stop_kafka_producer() -> None:
+    """Dừng `kafka_producer`."""
     global _producer
 
     if _producer is not None:
@@ -135,7 +137,7 @@ async def publish_crawl_request(
         await clear_drain(platform)
     # Cho crawl_request_consumer.py của spider-hub theo dõi đúng tiến trình con này
     # (crawl_job:<platform> trong Redis) để nút Dừng trên dashboard (xem
-    # app/services/crawl/queue/crawl_jobs.py) có cái để huỷ - xem docstring của module đó để biết đầy
+    # app/repositories/redis/crawl_jobs.py) có cái để huỷ - xem docstring của module đó để biết đầy
     # đủ cơ chế.
     value: dict[str, Any] = {
         "platform": platform,
@@ -200,7 +202,11 @@ async def publish_crawl_request(
 
 
 async def _match_terms_for_keyword(keyword_id: str) -> list[str]:
-    """Tên phim của từ khoá (và phần trước dấu ":" nếu tên có phụ đề, vd. "Thám Tử Kiên") - cho bộ lọc lạc đề của spider."""
+    """Tên phim của từ khoá (và phần trước dấu ":" nếu tên có phụ đề, vd. "Thám Tử Kiên") - cho bộ lọc lạc đề của spider.
+
+    Args:
+        keyword_id: Mã định danh từ khoá.
+    """
     from app.repositories.d1.movies.keywords import movie_of_keyword
 
     try:
@@ -224,7 +230,11 @@ async def _match_terms_for_keyword(keyword_id: str) -> list[str]:
 
 async def _movie_context_for_keyword(keyword_id: str) -> str | None:
     """Khối thông tin phim (app/ai/domain/movie_context.py, nhãn tiếng Anh vì spider-hub parse) của phim sở hữu từ khoá này, hoặc None khi không tra được -
-    thiếu nó thì spider vẫn chạy, chỉ là AI chấm hashtag kém hơn."""
+    thiếu nó thì spider vẫn chạy, chỉ là AI chấm hashtag kém hơn.
+
+    Args:
+        keyword_id: Mã định danh từ khoá.
+    """
     from app.ai.domain.movie_context import movie_context_block_for_spider
     from app.repositories.d1.movies.keywords import movie_of_keyword
 
@@ -360,7 +370,11 @@ async def publish_tiktok_identity_reset(account_id: int) -> bool:
     "reset cookies" chỉ đích danh một dòng platform_accounts, và device_id/odinId của
     dòng đó được lấy lại bằng một lượt headless mới. Vẫn gắn type="refresh_token" để
     phần điều phối/theo dõi job sẵn có của crawl_request_consumer.py (trạng thái
-    "refreshing..."/nút Dừng trên dashboard) chạy luôn, không cần thêm loại action riêng."""
+    "refreshing..."/nút Dừng trên dashboard) chạy luôn, không cần thêm loại action riêng.
+
+    Args:
+        account_id: Mã định danh tài khoản.
+    """
 
     return await publish_action_request(
         "tiktok", "refresh_token", {"account_id": account_id, "run_id": str(uuid.uuid4())}
@@ -426,7 +440,13 @@ async def publish_cookie_import_request(
 async def publish_restore_session_request(platform: str, account_key: str, run_id: str | None = None) -> str | None:
     """Xếp hàng type=refresh_token ghim vào một account_key để spider-hub bắt lại token
     GraphQL từ storage_state trong Redis / cột cookie mà không cần người dán và không
-    xoay sang một dòng khác trong pool."""
+    xoay sang một dòng khác trong pool.
+
+    Args:
+        platform: Nền tảng có dữ liệu cần xử lý.
+        account_key: Khoá nhận diện tài khoản.
+        run_id: Mã định danh lượt chạy (mặc định `None`).
+    """
     run_id = run_id or str(uuid.uuid4())
     ok = await publish_action_request(platform, "refresh_token", {"account_key": account_key, "run_id": run_id})
 

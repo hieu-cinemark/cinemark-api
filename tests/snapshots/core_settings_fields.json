@@ -552,6 +552,14 @@
       "alias": null,
       "validation_alias": "None"
     },
+    "negative_target_model_dir": {
+      "annotation": "<class 'str'>",
+      "default": "'models/visobert-negtarget-20261215-r4'",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
     "visobert_batch_size": {
       "annotation": "<class 'int'>",
       "default": "32",

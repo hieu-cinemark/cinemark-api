@@ -68,7 +68,11 @@ async def claim_unseen(video_ids: list[str], brand_new: set[str] | None = None) 
 
 
 async def forget_seen(video_id: str) -> None:
-    """Gửi Kafka lỗi: bỏ đánh dấu để lần sau gửi lại."""
+    """Gửi Kafka lỗi: bỏ đánh dấu để lần sau gửi lại.
+
+    Args:
+        video_id: Mã định danh video.
+    """
 
     try:
         pipe = get_redis_client().pipeline()

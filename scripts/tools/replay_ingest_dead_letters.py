@@ -80,6 +80,7 @@ async def replay(*, dry_run: bool, reason: str | None, max_messages: int | None)
 
 
 def main() -> None:
+    """Chạy điểm vào của công cụ dòng lệnh."""
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--dry-run", action="store_true", help="chỉ đếm, không phát lại, không commit offset")
     parser.add_argument(

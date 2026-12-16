@@ -43,7 +43,11 @@ def _fold_for_keyword_match(text: str) -> str:
     """Chuyển chữ thường, bỏ dấu tiếng Việt, bỏ khoảng trắng - chuyển từ
     foldForKeywordMatch() trong src/lib/keyword-match.ts của cinemark-scraper để bài
     ingest ở đây tính keyword_match giống với các bài khác trong cùng bảng, bất kể nền
-    tảng nào crawl."""
+    tảng nào crawl.
+
+    Args:
+        text: Văn bản đầu vào.
+    """
 
     return re.sub(r"\s+", "", fold_vietnamese(text))
 
@@ -51,7 +55,11 @@ def _fold_for_keyword_match(text: str) -> str:
 def _keyword_match_parts(keyword: str) -> list[str]:
     """Từ khoá thường -> một cụm phải xuất hiện đầy đủ; từ khoá nối bằng `+` -> mọi phần
     đều phải xuất hiện (thứ tự nào cũng được) - giống keywordMatchParts() trong
-    keyword-match.ts."""
+    keyword-match.ts.
+
+    Args:
+        keyword: Từ khoá cần xử lý.
+    """
 
     if "+" in keyword:
         return [part.strip() for part in keyword.split("+") if part.strip()]
@@ -90,7 +98,11 @@ _VIETNAMESE_COMBINING_MARKS = ("̛", "̣", "̉")  # dấu móc (ư/ơ), dấu n�
 
 def _tag_form(text: str) -> str:
     """Dạng đã fold (xem _fold_for_keyword_match) và bỏ mọi ký tự không phải chữ/số - đúng
-    dạng của một token hashtag."""
+    dạng của một token hashtag.
+
+    Args:
+        text: Văn bản đầu vào.
+    """
 
     return re.sub(r"[\W_]+", "", _fold_for_keyword_match(text))
 
@@ -104,7 +116,11 @@ def _looks_vietnamese(text: str) -> bool:
     (token hashtag khớp chính xác nhưng ngắn/mơ hồ, không có tên phim nguyên văn ở đâu
     cả) - một câu tiếng Việt thật có độ dài bình thường gần như luôn có ít nhất một dấu
     này; nội dung tiếng nước ngoài thật sự không liên quan mà tình cờ dùng chung hashtag
-    ngắn đó thì không."""
+    ngắn đó thì không.
+
+    Args:
+        text: Văn bản đầu vào.
+    """
 
     if "đ" in text.lower():
         return True

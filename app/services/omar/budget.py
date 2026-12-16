@@ -18,6 +18,7 @@ class Pacer:
     chạy chậm lại ngay, không phải chờ lượt sau."""
 
     def __init__(self, per_minute: int) -> None:
+        """Khởi tạo `Pacer`."""
         self.per_minute = per_minute
         self.cap = 0
         self.cap_checked_at: float | None = None
@@ -25,6 +26,7 @@ class Pacer:
         self.lock = asyncio.Lock()
 
     async def wait(self) -> None:
+        """Chờ đến thời điểm có thể gửi lượt yêu cầu tiếp theo."""
         async with self.lock:
             now = time.monotonic()
             if self.cap_checked_at is None or now - self.cap_checked_at >= _CAP_REFRESH_SECONDS:
@@ -43,12 +45,14 @@ class Budget:
     mọi worker song song - giữ chỗ TRƯỚC khi gọi nên chạy song song không vượt."""
 
     def __init__(self, limit: int, parent: Budget | None = None) -> None:
+        """Khởi tạo `Budget`."""
         self.limit = limit
         self.used = 0
         # Ngân sách con (vd. phần bình luận tuần): mỗi request trừ cả vào ngân sách cha của lượt.
         self.parent = parent
 
     def take(self) -> bool:
+        """Sử dụng một đơn vị ngân sách của lượt thu thập."""
         if self.used >= self.limit or (self.parent is not None and not self.parent.take()):
             return False
         self.used += 1

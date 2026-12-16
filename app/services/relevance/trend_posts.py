@@ -40,7 +40,11 @@ _HASHTAG = re.compile(r"#\S+")
 
 
 def plain(text: str | None) -> str:
-    """Chữ thường, bỏ dấu. Trả về chuỗi đã chuẩn hoá."""
+    """Chữ thường, bỏ dấu. Trả về chuỗi đã chuẩn hoá.
+
+    Args:
+        text: Văn bản đầu vào.
+    """
     folded = unicodedata.normalize("NFD", (text or "").lower().replace("đ", "d"))
     result = []
 
@@ -52,14 +56,22 @@ def plain(text: str | None) -> str:
 
 
 def _compact(text: str) -> str:
-    """Giữ lại chỉ chữ a-z và số của text (đã bỏ dấu), bỏ khoảng trắng và ký tự khác. Trả về chuỗi liền."""
+    """Giữ lại chỉ chữ a-z và số của text (đã bỏ dấu), bỏ khoảng trắng và ký tự khác. Trả về chuỗi liền.
+
+    Args:
+        text: Văn bản đầu vào.
+    """
 
     return re.sub(r"[^a-z0-9]", "", text)
 
 
 def title_keys(title: str) -> list[str]:
     """Các cách viết tên phim: cả tên và từng vế tách bởi ":", ngoặc, gạch ngang, bỏ số phần ở cuối. Caption hiếm khi viết đủ
-    "Shaun the Sheep: Quái Lạ Ghé Nhà" hay "QUỶ ĂN TẠNG 4: HỔ TINH (Tee Yod)"."""
+    "Shaun the Sheep: Quái Lạ Ghé Nhà" hay "QUỶ ĂN TẠNG 4: HỔ TINH (Tee Yod)".
+
+    Args:
+        title: Tiêu đề của mục đang xử lý.
+    """
     folded = plain(title)
     parts = [folded, *re.split(r"[:()\[\]\-–—|/]", folded)]
     keys = set()
@@ -136,7 +148,11 @@ def repeated_captions(posts: list[dict[str, Any]], title: str = "") -> set[str]:
 
 def is_trend_post(post: dict[str, Any], title: str, cast: list[str], repeated: set[str]) -> bool:
     """Bài có phải bài hưởng ứng trend không: không thuộc tài khoản được bảo vệ, caption không nhắc tên phim và nằm trong
-    tập câu lặp. `cast` giữ lại cho tương thích chỗ gọi, luật mới không dùng tên diễn viên. Trả về True/False."""
+    tập câu lặp. `cast` giữ lại cho tương thích chỗ gọi, luật mới không dùng tên diễn viên. Trả về True/False.
+
+    Returns:
+        `True` khi điều kiện được thoả mãn, `False` trong trường hợp còn lại.
+    """
     keys = title_keys(title)
 
     if _protected(post, keys):
@@ -152,7 +168,11 @@ def is_trend_post(post: dict[str, Any], title: str, cast: list[str], repeated: s
 
 async def showing_movies(now: datetime) -> list[dict[str, Any]]:
     """Các phim đang chiếu (bật, có ngày khởi chiếu, trong khoảng từ 120 ngày trước mốc mở tới SHOWING_DAYS_AFTER_RELEASE
-    ngày sau khởi chiếu). Trả về list {id, title, cast_json}."""
+    ngày sau khởi chiếu). Trả về list {id, title, cast_json}.
+
+    Args:
+        now: Thời điểm dùng làm mốc để tính toán.
+    """
     today = vn_day(now)
     movie_alias = movies.alias("m")
     settings_alias = movie_measure_settings.alias("s")

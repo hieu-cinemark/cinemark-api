@@ -17,7 +17,11 @@ MAX_PER_POST = 400  # bài viral nghìn bình luận: chỉ xét chừng này b�
 
 
 def _at(row: dict[str, Any]) -> datetime:
-    """Đọc thời điểm bình luận (posted_at dạng ISO) thành datetime. Trả về datetime."""
+    """Đọc thời điểm bình luận (posted_at dạng ISO) thành datetime. Trả về datetime.
+
+    Args:
+        row: Một bản ghi nguồn.
+    """
 
     return datetime.fromisoformat(row["posted_at"])
 
@@ -198,7 +202,11 @@ def _union_accounts(
     parent = {account: account for account in accounts}
 
     def find(account: str) -> str:
-        """Tìm gốc nhóm của tài khoản (có nén đường đi). Trả về id tài khoản gốc."""
+        """Tìm gốc nhóm của tài khoản (có nén đường đi). Trả về id tài khoản gốc.
+
+        Args:
+            account: Tài khoản dùng cho thao tác.
+        """
 
         while parent[account] != account:
             parent[account] = parent[parent[account]]

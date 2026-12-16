@@ -7,6 +7,7 @@ from datetime import datetime
 from pydantic import BaseModel, Field
 
 
+# Nội dung prompt và thông tin nhận diện cho phần cài đặt AI.
 class AiPromptOut(BaseModel):
     task: str
     system_prompt: str
@@ -15,6 +16,7 @@ class AiPromptOut(BaseModel):
     is_custom: bool = False
 
 
+# Cấu hình AI đang áp dụng mà API trả cho trang cài đặt.
 class AiSettingsOut(BaseModel):
     # Công tắc 1: AI gán nhãn & nhóm.
     enabled: bool
@@ -41,6 +43,7 @@ class AiSettingsUpdate(BaseModel):
     prompts: dict[str, str] = Field(default_factory=dict)
 
 
+# Thông tin nhà cung cấp AI trả về cho trang cài đặt.
 class AiProviderOut(BaseModel):
     key: str
     base_url: str
@@ -53,6 +56,7 @@ class AiProviderOut(BaseModel):
     updated_at: datetime | None = None
 
 
+# Các trường có thể chỉnh của nhà cung cấp AI.
 class AiProviderUpdate(BaseModel):
     base_url: str = Field(min_length=1, max_length=500)
     # None/rỗng thì giữ nguyên secret đã lưu, để đổi base_url/model mà không phải gửi lại key mỗi lần.

@@ -70,6 +70,7 @@ SAVE_CONCURRENCY = 4
 
 class Classifier:
     def __init__(self, batch_size: int, model: str) -> None:
+        """Khởi tạo `Classifier`."""
         import torch
         from transformers import AutoModelForSequenceClassification
 
@@ -276,6 +277,7 @@ async def run(args: argparse.Namespace) -> None:
     started = time.monotonic()
 
     async def save_chunk(chunk: dict[str, tuple[str, float]], source: str = SOURCE) -> int:
+        """Lưu `chunk`."""
         async with sem:
             return await _save(args.table, chunk, source, relabel=args.relabel, relabel_other=args.relabel_other)
 

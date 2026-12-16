@@ -161,6 +161,7 @@ def train(rows: list[dict[str, str]], args: argparse.Namespace, unseen_ids: set[
 
 
 async def main(args: argparse.Namespace) -> None:
+    """Chạy điểm vào của công cụ dòng lệnh."""
     previous_ids: set[str] = set()
     if DATA_FILE.exists():
         previous_ids = {item["id"] for item in read_jsonl(DATA_FILE)}

@@ -31,7 +31,11 @@ _slots = asyncio.Semaphore(3)
 
 
 async def sparql(query: str) -> list[dict[str, Any]]:
-    """Chạy một truy vấn SPARQL, trả danh sách binding đã rút gọn {tên biến: giá trị}."""
+    """Chạy một truy vấn SPARQL, trả danh sách binding đã rút gọn {tên biến: giá trị}.
+
+    Args:
+        query: Chuỗi truy vấn.
+    """
     async with _slots:
         try:
             async with httpx.AsyncClient(timeout=httpx.Timeout(TIMEOUT_SECONDS)) as client:
@@ -71,7 +75,12 @@ async def sparql(query: str) -> list[dict[str, Any]]:
 
 
 async def search_ids(query: str, limit: int) -> list[str]:
-    """QID các phim khớp `query` (tên ở mọi ngôn ngữ, hoặc IMDb ID tt...), xếp theo độ khớp."""
+    """QID các phim khớp `query` (tên ở mọi ngôn ngữ, hoặc IMDb ID tt...), xếp theo độ khớp.
+
+    Args:
+        query: Chuỗi truy vấn.
+        limit: Số mục tối đa cần lấy hoặc xử lý.
+    """
     text = query.strip()
     # Bỏ ":" để chữ người dùng gõ không thành toán tử tìm kiếm.
     term = f"haswbstatement:P345={text}" if _IMDB_ID.match(text) else text.replace(":", " ")

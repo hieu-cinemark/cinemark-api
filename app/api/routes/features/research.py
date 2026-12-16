@@ -13,7 +13,11 @@ router = APIRouter(prefix="/research", tags=["research"])
 
 @router.post("/google-news")
 async def google_news_search(payload: GoogleNewsRequest) -> dict[str, Any]:
-    """Tìm Google News Light, trả JSON SerpApi cùng nguồn và thông tin phân trang."""
+    """Tìm Google News Light, trả JSON SerpApi cùng nguồn và thông tin phân trang.
+
+    Args:
+        payload: Dữ liệu được chuyển cho thao tác.
+    """
 
     return await google_news.search(payload)
 
@@ -67,7 +71,11 @@ async def google_trends(
 
 @router.post("/google-search")
 async def google_search(payload: GoogleNewsRequest) -> dict[str, Any]:
-    """Google Search: organic_results và top_stories khi Google có trả về."""
+    """Google Search: organic_results và top_stories khi Google có trả về.
+
+    Args:
+        payload: Dữ liệu được chuyển cho thao tác.
+    """
 
     return await google_news.search_web(payload)
 

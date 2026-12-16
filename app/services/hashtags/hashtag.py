@@ -19,11 +19,11 @@ from app.repositories.d1.hashtags import hashtag_stats
 from app.repositories.d1.movies.keywords import get_enabled_keywords
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import movies
+from app.repositories.stats.stats_tables import keyword_daily
 from app.services.accounts.config_db.omar import get_omar_api_settings
 from app.services.omar.budget import Pacer
 from app.services.omar.fetch import fetch_page, publish_videos
 from app.services.omar.seen import count_cooccur
-from app.services.stats.stats_tables import keyword_daily
 
 logger = get_logger(__name__)
 
@@ -40,6 +40,11 @@ RESET_KEEP = ("video_count", "view_count", "info_at", "hashtag_id")
 
 
 async def _crawl_hashtag_now(keyword: dict[str, Any]) -> None:
+    """Thu thập `hashtag_now`.
+
+    Args:
+        keyword: Từ khoá cần xử lý.
+    """
     kw_id = keyword["id"]
     api_key = ((await get_omar_api_settings() or {}).get("api_key") or "").strip()
 
@@ -105,7 +110,11 @@ async def _crawl_hashtag_now(keyword: dict[str, Any]) -> None:
 async def recrawl_hashtag_now(keyword: dict[str, Any]) -> bool:
     """Nút "Cào lại" của một hashtag ở tab Omar: xoá con trỏ / mốc xong của hashtag (giữ số liệu hashtag_info) rồi cào lại từ trang
     đầu ngay (crawl_hashtag_now). False khi hashtag đang được cào riêng - không đụng con trỏ đang chạy. Lượt Omar đang chạy sẽ
-    bỏ qua hashtag này (xem manual_running); lượt sau thấy nó đã xong lại thì cào lại theo omar_recrawl_days như mọi hashtag."""
+    bỏ qua hashtag này (xem manual_running); lượt sau thấy nó đã xong lại thì cào lại theo omar_recrawl_days như mọi hashtag.
+
+    Args:
+        keyword: Từ khoá cần xử lý.
+    """
     kw_id = keyword["id"]
 
     if kw_id in manual_running:
@@ -128,7 +137,11 @@ async def recrawl_hashtag_now(keyword: dict[str, Any]) -> bool:
 
 def crawl_hashtag_now(keyword: dict[str, Any]) -> bool:
     """Cào NGAY một hashtag tới hết (ô "Thêm hashtag" ở tab Omar), độc lập với lượt đang chạy - lượt chế độ liên tục có
-    thể kéo dài nhiều giờ và chỉ nạp danh sách hashtag lúc bắt đầu. False khi hashtag đang được cào riêng."""
+    thể kéo dài nhiều giờ và chỉ nạp danh sách hashtag lúc bắt đầu. False khi hashtag đang được cào riêng.
+
+    Args:
+        keyword: Từ khoá cần xử lý.
+    """
     kw_id = keyword["id"]
 
     if kw_id in manual_running:

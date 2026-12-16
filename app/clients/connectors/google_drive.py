@@ -115,6 +115,10 @@ async def download_file(
 ) -> bool:
     """Tải file gốc theo stream, tối đa 2 GiB.
     Trả về True nếu thành công, False nếu không tải được.
+
+    Args:
+        file_id: Mã định danh của tệp.
+        dest_path: Đường dẫn của `dest`.
     """
     path = Path(dest_path)
     downloaded = 0

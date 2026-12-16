@@ -90,7 +90,11 @@ def _redact_long_token(match: re.Match[str]) -> str:
 
 def sanitize_error(text: str) -> str:
     """Làm sạch câu lỗi trước khi lưu: giữ tên lớp lỗi, mã HTTP và mã/thông điệp ngắn của nhà cung cấp; bỏ URL, request id,
-    thứ giống khoá API; gộp khoảng trắng và cắt còn MAX_ERROR_CHARS."""
+    thứ giống khoá API; gộp khoảng trắng và cắt còn MAX_ERROR_CHARS.
+
+    Args:
+        text: Văn bản đầu vào.
+    """
 
     cleaned = _URL_PATTERN.sub("[url]", str(text))
     cleaned = _BEARER_PATTERN.sub("Bearer [redacted]", cleaned)
@@ -116,7 +120,11 @@ def _number(value: Any) -> float:
 
 
 async def get_report_job(movie_id: str) -> dict[str, Any] | None:
-    """None nếu chưa từng có job cho phim này (hoặc đã hết hạn) - dashboard coi đó là "không có gì để hiện"."""
+    """None nếu chưa từng có job cho phim này (hoặc đã hết hạn) - dashboard coi đó là "không có gì để hiện".
+
+    Args:
+        movie_id: Mã định danh phim.
+    """
 
     data = await get_redis_client().hgetall(job_key(movie_id))
 
@@ -168,12 +176,16 @@ async def _transaction(watch_keys: list[str], plan: Callable[[Any], Awaitable[Pl
             except WatchError:  # key bị đổi giữa WATCH và EXEC: đọc lại và thử lại toàn bộ lượt
                 continue
 
-    raise RuntimeError("report job transaction kept conflicting")
+    raise RuntimeError("Giao dịch của tác vụ báo cáo tiếp tục bị xung đột")
 
 
 async def enqueue_report_job(movie_id: str) -> dict[str, Any]:
     """Idempotent: phim đang queued/running thì trả job hiện có, không xếp thêm - bấm đúp không được để hai lượt
-    generate_report_for_movie đua nhau trên cùng một dòng social_topic_reports."""
+    generate_report_for_movie đua nhau trên cùng một dòng social_topic_reports.
+
+    Args:
+        movie_id: Mã định danh phim.
+    """
 
     redis = get_redis_client()
     got_lock = await redis.set(_lock_key(movie_id), "1", nx=True, ex=ENQUEUE_LOCK_SECONDS)
@@ -198,6 +210,7 @@ async def enqueue_report_job(movie_id: str) -> dict[str, Any]:
             return None
 
         def queue_writes(pipe_in_multi: Any) -> None:
+            """Xếp hàng `writes`."""
             pipe_in_multi.hset(
                 job_key(movie_id),
                 mapping={
@@ -232,7 +245,14 @@ async def enqueue_report_job(movie_id: str) -> dict[str, Any]:
 
 
 async def _mark_finished(movie_id: str, run_id: str, status: JobStatus, error: str) -> bool:
-    """Ghi done/failed, chỉ khi job vẫn thuộc lượt chạy `run_id` (lượt cũ không ghi đè lượt mới). True nếu đã ghi."""
+    """Ghi done/failed, chỉ khi job vẫn thuộc lượt chạy `run_id` (lượt cũ không ghi đè lượt mới). True nếu đã ghi.
+
+    Args:
+        movie_id: Mã định danh phim.
+        run_id: Mã định danh lượt chạy.
+        status: Trạng thái cần xử lý.
+        error: Lỗi gặp trong quá trình xử lý.
+    """
 
     async def plan(pipe: Any) -> PlanResult:
         data = await pipe.hgetall(job_key(movie_id))
@@ -241,6 +261,7 @@ async def _mark_finished(movie_id: str, run_id: str, status: JobStatus, error: s
             return None
 
         def queue_writes(pipe_in_multi: Any) -> None:
+            """Xếp hàng `writes`."""
             pipe_in_multi.hset(
                 job_key(movie_id),
                 mapping={
@@ -281,6 +302,7 @@ async def _release_job(movie_id: str, run_id: str, *, expired_before: float | No
         give_up = count_attempt and attempts >= MAX_ATTEMPTS
 
         def queue_writes(pipe_in_multi: Any) -> None:
+            """Xếp hàng `writes`."""
             if give_up:
                 pipe_in_multi.hset(
                     job_key(movie_id),
@@ -317,7 +339,12 @@ async def _release_job(movie_id: str, run_id: str, *, expired_before: float | No
 
 
 async def _repush_orphan(movie_id: str, now: float) -> bool:
-    """Job queued quá lâu mà không nằm trong list (mất lệnh rpush): đẩy lại vào hàng đợi."""
+    """Job queued quá lâu mà không nằm trong list (mất lệnh rpush): đẩy lại vào hàng đợi.
+
+    Args:
+        movie_id: Mã định danh phim.
+        now: Thời điểm dùng làm mốc để tính toán.
+    """
 
     async def plan(pipe: Any) -> PlanResult:
         data = await pipe.hgetall(job_key(movie_id))
@@ -332,6 +359,7 @@ async def _repush_orphan(movie_id: str, now: float) -> bool:
             return None
 
         def queue_writes(pipe_in_multi: Any) -> None:
+            """Xếp hàng `writes`."""
             pipe_in_multi.hset(job_key(movie_id), mapping={"queued_at": str(now)})
             pipe_in_multi.rpush(QUEUE_KEY, movie_id)
 
@@ -341,7 +369,11 @@ async def _repush_orphan(movie_id: str, now: float) -> bool:
 
 
 async def _drop_stale_active(movie_id: str) -> None:
-    """Bỏ movie_id khỏi set active khi job đã xong hoặc hash đã hết hạn."""
+    """Bỏ movie_id khỏi set active khi job đã xong hoặc hash đã hết hạn.
+
+    Args:
+        movie_id: Mã định danh phim.
+    """
 
     async def plan(pipe: Any) -> PlanResult:
         data = await pipe.hgetall(job_key(movie_id))
@@ -350,6 +382,7 @@ async def _drop_stale_active(movie_id: str) -> None:
             return None
 
         def queue_writes(pipe_in_multi: Any) -> None:
+            """Xếp hàng `writes`."""
             pipe_in_multi.srem(ACTIVE_SET_KEY, movie_id)
 
         return queue_writes
@@ -360,7 +393,11 @@ async def _drop_stale_active(movie_id: str) -> None:
 async def _recover_jobs(now: float) -> bool:
     """Dọn các job active: xếp lại job running hết lease (hoặc failed nếu hết lượt), đẩy lại job queued mồ côi.
 
-    Trả True nếu vẫn còn job running với lease còn hạn (đang bận, chưa được lấy job mới)."""
+    Trả True nếu vẫn còn job running với lease còn hạn (đang bận, chưa được lấy job mới).
+
+    Args:
+        now: Thời điểm dùng làm mốc để tính toán.
+    """
 
     redis = get_redis_client()
     busy = False
@@ -412,6 +449,7 @@ async def _take_once(current: float) -> dict[str, Any]:
 
         def queue_writes(pipe_in_multi: Any) -> None:
             # Job không còn ở trạng thái queued (hash hết hạn, đã xong) thì chỉ bỏ nó khỏi list.
+            """Xếp hàng `writes`."""
             pipe_in_multi.lpop(QUEUE_KEY)
 
             if not usable:
@@ -442,7 +480,11 @@ async def take_next_job(now: float | None = None) -> tuple[str, str] | None:
     """Lấy một job chờ để chạy, đặt nó sang running kèm lease và run_id mới; trả (movie_id, run_id), None nếu không có
     việc hoặc đang bận. Lấy job (pop + đổi trạng thái + vào set active) là một transaction nên bị huỷ giữa chừng không mất job.
 
-    Tối đa một report chạy cùng lúc: còn job running chưa hết lease thì không lấy thêm."""
+    Tối đa một report chạy cùng lúc: còn job running chưa hết lease thì không lấy thêm.
+
+    Args:
+        now: Thời điểm dùng làm mốc để tính toán (mặc định `None`).
+    """
 
     current = time.time() if now is None else now
 
@@ -473,7 +515,12 @@ def _describe_failure(result: ReportResult) -> str:
 async def run_report_job(movie_id: str, run_id: str) -> None:
     """Chạy một job đã được take_next_job đặt sang running, rồi ghi done/failed (kèm lỗi thật nếu có).
 
-    Mọi lần ghi trạng thái đều kèm run_id: nếu job đã bị xếp lại cho lượt khác thì lượt này không ghi đè."""
+    Mọi lần ghi trạng thái đều kèm run_id: nếu job đã bị xếp lại cho lượt khác thì lượt này không ghi đè.
+
+    Args:
+        movie_id: Mã định danh phim.
+        run_id: Mã định danh lượt chạy.
+    """
 
     begin_provider_error_capture()
 

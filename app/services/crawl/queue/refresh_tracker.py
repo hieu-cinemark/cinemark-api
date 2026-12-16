@@ -118,6 +118,11 @@ def _state_for(platform: str) -> _RefreshState:
 
 
 def snapshot(platform: str) -> dict[str, Any]:
+    """Đọc trạng thái hiện tại của các lượt làm mới.
+
+    Args:
+        platform: Nền tảng có dữ liệu cần xử lý.
+    """
     state = _state_for(platform)
 
     return {
@@ -171,7 +176,12 @@ def start_refresh(platform: str, run_id: str) -> bool:
     bị kẹt. Huỷ trong trường hợp đó sẽ âm thầm bỏ rơi run_id đầu tiên:
     crawl_request_consumer.py vẫn chạy nó tới cùng bên spider-hub, nhưng ở đây không còn
     gì theo dõi run_id của nó nữa, nên kết quả thành công/thất bại cuối cùng của nó không
-    bao giờ hiện lên dashboard."""
+    bao giờ hiện lên dashboard.
+
+    Args:
+        platform: Nền tảng có dữ liệu cần xử lý.
+        run_id: Mã định danh lượt chạy.
+    """
     state = _state_for(platform)
 
     if (
@@ -217,7 +227,11 @@ def _finish(platform: str, status: Status, extra_line: str | None = None) -> Non
 
 
 async def _redis_refresh_result(run_id: str) -> bool | None:
-    """True/False nếu spider-hub đã ghi token_refresh_result:{run_id}, ngược lại là None."""
+    """True/False nếu spider-hub đã ghi token_refresh_result:{run_id}, ngược lại là None.
+
+    Args:
+        run_id: Mã định danh lượt chạy.
+    """
     raw = await get_redis_client().get(f"{REDIS_KEY_PREFIX}token_refresh_result:{run_id}")
 
     if not raw:

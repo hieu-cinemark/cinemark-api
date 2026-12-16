@@ -364,7 +364,7 @@ Cho 5 cụm B lớn nhất (`clusters[:5]`), dùng `member_ids` để lấy lạ
 | Số đo | Cách tính |
 |---|---|
 | `posts` | số `post_id` khác nhau |
-| `channels` | số kênh khác nhau: `channel_of_post({"url": row["post_url"], "platform": row["platform"], "author": row["post_author"]})` (`app/services/authors/channels.py`); `None` thì dùng `post_id` làm kênh |
+| `channels` | số kênh khác nhau: `channel_of_post({"url": row["post_url"], "platform": row["platform"], "author": row["post_author"]})` (`app/domain/channels.py`); `None` thì dùng `post_id` làm kênh |
 | `platforms` | số nền tảng |
 | `minutes_to_10_posts` | từ bình luận đầu tiên của cụm tới lúc cụm xuất hiện ở bài thứ 10 (lần đầu ở mỗi bài, sắp theo giờ); < 10 bài thì `None` |
 | `top_post_share` | số bình luận dưới bài nhiều nhất / cỡ cụm |

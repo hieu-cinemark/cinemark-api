@@ -15,13 +15,21 @@ BATCH_SIZE = 256
 
 
 def point_id(comment_id: str) -> str:
-    """Tạo point_id từ comment_id để upsert lại cùng một điểm."""
+    """Tạo point_id từ comment_id để upsert lại cùng một điểm.
+
+    Args:
+        comment_id: Mã định danh bình luận.
+    """
 
     return str(uuid.uuid5(_NAMESPACE, comment_id))
 
 
 async def ensure_collection(client: AsyncQdrantClient) -> None:
-    """Tạo collection nếu chưa có."""
+    """Tạo collection nếu chưa có.
+
+    Args:
+        client: Client thực hiện yêu cầu.
+    """
 
     if not await client.collection_exists(COLLECTION):
         await client.create_collection(
@@ -57,11 +65,17 @@ class QdrantVectorStore:
     """
 
     def __init__(self, client: AsyncQdrantClient) -> None:
+        """Khởi tạo `QdrantVectorStore`.
+
+        Args:
+            client: Client thực hiện yêu cầu.
+        """
         self._client = client
 
     async def upsert(self, documents: Sequence[Document], vectors: Sequence[Sequence[float]]) -> None:
+        """Ghi vector và dữ liệu nguồn vào collection của Qdrant."""
         if len(documents) != len(vectors):
-            raise ValueError("Documents and vectors must match")
+            raise ValueError("Số tài liệu phải bằng số vector")
 
         for start in range(0, len(documents), BATCH_SIZE):
             batch_docs = documents[start : start + BATCH_SIZE]
@@ -93,6 +107,7 @@ class QdrantVectorStore:
     async def search(
         self, vector: Sequence[float], *, limit: int, filters: dict[str, Any] | None = None
     ) -> list[ScoredDocument]:
+        """Tìm các điểm vector gần nhất trong collection của Qdrant."""
         query_filter = (
             models.Filter(
                 must=[models.FieldCondition(key=k, match=models.MatchValue(value=v)) for k, v in filters.items()]

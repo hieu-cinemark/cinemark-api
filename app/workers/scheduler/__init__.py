@@ -106,6 +106,7 @@ TICKS: list[tuple[str, Callable[[], Awaitable[None]], bool]] = [
     ("media_faces", _media_faces_tick, False),
     ("comment_hourly", attack.comment_hourly_tick, False),
     ("attack_detect", attack.attack_detect_tick, False),
+    ("d1_backup", ops.d1_backup_tick, False),
 ]
 
 
@@ -131,6 +132,7 @@ _task: asyncio.Task[None] | None = None
 
 
 def start() -> None:
+    """Khởi động các tác vụ định kỳ của scheduler."""
     global _task
 
     if _task is None:
@@ -139,6 +141,7 @@ def start() -> None:
 
 
 def stop() -> None:
+    """Yêu cầu dừng scheduler và dọn các tác vụ đã đăng ký."""
     from app.services.press.post_release_news import stop as stop_news
 
     stop_news()

@@ -5,6 +5,7 @@ from __future__ import annotations
 from pydantic import BaseModel
 
 
+# Một điểm chỉ số theo thời gian cho trang vận hành.
 class OpsMetricPoint(BaseModel):
     ts: int
     load_1: float
@@ -22,6 +23,7 @@ class OpsMetricsResponse(BaseModel):
     series: list[OpsMetricPoint]
 
 
+# Trạng thái của một tác vụ nền cho trang vận hành.
 class JobTask(BaseModel):
     id: str = ""
     platform: str
@@ -42,6 +44,7 @@ class JobsSnapshot(BaseModel):
     history: list[JobTask]
 
 
+# Độ trễ xử lý của một phân vùng Kafka.
 class KafkaLagEntry(BaseModel):
     label: str
     topic: str

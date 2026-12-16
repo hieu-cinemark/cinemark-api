@@ -11,26 +11,44 @@ from __future__ import annotations
 
 from typing import Any
 
-from app.services.accounts.config_db import d1_ops
+from app.repositories.d1.config import d1_ops
 
 
 async def list_filter_keywords(category: str | None = None) -> list[dict[str, Any]]:
+    """Liệt kê `filter_keywords`."""
     return await d1_ops.list_filter_keywords(category)
 
 
 async def create_filter_keyword(fields: dict[str, Any]) -> dict[str, Any]:
+    """Tạo `filter_keyword`.
+
+    Args:
+        fields: Các trường dữ liệu kèm theo.
+    """
     return await d1_ops.create_filter_keyword(fields)
 
 
 async def update_filter_keyword(keyword_id: int, fields: dict[str, Any]) -> dict[str, Any]:
+    """Cập nhật `filter_keyword`.
+
+    Args:
+        keyword_id: Mã định danh từ khoá.
+        fields: Các trường dữ liệu kèm theo.
+    """
     return await d1_ops.update_filter_keyword(keyword_id, fields)
 
 
 async def delete_filter_keyword(keyword_id: int) -> None:
+    """Xoá `filter_keyword`.
+
+    Args:
+        keyword_id: Mã định danh từ khoá.
+    """
     await d1_ops.delete_filter_keyword(keyword_id)
 
 
 async def list_crawl_schedules() -> list[dict[str, Any]]:
+    """Liệt kê `crawl_schedules`."""
     return await d1_ops.list_crawl_schedules()
 
 
@@ -57,6 +75,7 @@ async def mark_crawl_schedule_triggered(platform: str, triggered_date: str) -> N
 
 
 async def list_comment_crawl_schedules() -> list[dict[str, Any]]:
+    """Liệt kê `comment_crawl_schedules`."""
     return await d1_ops.list_comment_crawl_schedules()
 
 
@@ -71,4 +90,5 @@ async def mark_comment_crawl_schedule_triggered(platform: str, triggered_at: str
 
 
 async def upsert_comment_crawl_schedule(platform: str, *, run_time: str, enabled: bool, top_n: int) -> dict[str, Any]:
+    """Thêm mới hoặc cập nhật `comment_crawl_schedule`."""
     return await d1_ops.upsert_comment_crawl_schedule(platform, run_time=run_time, enabled=enabled, top_n=top_n)

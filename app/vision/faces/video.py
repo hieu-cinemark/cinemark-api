@@ -83,7 +83,11 @@ class _OpenTrack:
 
 
 def _is_similar_frame(small_gray: np.ndarray, previous: np.ndarray | None) -> bool:
-    """True nếu khung gần như giống khung đã giữ trước đó (cảnh tĩnh)."""
+    """True nếu khung gần như giống khung đã giữ trước đó (cảnh tĩnh).
+
+    Returns:
+        `True` khi điều kiện được thoả mãn, `False` trong trường hợp còn lại.
+    """
 
     if previous is None:
         return False
@@ -136,7 +140,11 @@ def _crop_face(frame: np.ndarray, face: Face) -> bytes:
 
 
 def _is_video_core(frame: np.ndarray, face: Face, th: FaceThresholds) -> bool:
-    """Như is_core của ảnh nhưng dùng ngưỡng nét của video (khung video nhoè hơn ảnh)."""
+    """Như is_core của ảnh nhưng dùng ngưỡng nét của video (khung video nhoè hơn ảnh).
+
+    Returns:
+        `True` khi điều kiện được thoả mãn, `False` trong trường hợp còn lại.
+    """
     height, width = frame.shape[:2]
 
     # Đo cỡ mặt trên ảnh đã thu về MAX_SIDE như pipeline ảnh, không phải khung 4K gốc
@@ -225,7 +233,11 @@ def _output_size(width: int, height: int, rotation: int) -> tuple[int, int]:
 
 
 def _parse_rate(value: object) -> float | None:
-    """Chuyển chuỗi frame rate '30000/1001' hoặc '25' sang float dương."""
+    """Chuyển chuỗi frame rate '30000/1001' hoặc '25' sang float dương.
+
+    Returns:
+        Giá trị số xác định được hoặc `None` khi không tạo được kết quả.
+    """
 
     if not isinstance(value, str) or not value:
         return None

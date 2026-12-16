@@ -31,6 +31,11 @@ def build_keyword_routes(router: APIRouter, platform: str) -> None:
 
     @router.post("/keywords", response_model=KeywordOut)
     async def create_keyword(payload: KeywordCreateRequest) -> KeywordOut:
+        """Tạo từ khoá.
+
+        Args:
+            payload: Dữ liệu được chuyển cho thao tác.
+        """
         keyword = payload.keyword.strip()
 
         if not keyword:
@@ -53,6 +58,12 @@ def build_keyword_routes(router: APIRouter, platform: str) -> None:
 
     @router.patch("/keywords/{keyword_id}", response_model=KeywordOut)
     async def update_keyword_enabled(keyword_id: str, payload: KeywordEnabledUpdate) -> KeywordOut:
+        """Cập nhật `keyword_enabled`.
+
+        Args:
+            keyword_id: Mã định danh từ khoá.
+            payload: Dữ liệu được chuyển cho thao tác.
+        """
         row = await set_keyword_enabled(platform, keyword_id, payload.enabled)
 
         if row is None:

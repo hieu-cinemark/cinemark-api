@@ -33,8 +33,8 @@ from app.repositories.d1.posts.post_filters import relevant_post
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import movies
 from app.repositories.d1.tables import posts as posts_table
+from app.repositories.redis.task_queue import enqueue_published
 from app.services.accounts.config_db.proxy_settings import crawl_setting
-from app.services.crawl.queue.task_queue import enqueue_published
 from app.services.crawl.sources.source_pages import source_pages
 
 logger = get_logger(__name__)
@@ -171,7 +171,11 @@ def _since_days(last: dict[str, Any], now: datetime) -> int:
 
 
 async def _load_movie_titles(movie_ids: list[str]) -> dict[str, str]:
-    """Tên phim của mọi movie_id bằng MỘT query (IN), chia lô nếu quá nhiều tham số."""
+    """Tên phim của mọi movie_id bằng MỘT query (IN), chia lô nếu quá nhiều tham số.
+
+    Args:
+        movie_ids: Danh sách mã định danh của phim.
+    """
     titles: dict[str, str] = {}
 
     for start in range(0, len(movie_ids), D1_MAX_PARAMS):
@@ -239,7 +243,12 @@ async def _push_channel(
 
 
 async def queue_channel(source: dict[str, Any], now: datetime) -> bool:
-    """Xếp MỘT kênh ngay ("Chạy ngay" ở trang nguồn) và ghi last_queued_at luôn."""
+    """Xếp MỘT kênh ngay ("Chạy ngay" ở trang nguồn) và ghi last_queued_at luôn.
+
+    Args:
+        source: Nguồn của dữ liệu hoặc yêu cầu.
+        now: Thời điểm dùng làm mốc để tính toán.
+    """
     keyword_ids: dict[str, str | None] = {}
 
     if source.get("movie_id"):
@@ -256,7 +265,11 @@ async def queue_channel(source: dict[str, Any], now: datetime) -> bool:
 
 async def fill_queue(now: datetime | None = None) -> int:
     """Một nhịp scheduler: nạp tối đa MAX_QUEUE_PER_TICK kênh tới hạn / rảnh vào hàng đợi, trả về số kênh đã xếp.
-    Mọi truy vấn D1 gom theo lô (quiet_runs, tên phim, last_queued_at) để nhịp nằm trong ngân sách thời gian."""
+    Mọi truy vấn D1 gom theo lô (quiet_runs, tên phim, last_queued_at) để nhịp nằm trong ngân sách thời gian.
+
+    Args:
+        now: Thời điểm dùng làm mốc để tính toán (mặc định `None`).
+    """
     now = now or datetime.now(tz=UTC)
 
     if not settings.threads_channels_enabled:
@@ -308,6 +321,11 @@ async def fill_queue(now: datetime | None = None) -> int:
 
 
 def handle_from_post_url(url: str | None) -> str | None:
+    """Xử lý địa chỉ URL `from_post`.
+
+    Args:
+        url: Địa chỉ URL cần xử lý.
+    """
     match = _POST_URL_HANDLE.search(url or "")
 
     return match.group(1).lower() if match else None
@@ -315,7 +333,11 @@ def handle_from_post_url(url: str | None) -> str | None:
 
 async def suggest_authors(limit: int | None = None) -> list[dict[str, Any]]:
     """Tác giả Threads nói về >= SUGGEST_MIN_FILMS phim đang theo dõi, >= SUGGEST_MIN_POSTS bài liên quan trong 30 ngày,
-    chưa có trong danh sách - nhiều bài trước."""
+    chưa có trong danh sách - nhiều bài trước.
+
+    Args:
+        limit: Số mục tối đa cần lấy hoặc xử lý (mặc định `None`).
+    """
     since = (datetime.now(tz=UTC) - timedelta(days=SUGGEST_WINDOW_DAYS)).isoformat()
     p = posts_table.alias("p")
     rows = (

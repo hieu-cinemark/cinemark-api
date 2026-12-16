@@ -19,11 +19,14 @@ MAX_CONTENT_CHARS = 12000
 
 
 class ArticleHead(HeadImages):
+    """Thông tin đầu bài đã trích xuất từ nguồn tin."""
     def __init__(self):
+        """Khởi tạo `ArticleHead`."""
         super().__init__()
         self.published = None
 
     def handle_starttag(self, tag, attrs):
+        """Xử lý `starttag`."""
         super().handle_starttag(tag, attrs)
 
         if tag.lower() != "meta":
@@ -36,6 +39,7 @@ class ArticleHead(HeadImages):
 
 
 def valid_date(value) -> str | None:
+    """Kiểm tra giá trị ngày đăng trước khi dùng để lọc bài."""
     if not isinstance(value, str):
         return None
 
@@ -48,6 +52,12 @@ def valid_date(value) -> str | None:
 
 
 def parse_article(html: str, url: str) -> dict:
+    """Phân tích bài báo.
+
+    Args:
+        html: Mã nguồn HTML của trang.
+        url: Địa chỉ URL cần xử lý.
+    """
     head = ArticleHead()
     head.feed(html)
     raw = trafilatura.extract(
@@ -83,6 +93,15 @@ def parse_article(html: str, url: str) -> dict:
 
 
 async def extract_article(client: httpx.AsyncClient, url: str) -> dict | None:
+    """Trích xuất bài báo.
+
+    Args:
+        client: Client thực hiện yêu cầu.
+        url: Địa chỉ URL cần xử lý.
+
+    Returns:
+        Bản ghi đã xử lý hoặc `None` khi không tạo được kết quả.
+    """
     for _ in range(3):
         if not allowed_article(url):
             return None
@@ -105,6 +124,7 @@ async def extract_article(client: httpx.AsyncClient, url: str) -> dict | None:
 
 
 async def enrich(articles: list[dict]) -> None:
+    """Bổ sung thông tin đầu bài cho từng kết quả tin tức."""
     semaphore = asyncio.Semaphore(4)
     async with httpx.AsyncClient(
         timeout=8, follow_redirects=False, headers={"User-Agent": "Cinemark-PressPreview/1.0"}
@@ -126,6 +146,7 @@ async def enrich(articles: list[dict]) -> None:
 
 
 def analysis_input(title: str, articles: list[dict]) -> dict:
+    """Chuẩn bị dữ liệu bài báo đầu vào cho bước phân tích."""
     return {
         "movieTitle": title,
         "articles": [

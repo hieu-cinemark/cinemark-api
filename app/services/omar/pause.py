@@ -12,6 +12,7 @@ from typing import Any
 
 from app.clients.connectors.omar import (
     OmarStop,
+    fetch_usage,
 )
 from app.clients.databases.redis import REDIS_KEY_PREFIX, get_redis_client
 from app.core.config import settings
@@ -37,6 +38,11 @@ def key_fingerprint(api_key: str) -> str:
 
 
 def log_stop(exc: OmarStop) -> None:
+    """Ghi lý do dừng một lượt thu thập qua Omar.
+
+    Args:
+        exc: Ngoại lệ bắt được.
+    """
     quota = str(exc).startswith("daily_limit")
     # Hết hạn mức ngày là chuyện bình thường của chế độ chạy liên tục - chỉ báo Telegram khi key có vấn đề.
     if quota:
@@ -46,6 +52,11 @@ def log_stop(exc: OmarStop) -> None:
 
 
 async def get_pause() -> dict[str, Any] | None:
+    """Lấy `pause`.
+
+    Returns:
+        Bản ghi đã xử lý hoặc `None` khi không tạo được kết quả.
+    """
     try:
         raw = await get_redis_client().get(_PAUSE_KEY)
 
@@ -57,6 +68,7 @@ async def get_pause() -> dict[str, Any] | None:
 
 
 async def set_pause(reason: str, until: datetime, *, api_key: str = "") -> None:
+    """Đặt `pause`."""
     entry = {
         "reason": reason,  # "quota" (hết hạn mức ngày) | "key" (key sai/hết hạn)
         "until": until.astimezone(UTC).isoformat(),
@@ -69,6 +81,7 @@ async def set_pause(reason: str, until: datetime, *, api_key: str = "") -> None:
 
 
 async def clear_pause() -> None:
+    """Xoá `pause`."""
     await get_redis_client().delete(_PAUSE_KEY)
 
 
@@ -94,7 +107,6 @@ async def pause_over(pause: dict[str, Any]) -> bool:
 
 async def pause_after_round(stats: dict[str, Any], api_key: str, reset_at: datetime | None, exhausted: bool) -> None:
     """Ghi lại khi nào lượt kế tiếp chạy được, theo lý do lượt vừa dừng."""
-    from app.services.omar.tiktok import fetch_usage  # vòng import: tiktok dùng module này
 
     stopped = str(stats.get("stopped") or "")
     now = datetime.now(tz=UTC)
@@ -118,6 +130,7 @@ async def pause_after_round(stats: dict[str, Any], api_key: str, reset_at: datet
 
 
 async def last_round() -> dict[str, Any] | None:
+    """Đọc trạng thái lượt thu thập Omar gần nhất."""
     try:
         raw = await get_redis_client().get(LAST_ROUND_KEY)
 

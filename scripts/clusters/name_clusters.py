@@ -39,6 +39,7 @@ Trong tên và mô tả, trích câu thoại bằng nháy đơn hoặc « », kh
 
 
 def build_prompt(title: str, clusters: list[dict]) -> str:
+    """Dựng `prompt`."""
     lines = [f"Phim: {title}", f"Có {len(clusters)} cụm."]
     for cluster in clusters:
         lines.append(f"\n## Cụm {cluster['cluster']} - {cluster['comments']} bình luận ({cluster['share_percent']}%)")

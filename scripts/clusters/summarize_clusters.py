@@ -97,6 +97,7 @@ def sentiment_counts(ids: list[str], details: dict[str, dict[str, Any]]) -> dict
 
 
 def build_prompt(title: str, group: dict[str, Any], details: dict[str, dict[str, Any]]) -> str:
+    """Dựng `prompt`."""
     by_likes = sorted(group["members"], key=lambda cid: -(details[cid]["likes"] or 0))
     posts = [cid for cid in by_likes if details[cid].get("post")][:POST_SAMPLE]
     top = [cid for cid in by_likes if not details[cid].get("post")][:SAMPLE]
@@ -115,6 +116,14 @@ def build_prompt(title: str, group: dict[str, Any], details: dict[str, dict[str,
 
 
 def parse_summary(text: str | None) -> dict[str, Any] | None:
+    """Phân tích `summary`.
+
+    Args:
+        text: Văn bản đầu vào.
+
+    Returns:
+        Bản ghi đã xử lý hoặc `None` khi không tạo được kết quả.
+    """
     try:
         data = parse_json_response(text or "")
     except json.JSONDecodeError:

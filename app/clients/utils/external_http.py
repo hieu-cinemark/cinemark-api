@@ -15,7 +15,14 @@ TIMEOUT_SECONDS = 20.0
 async def get_json(
     source: str, url: str, *, params: dict[str, Any] | None = None, headers: dict[str, str] | None = None
 ) -> Any:
-    """Đọc JSON nguồn ngoài, giữ 404 là dữ liệu vắng và chuẩn hóa lỗi kết nối hoặc HTTP."""
+    """Đọc JSON nguồn ngoài, giữ 404 là dữ liệu vắng và chuẩn hóa lỗi kết nối hoặc HTTP.
+
+    Args:
+        source: Nguồn của dữ liệu hoặc yêu cầu.
+        url: Địa chỉ URL cần xử lý.
+        params: Các tham số kèm theo (mặc định `None`).
+        headers: Các header của yêu cầu HTTP (mặc định `None`).
+    """
 
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(TIMEOUT_SECONDS)) as client:

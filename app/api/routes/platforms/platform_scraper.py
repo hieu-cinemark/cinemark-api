@@ -21,6 +21,7 @@ from app.core.errors import NotFoundError, UnprocessableError, UpstreamError
 from app.core.logging import get_logger
 from app.repositories.d1.movies.keywords import get_enabled_keywords, get_keyword
 from app.repositories.d1.posts.posts import post_repo
+from app.repositories.redis.crawl_jobs import cancel_job, get_running_job, request_stop
 from app.schemas.scraper import (
     JobStatus,
     RunCommentsResponse,
@@ -28,7 +29,6 @@ from app.schemas.scraper import (
     RunScraperResponse,
     StopScraperResponse,
 )
-from app.services.crawl.queue.crawl_jobs import cancel_job, get_running_job, request_stop
 
 logger = get_logger(__name__)
 
@@ -39,6 +39,11 @@ def build_run_route(router: APIRouter, platform: str) -> None:
 
     @router.post("/run", response_model=RunScraperResponse)
     async def run_scraper(payload: RunScraperRequest | None = None) -> RunScraperResponse:
+        """Chạy `scraper`.
+
+        Args:
+            payload: Dữ liệu được chuyển cho thao tác (mặc định `None`).
+        """
         payload = payload or RunScraperRequest()
 
         if payload.keyword_id is not None:
@@ -109,6 +114,7 @@ def build_run_route(router: APIRouter, platform: str) -> None:
 
     @router.post("/stop", response_model=StopScraperResponse)
     async def stop_scraper() -> StopScraperResponse:
+        """Dừng `scraper`."""
         stopped = await request_stop(platform)
         logger.info("scraper_stop_requested", platform=platform, stopped=stopped)
 
@@ -116,6 +122,11 @@ def build_run_route(router: APIRouter, platform: str) -> None:
 
     @router.post("/jobs/{run_id}/stop", response_model=StopScraperResponse)
     async def stop_job(run_id: str) -> StopScraperResponse:
+        """Dừng tác vụ.
+
+        Args:
+            run_id: Mã định danh lượt chạy.
+        """
         stopped = await cancel_job(platform, run_id)
         logger.info("scraper_job_stop_requested", platform=platform, run_id=run_id, stopped=stopped)
 
@@ -143,6 +154,7 @@ def build_comments_run_route(router: APIRouter, platform: str) -> None:
             "deliberate click.",
         ),
     ) -> RunCommentsResponse:
+        """Chạy các bình luận."""
         if platform != "facebook" and (access_mode is not None or max_pages == 0):
             raise UnprocessableError(
                 "Anonymous access/unlimited comment pages apply only to Facebook", error_code="comments_facebook_only"
@@ -171,7 +183,7 @@ def build_comments_run_route(router: APIRouter, platform: str) -> None:
                 params={"post_id": post_id},
             )
         # Trước đây bỏ qua lời gọi này khi reply_count đang lưu bằng 0 - đã bỏ vì mọi mapper
-        # nền tảng (app/services/crawl/queue/platforms.py) đều quy số đếm bị thiếu/không lấy được về 0
+        # nền tảng (app/domain/platforms.py) đều quy số đếm bị thiếu/không lấy được về 0
         # giống như số 0 thật (`payload.get(...) or 0`), nên số 0 ở đây không đáng tin là
         # "bài này thực sự không có comment" thay vì "lúc crawl chỉ là không lấy được số
         # đếm". Bỏ qua theo nó có nguy cơ mãi mãi không lấy comment của những bài thật ra có

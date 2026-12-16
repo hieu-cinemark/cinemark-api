@@ -28,6 +28,7 @@ PUBLIC_PATHS = frozenset({"/health", "/auth/check", "/docs", "/redoc", "/openapi
 
 
 def provided_key(scope: Scope) -> str:
+    """Đọc khoá xác thực do client gửi cho middleware ASGI."""
     for name, value in scope.get("headers") or []:
         if name == API_KEY_HEADER:
             return value.decode("latin-1")
@@ -41,7 +42,19 @@ def key_matches(expected: str, given: str) -> bool:
 
 
 class ApiKeyMiddleware:
+    """Áp dụng xác thực bằng khoá API cho HTTP và WebSocket.
+
+    Các đường dẫn công khai và yêu cầu CORS preflight đi qua middleware.
+    Với HTTP, lỗi xác thực dùng cùng danh mục dịch với các lỗi API.
+    """
+
     def __init__(self, app: ASGIApp, api_key: str | None) -> None:
+        """Cấu hình khoá xác thực cho ứng dụng ASGI.
+
+        Args:
+            app: Ứng dụng ASGI nhận các yêu cầu hợp lệ.
+            api_key: Khoá bắt buộc để truy cập. Giá trị rỗng tắt kiểm tra khoá.
+        """
         self.app = app
         self.api_key = api_key or ""
 

@@ -543,16 +543,29 @@ _PLACEHOLDER = re.compile(r"\{([a-z_]+)\}")
 
 
 def placeholders(text: str) -> set[str]:
-    """Tập tên placeholder `{tên}` có trong một câu của danh mục."""
+    """Tập tên placeholder `{tên}` có trong một câu của danh mục.
+
+    Args:
+        text: Văn bản đầu vào.
+    """
 
     return set(_PLACEHOLDER.findall(text))
 
 
 def pick_locale(accept_language: str | None) -> str:
-    """Chọn ngôn ngữ trả về từ header Accept-Language: bắt đầu bằng "en" thì "en", còn lại (kể cả thiếu header) là "vi"."""
+    """Chọn ngôn ngữ được hỗ trợ đầu tiên trong Accept-Language.
 
-    if accept_language and accept_language.strip().lower().startswith("en"):
-        return "en"
+    Args:
+        accept_language: Danh sách ngôn ngữ do client gửi, có thể kèm vùng và trọng số.
+
+    Returns:
+        Mã ngôn ngữ được hỗ trợ hoặc `vi` nếu không tìm thấy.
+    """
+
+    for entry in (accept_language or "").split(","):
+        locale = entry.split(";", 1)[0].strip().lower().split("-", 1)[0]
+        if locale in LOCALES:
+            return locale
 
     return "vi"
 

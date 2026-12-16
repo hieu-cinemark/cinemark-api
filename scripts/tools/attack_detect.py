@@ -59,6 +59,7 @@ async def run(args: argparse.Namespace) -> None:
 
 
 def main() -> None:
+    """Chạy điểm vào của công cụ dòng lệnh."""
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--movie-id", help="một phim (bắt buộc nếu không dùng --all)")
     parser.add_argument("--all", action="store_true", help="chạy ngay một lượt cho MỌI phim đang chiếu và GHI D1")

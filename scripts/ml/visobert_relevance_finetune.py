@@ -101,7 +101,11 @@ def should_promote(
     max_regression: float = MAX_REGRESSION,
 ) -> bool:
     """Cổng kiểm duyệt trước khi thay model production: không được tụt macro_f1 quá `max_regression`
-    và không tụt precision của `not_related@0.95` quá 0.02 (tránh ẩn nhầm bài thật)."""
+    và không tụt precision của `not_related@0.95` quá 0.02 (tránh ẩn nhầm bài thật).
+
+    Returns:
+        `True` khi điều kiện được thoả mãn, `False` trong trường hợp còn lại.
+    """
 
     if current is None:
         return True
@@ -408,44 +412,59 @@ async def main(args: argparse.Namespace) -> None:
         None. Model lưu xuống đĩa theo ``--out``, hoặc thay model đang chạy khi dùng ``--promote-to``.
     """
     global LABELS
+
     if args.two_class:
         LABELS = ("related", "not_related")
+
     if args.refresh_data or not DATA_FILE.exists():
         rows = await download()
     else:
         rows = read_jsonl(DATA_FILE)
+
     if args.relabel:
         # Bài "uncertain" nhận nhãn AI gán lại khi điểm đủ rõ; điểm lưng chừng vẫn là "uncertain" (không học, chỉ đo).
         relabel = {}
+
         for line in RELABEL_FILE.read_text(encoding="utf-8").split("\n"):
             if line:
                 item = json.loads(line)
                 relabel[item["id"]] = item
+
         moved = Counter()
+
         for row in rows:
             item = relabel.get(row["id"])
+
             if row["label"] != "uncertain" or item is None:
                 continue
+
             # score = xác suất bài nói về phim đích (prompt post_relevance), bất kể nhãn.
             score = float(item.get("confidence") or 0)
+
             if score >= args.relabel_min:
                 row["label"] = "related"
             elif score <= 1 - args.relabel_min:
                 row["label"] = "not_related"
+
             moved[row["label"]] += 1
+
         logger.info("relevance_finetune_relabelled", moved=sum(moved.values()), labels=dict(moved))
+
     if args.include_hand and HAND_FILE.exists():
         seen_ids = {row["id"] for row in rows}
+
         for hand in read_jsonl(HAND_FILE):
             if hand.get("id") not in seen_ids and hand.get("label") in LABELS:
                 rows.append(hand)
                 seen_ids.add(hand["id"])
+
     log_data(
         MODEL_NAME,
         labelled=len(rows),
         labels=dict(Counter(r["label"] for r in rows)),
         films=len({r["movie_id"] for r in rows}),
     )
+
     await asyncio.to_thread(train, rows, args)
 
 

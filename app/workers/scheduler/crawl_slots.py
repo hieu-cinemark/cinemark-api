@@ -49,6 +49,7 @@ class SlotProgress:
     restart, để lần sau chỉ gửi phần còn thiếu. Redis lỗi thì vẫn nhớ trong tiến trình."""
 
     def __init__(self, key: str) -> None:
+        """Khởi tạo `SlotProgress`."""
         self.key = key
         self._done: set[str] = set()
 
@@ -78,7 +79,11 @@ class SlotProgress:
 
     def run_id(self, keyword_id: str) -> str:
         """Cùng slot + từ khoá thì cùng run_id: crash giữa lúc publish và lúc ghi tiến độ làm job gửi hai lần, spider-hub
-        bỏ bản sau khi bản đầu đã chạy xong."""
+        bỏ bản sau khi bản đầu đã chạy xong.
+
+        Args:
+            keyword_id: Mã định danh từ khoá.
+        """
 
         return str(uuid.uuid5(uuid.NAMESPACE_URL, f"cinemark:crawl_slot:{self.key}:{keyword_id}"))
 
@@ -254,6 +259,7 @@ def slot_key(platform: str, today: str, slot: str) -> str:
 
 
 async def claim_crawl_slot(platform: str, today: str, slot: str) -> bool:
+    """Nhận quyền xử lý `crawl_slot`."""
     key = slot_key(platform, today, slot)
 
     if key in crawl_fired or key in crawl_running:
@@ -275,6 +281,7 @@ async def claim_crawl_slot(platform: str, today: str, slot: str) -> bool:
 
 
 async def _finish_crawl_slot(key: str, *, complete: bool) -> None:
+    """Hoàn tất `crawl_slot`."""
     crawl_running.discard(key)
 
     if complete:
@@ -319,6 +326,7 @@ async def run_crawl_slot(platform: str, today: str, slot: str, **kwargs) -> None
 
 
 async def crawl_tick() -> None:
+    """Thu thập `tick`."""
     now = now_vn()
     today = now.date().isoformat()
 

@@ -26,12 +26,21 @@ def normalize(text: str | None) -> str:
 
 
 def search_title(title: str) -> str:
-    """Tên dùng để tìm: bỏ chú thích trong ngoặc và dấu ngoặc kép."""
+    """Tên dùng để tìm: bỏ chú thích trong ngoặc và dấu ngoặc kép.
+
+    Args:
+        title: Tiêu đề của mục đang xử lý.
+    """
 
     return " ".join(_PARENS.sub(" ", title).replace('"', " ").split()) or title.strip()
 
 
 def title_aliases(title: str) -> list[str]:
+    """Tạo các tên phim có thể xuất hiện trong tiêu đề bài báo.
+
+    Args:
+        title: Tiêu đề của mục đang xử lý.
+    """
     main = search_title(title)
     extras = [p for p in _PARENS.findall(title) if len(p.split()) >= 2 or len(p.strip()) >= 5]
     # Phim có số phần: tên gốc trong ngoặc không mang số (vd. "Tee Yod") là tên cả loạt, dùng riêng sẽ bắt cả phần khác.
@@ -69,6 +78,7 @@ def named_as_a_work(text: str | None, aliases: list[str]) -> bool:
 
 
 def content_matches(text: str | None, aliases: list[str]) -> bool:
+    """Kiểm tra nội dung bài báo có liên quan đến phim hay không."""
     if mention_count(text, aliases) < MIN_CONTENT_MENTIONS:
         return False
     # Tên 1-2 từ ("Huyết Thống", "Mẹ Mìn") hay trùng cụm từ thường: nội dung phải viết nó như tên phim.

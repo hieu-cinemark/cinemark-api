@@ -104,7 +104,11 @@ async def load_movies(only: set[str]) -> dict[str, dict]:
 
 
 async def load_tracked_tokens(movie_id: str) -> set[str]:
-    """Mã bài / mã trong link của các bài booking đang theo dõi của phim (cùng cách tracked_posts._tracked_tokens)."""
+    """Mã bài / mã trong link của các bài booking đang theo dõi của phim (cùng cách tracked_posts._tracked_tokens).
+
+    Args:
+        movie_id: Mã định danh phim.
+    """
     rows = (
         await d1_exec(
             select(tracked_table.c.url, tracked_table.c.external_id).where(tracked_table.c.movie_id == movie_id),
@@ -121,7 +125,11 @@ async def load_tracked_tokens(movie_id: str) -> set[str]:
 
 
 def is_tracked(row: dict, tokens: set[str]) -> bool:
-    """Bài là bài booking đang theo dõi (ingest luôn giữ, bỏ qua luật liên quan)."""
+    """Bài là bài booking đang theo dõi (ingest luôn giữ, bỏ qua luật liên quan).
+
+    Returns:
+        `True` khi điều kiện được thoả mãn, `False` trong trường hợp còn lại.
+    """
 
     if not tokens:
         return False
@@ -196,7 +204,11 @@ def decide(
 
 
 def author_key(row: dict) -> tuple[str, str] | None:
-    """(nền tảng, tác giả) của bài; bài không có tác giả thì None (không tính tác giả hay nhắc phim)."""
+    """(nền tảng, tác giả) của bài; bài không có tác giả thì None (không tính tác giả hay nhắc phim).
+
+    Args:
+        row: Một bản ghi nguồn.
+    """
     author = str(row.get("author") or "").strip().lower()
 
     if not author:
@@ -329,7 +341,11 @@ def build_restore_plan(rows: list[dict]) -> list[dict]:
     """Gộp các dòng sao lưu (từ một hay nhiều CSV, theo thứ tự đọc) thành MỘT dòng cho mỗi bài. Nhiều dòng của cùng bài được
     nối thành chuỗi khi dòng sau có old_label = new_label của dòng trước (hoặc ngược lại); chuỗi cho nhãn cũ NHẤT
     (old_label / old_labeled_at của dòng đầu) và nhãn hiện tại mong đợi (new_label của dòng cuối). Dòng không nối được vào chuỗi
-    bị bỏ. Dòng kết quả có thêm `expected_label` (= new_label của dòng cuối)."""
+    bị bỏ. Dòng kết quả có thêm `expected_label` (= new_label của dòng cuối).
+
+    Args:
+        rows: Danh sách bản ghi nguồn.
+    """
     by_post: dict[str, list[dict]] = {}
 
     for row in rows:

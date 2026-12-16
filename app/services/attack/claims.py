@@ -29,6 +29,11 @@ MIN_COMMENTS, MIN_ACCOUNTS = 5, 3
 
 
 def claim_groups(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Nhận quyền xử lý `groups`.
+
+    Args:
+        rows: Danh sách bản ghi nguồn.
+    """
     out = []
 
     for key, (label, pattern) in CLAIM_PATTERNS.items():
@@ -63,6 +68,11 @@ def claim_groups(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def claims_signal(rows: list[dict[str, Any]]) -> Signal:
+    """Tổng hợp các phát ngôn liên quan thành một tín hiệu phân tích.
+
+    Args:
+        rows: Danh sách bản ghi nguồn.
+    """
     groups = claim_groups(rows)
 
     if not groups:

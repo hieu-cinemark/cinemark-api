@@ -15,7 +15,11 @@ _SPLIT = re.compile(r"[,;\n]+")
 
 
 def cast_list(raw: Any) -> list[str]:
-    """Mảng JSON hoặc chuỗi "A, B; C" -> ["A", "B", "C"], bỏ "..." và phần tử rỗng, giữ thứ tự, không trùng."""
+    """Mảng JSON hoặc chuỗi "A, B; C" -> ["A", "B", "C"], bỏ "..." và phần tử rỗng, giữ thứ tự, không trùng.
+
+    Args:
+        raw: Giá trị thô từ nguồn dữ liệu.
+    """
 
     if raw is None:
         return []
@@ -62,6 +66,7 @@ SPIDER_LABELS = {
 def _build_block(
     movie: dict[str, Any], labels: dict[str, str], more_text: str, logline_chars: int, max_cast: int
 ) -> str:
+    """Dựng `block`."""
     lines = [f"{labels['title']}: {movie.get('title') or ''}"]
 
     if movie.get("released_at"):

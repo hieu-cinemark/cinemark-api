@@ -221,6 +221,8 @@ def test_app_error_subclass_defaults():
 
 def test_pick_locale_from_accept_language():
     assert pick_locale("en-US,en;q=0.9") == "en"
+    assert pick_locale("fr-FR,en-GB;q=0.8") == "en"
+    assert pick_locale("eng,envelope") == "vi"
     assert pick_locale("EN") == "en"
     assert pick_locale("vi-VN,vi;q=0.9") == "vi"
     assert pick_locale("fr-FR") == "vi"

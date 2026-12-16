@@ -32,7 +32,14 @@ ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
 
 
 def strip_ansi(text: str) -> str:
-    """Loại bỏ mã màu ANSI khỏi chuỗi log console."""
+    """Loại mã màu ANSI khỏi dòng log để hiển thị dưới dạng văn bản thuần.
+
+    Args:
+        text: Văn bản đọc từ luồng console hoặc tệp log.
+
+    Returns:
+        Văn bản sau khi loại các mã màu.
+    """
 
     return ANSI_RE.sub("", text)
 
@@ -49,11 +56,17 @@ class _TeeStream:
     _LOG_FILE_MAX_BYTES (đổi tên thành <file>.1, ghi đè bản cũ)."""
 
     def __init__(self) -> None:
+        """Khởi tạo `_TeeStream`."""
         self._lock = threading.Lock()
         self._path: str | None = None
         self._file = None
 
     def attach(self, path: str) -> None:
+        """Mở tệp để ghi thêm và thay đích ghi dưới khoá của luồng.
+
+        Args:
+            path: Đường dẫn của tệp đích.
+        """
         with self._lock:
             if self._file is not None:
                 self._file.close()
@@ -62,6 +75,14 @@ class _TeeStream:
             self._file = open(path, "a", encoding="utf-8")  # noqa: SIM115 - sống cùng tiến trình
 
     def write(self, text: str) -> int:
+        """Ghi văn bản ra stdout và tệp nếu đã gắn đích ghi.
+
+        Args:
+            text: Dòng log, có thể chứa mã màu ANSI.
+
+        Returns:
+            Số ký tự của văn bản đầu vào.
+        """
         sys.stdout.write(text)
 
         if self._file is not None:
@@ -71,6 +92,7 @@ class _TeeStream:
         return len(text)
 
     def flush(self) -> None:
+        """Đẩy bộ đệm ra đích ghi và xoay tệp khi vượt ngưỡng kích thước."""
         sys.stdout.flush()
 
         if self._file is None:
@@ -90,12 +112,20 @@ _tee = _TeeStream()
 
 
 def enable_file_logging(path: str) -> None:
-    """Ghi thêm mọi dòng log của tiến trình này vào `path` (vẫn in ra terminal)."""
+    """Ghi log vào tệp và stdout qua cùng một logger.
+
+    Args:
+        path: Đường dẫn tệp nhật ký. Thư mục cha được tạo khi cần.
+
+    Raises:
+        OSError: Khi không thể mở tệp hoặc tạo thư mục đích.
+    """
     _configure_once()
     _tee.attach(path)
 
 
 def _add_service_field(_logger, _method_name, event_dict):
+    """Gắn tên dịch vụ mặc định vào bản ghi log."""
     event_dict.setdefault("service", SERVICE_NAME)
 
     return event_dict
@@ -136,18 +166,18 @@ def _add_vietnamese_message(_logger, _method_name, event_dict):
 
 
 def _inline_message_for_console(_logger, _method_name, event_dict):
-    """Console: đưa câu tiếng Việt ngay sau mã sự kiện (`ma_su_kien  Câu tiếng Việt  key=value`). Token đầu vẫn là mã sự kiện nên
-    trang Nhật ký của dashboard và các bộ lọc theo tên sự kiện chạy như cũ."""
+    """Giữ mã sự kiện ở đầu dòng để bộ đọc nhật ký nhận diện được."""
     msg = event_dict.pop("msg", None)
     event = event_dict.get("event")
 
     if msg and msg != event:
-        event_dict["event"] = f"{event}  {msg}"
+        event_dict["event"] = f"{event}  ·  {msg}"
 
     return event_dict
 
 
 def _configure_once() -> None:
+    """Cấu hình structlog từ thiết lập của tiến trình ở lần ghi log đầu tiên."""
     global _configured
 
     if _configured:
@@ -160,7 +190,7 @@ def _configure_once() -> None:
     renderer = (
         structlog.processors.JSONRenderer(ensure_ascii=False)
         if as_json
-        else structlog.dev.ConsoleRenderer(colors=sys.stdout.isatty())
+        else structlog.dev.ConsoleRenderer(colors=sys.stdout.isatty(), pad_event_to=0, pad_level=False)
     )
 
     structlog.configure(
@@ -185,14 +215,28 @@ def _configure_once() -> None:
 
 
 def get_logger(name: str) -> structlog.typing.FilteringBoundLogger:
+    """Tạo logger gắn với tên module gọi.
+
+    Args:
+        name: Tên module, thường truyền `__name__`.
+
+    Returns:
+        Logger đã có ngữ cảnh module và áp dụng mức log của tiến trình.
+    """
     _configure_once()
 
     return structlog.get_logger(name).bind(logger=name)
 
 
 def bind_request_context(**kwargs: object) -> None:
+    """Gắn các trường ngữ cảnh vào mọi sự kiện của request hiện tại.
+
+    Args:
+        **kwargs: Các trường có tên, chẳng hạn `request_id`, cần ghi cùng sự kiện.
+    """
     structlog.contextvars.bind_contextvars(**kwargs)
 
 
 def clear_request_context() -> None:
+    """Xoá ngữ cảnh log của request hiện tại trước khi nhận request mới."""
     structlog.contextvars.clear_contextvars()

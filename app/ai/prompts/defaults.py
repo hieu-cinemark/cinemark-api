@@ -57,6 +57,7 @@ AI_PROMPT_TASKS: tuple[str, ...] = (
 
 
 def default_system_prompts() -> dict[str, str]:
+    """Lấy danh mục prompt hệ thống mặc định theo loại tác vụ."""
     from app.ai.tasks.import_parser import default_import_system_prompts
 
     imports = default_import_system_prompts()

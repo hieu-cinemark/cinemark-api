@@ -20,7 +20,11 @@ def pick_device(torch: Any) -> str:
 
 
 def load_tokenizer(source: str | Path) -> Any:
-    """Nạp tokenizer ViSoBERT. AutoTokenizer của transformers 5 nạp hỏng tokenizer XLM-R của ViSoBERT nên nạp thẳng tokenizer.json."""
+    """Nạp tokenizer ViSoBERT. AutoTokenizer của transformers 5 nạp hỏng tokenizer XLM-R của ViSoBERT nên nạp thẳng tokenizer.json.
+
+    Args:
+        source: Nguồn của dữ liệu hoặc yêu cầu.
+    """
     from transformers import PreTrainedTokenizerFast
 
     return PreTrainedTokenizerFast.from_pretrained(source)

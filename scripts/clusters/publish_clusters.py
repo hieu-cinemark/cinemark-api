@@ -30,7 +30,11 @@ MEMBER_CHUNK = 1500
 
 async def run(movie_id: str) -> None:
     """Đọc `<movie_id>.final.json` (đã gộp/lọc/tổng kết) và thay toàn bộ nhóm bình luận cũ của phim trong D1 bằng nhóm
-    mới để Social Topic hiển thị. Tham số dòng lệnh xem docstring đầu file."""
+    mới để Social Topic hiển thị. Tham số dòng lệnh xem docstring đầu file.
+
+    Args:
+        movie_id: Mã định danh phim.
+    """
     groups = read_json_file(OUT_DIR / f"{movie_id}.final.json")
     for table in ("comment_cluster_topics", "comment_cluster_members"):
         tbl = comment_cluster_topics if table == "comment_cluster_topics" else comment_cluster_members

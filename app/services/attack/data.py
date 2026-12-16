@@ -27,7 +27,13 @@ NEGATIVE_LIMIT = 6000
 
 
 async def load_hours(movie_id: str, now: datetime, days: int = 16) -> list[dict[str, Any]]:
-    """[{"hour", "total", "negative"}] liên tục từng giờ VN tới hết giờ của `now`, giờ trống = 0."""
+    """[{"hour", "total", "negative"}] liên tục từng giờ VN tới hết giờ của `now`, giờ trống = 0.
+
+    Args:
+        movie_id: Mã định danh phim.
+        now: Thời điểm dùng làm mốc để tính toán.
+        days: Số ngày áp dụng (mặc định `16`).
+    """
     first = now - timedelta(days=days)
     h = movie_comment_hourly
     rows = await d1_exec(
@@ -48,7 +54,11 @@ async def load_hours(movie_id: str, now: datetime, days: int = 16) -> list[dict[
 
 async def load_events(movie_id: str) -> list[str]:
     """Mốc sự kiện của phim (giờ VN 'YYYY-MM-DDTHH'): ngày chiếu sớm và ngày khởi chiếu (mốc ngày, giờ 00) cộng các mốc nhập tay
-    trong bảng movie_events (có giờ thật). Bảng chưa có (Worker chưa tạo) thì chỉ dùng mốc ngày."""
+    trong bảng movie_events (có giờ thật). Bảng chưa có (Worker chưa tạo) thì chỉ dùng mốc ngày.
+
+    Args:
+        movie_id: Mã định danh phim.
+    """
     m, s = movies.alias("m"), movie_measure_settings.alias("s")
     rows = await d1_exec(
         select(m.c.released_at, s.c.premiere_date)

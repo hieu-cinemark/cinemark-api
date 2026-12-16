@@ -55,6 +55,11 @@ def _unique(values: list[int]) -> list[int]:
 
 
 async def _count_members(pool_id: str) -> tuple[int, int]:
+    """Đếm `members`.
+
+    Args:
+        pool_id: Mã định danh của `pool`.
+    """
     account_rows = await _run(
         select(func.count().label("n")).select_from(platform_accounts).where(_A.pool_id == pool_id)
     )
@@ -64,6 +69,11 @@ async def _count_members(pool_id: str) -> tuple[int, int]:
 
 
 async def list_pools(platform: str | None = None) -> list[dict[str, Any]]:
+    """Liệt kê `pools`.
+
+    Args:
+        platform: Nền tảng có dữ liệu cần xử lý (mặc định `None`).
+    """
     account_count = select(func.count()).where(_A.pool_id == _L.id).correlate(proxy_pools).scalar_subquery()
     proxy_count = select(func.count()).where(_P.pool_id == _L.id).correlate(proxy_pools).scalar_subquery()
     stmt = select(*_POOL_COLUMNS, account_count.label("account_count"), proxy_count.label("proxy_count"))
@@ -74,6 +84,14 @@ async def list_pools(platform: str | None = None) -> list[dict[str, Any]]:
 
 
 async def get_pool(pool_id: str) -> dict[str, Any] | None:
+    """Lấy `pool`.
+
+    Args:
+        pool_id: Mã định danh của `pool`.
+
+    Returns:
+        Bản ghi đã xử lý hoặc `None` khi không tạo được kết quả.
+    """
     rows = await _run(select(*_POOL_COLUMNS).where(_L.id == pool_id))
 
     if not rows:
@@ -85,6 +103,11 @@ async def get_pool(pool_id: str) -> dict[str, Any] | None:
 
 
 async def require_pool(pool_id: str) -> dict[str, Any]:
+    """Lấy cấu hình nhóm proxy hoặc báo lỗi nếu nhóm không tồn tại.
+
+    Args:
+        pool_id: Mã định danh của `pool`.
+    """
     pool = await get_pool(pool_id)
 
     if pool is None:
@@ -94,7 +117,12 @@ async def require_pool(pool_id: str) -> dict[str, Any]:
 
 
 async def ensure_pool_matches(pool_id: str, platform: str) -> None:
-    """Pool phải tồn tại và cùng nền tảng với tài khoản / proxy được gán."""
+    """Pool phải tồn tại và cùng nền tảng với tài khoản / proxy được gán.
+
+    Args:
+        pool_id: Mã định danh của `pool`.
+        platform: Nền tảng có dữ liệu cần xử lý.
+    """
     pool = await require_pool(pool_id)
 
     if pool["platform"] != platform:
@@ -118,7 +146,13 @@ async def _ensure_name_free(platform: str, name: str, *, except_pool_id: str | N
 
 
 async def _check_members(platform: str, account_ids: list[int], proxy_ids: list[int]) -> None:
-    """Mọi id phải tồn tại và cùng nền tảng với pool; báo hết id sai trong một lỗi."""
+    """Mọi id phải tồn tại và cùng nền tảng với pool; báo hết id sai trong một lỗi.
+
+    Args:
+        platform: Nền tảng có dữ liệu cần xử lý.
+        account_ids: Danh sách mã định danh của tài khoản.
+        proxy_ids: Danh sách mã định danh của proxy.
+    """
     missing_accounts: list[int] = []
     wrong_accounts: list[int] = []
     missing_proxies: list[int] = []
@@ -158,7 +192,13 @@ async def _check_members(platform: str, account_ids: list[int], proxy_ids: list[
 
 
 async def _assign(pool_id: str | None, account_ids: list[int], proxy_ids: list[int]) -> None:
-    """Đặt pool_id (None = gỡ) cho các dòng đã cho."""
+    """Đặt pool_id (None = gỡ) cho các dòng đã cho.
+
+    Args:
+        pool_id: Mã định danh của `pool`.
+        account_ids: Danh sách mã định danh của tài khoản.
+        proxy_ids: Danh sách mã định danh của proxy.
+    """
     for chunk in _chunks(account_ids):
         await _run(update(platform_accounts).where(_A.id.in_(chunk)).values(pool_id=pool_id))
 
@@ -169,7 +209,12 @@ async def _assign(pool_id: str | None, account_ids: list[int], proxy_ids: list[i
 async def _snapshot_pool_ids(
     account_ids: list[int], proxy_ids: list[int]
 ) -> tuple[dict[int, str | None], dict[int, str | None]]:
-    """Ghi lại pool_id hiện tại của các thành viên để hoàn tác nếu việc gán giữa chừng bị lỗi."""
+    """Ghi lại pool_id hiện tại của các thành viên để hoàn tác nếu việc gán giữa chừng bị lỗi.
+
+    Args:
+        account_ids: Danh sách mã định danh của tài khoản.
+        proxy_ids: Danh sách mã định danh của proxy.
+    """
     accounts: dict[int, str | None] = {}
     proxies: dict[int, str | None] = {}
 
@@ -252,6 +297,12 @@ async def create_pool(
 
 
 async def update_pool(pool_id: str, fields: dict[str, Any]) -> dict[str, Any]:
+    """Cập nhật `pool`.
+
+    Args:
+        pool_id: Mã định danh của `pool`.
+        fields: Các trường dữ liệu kèm theo.
+    """
     pool = await require_pool(pool_id)
     values = {name: fields[name] for name in ("name", "note") if name in fields}
 
@@ -269,7 +320,13 @@ async def update_pool(pool_id: str, fields: dict[str, Any]) -> dict[str, Any]:
 
 
 async def replace_members(pool_id: str, account_ids: list[int], proxy_ids: list[int]) -> dict[str, Any]:
-    """Thay toàn bộ thành viên: ai vào thì được chuyển từ pool cũ sang, ai không còn trong danh sách thì pool_id = NULL."""
+    """Thay toàn bộ thành viên: ai vào thì được chuyển từ pool cũ sang, ai không còn trong danh sách thì pool_id = NULL.
+
+    Args:
+        pool_id: Mã định danh của `pool`.
+        account_ids: Danh sách mã định danh của tài khoản.
+        proxy_ids: Danh sách mã định danh của proxy.
+    """
     pool = await require_pool(pool_id)
     account_ids = _unique(account_ids)
     proxy_ids = _unique(proxy_ids)
@@ -295,7 +352,11 @@ async def replace_members(pool_id: str, account_ids: list[int], proxy_ids: list[
 
 
 async def delete_pool(pool_id: str) -> dict[str, int]:
-    """Gỡ mọi thành viên (pool_id = NULL) rồi xoá pool; trả số tài khoản / proxy bị bỏ lại không có pool."""
+    """Gỡ mọi thành viên (pool_id = NULL) rồi xoá pool; trả số tài khoản / proxy bị bỏ lại không có pool.
+
+    Args:
+        pool_id: Mã định danh của `pool`.
+    """
     await require_pool(pool_id)
     account_ids = [row["id"] for row in await _run(select(_A.id).where(_A.pool_id == pool_id))]
     proxy_ids = [row["id"] for row in await _run(select(_P.id).where(_P.pool_id == pool_id))]

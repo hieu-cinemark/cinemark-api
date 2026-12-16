@@ -201,7 +201,11 @@ def parse_batch(raw: Any, posts: list[dict[str, Any]], catalog: list[dict[str, A
 
 
 def has_text(content: str | None) -> bool:
-    """Caption có chữ thật không (bỏ link, hashtag, @tên rồi cần ít nhất 2 chữ cái liền nhau). Trả về True/False."""
+    """Caption có chữ thật không (bỏ link, hashtag, @tên rồi cần ít nhất 2 chữ cái liền nhau). Trả về True/False.
+
+    Returns:
+        `True` khi điều kiện được thoả mãn, `False` trong trường hợp còn lại.
+    """
     stripped = re.sub(r"https?://\S+|#\w+|@[\w.]+", " ", content or "")
 
     return bool(re.search(r"[^\W\d_]{2}", stripped))
@@ -271,6 +275,7 @@ def _merge_group(
 
     for angle_id in ids:
         members.append(by_id[angle_id])
+
     members.sort(key=lambda angle: -len(angle["refs"]))
     keep = members[0]
     refs = _union_refs(members)

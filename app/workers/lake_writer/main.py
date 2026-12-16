@@ -87,6 +87,7 @@ async def _flush(consumer: AIOKafkaConsumer, buffers: dict[TopicPartition, list[
 
 
 async def run() -> None:
+    """Chạy vòng lặp ghi bản ghi đầu vào vào kho dữ liệu."""
     if not lake_configured():
         raise SystemExit("R2_ENDPOINT / R2_ACCESS_KEY_ID / R2_SECRET_ACCESS_KEY are not set")
     consumer = AIOKafkaConsumer(

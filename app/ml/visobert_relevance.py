@@ -36,6 +36,7 @@ def _model_dir() -> Path:
 
 class _Classifier:
     def __init__(self, model_dir: Path) -> None:
+        """Khởi tạo `_Classifier`."""
         import torch
         from transformers import AutoModelForSequenceClassification, PreTrainedTokenizerFast
 
@@ -47,6 +48,7 @@ class _Classifier:
         self._infer_lock = threading.Lock()
 
     def predict(self, films: list[str], texts: list[str]) -> list[tuple[str, float]]:
+        """Dự đoán độ liên quan của bài viết với phim bằng ViSoBERT."""
         torch = self._torch
         with self._infer_lock, torch.inference_mode():
             enc = self.tokenizer(

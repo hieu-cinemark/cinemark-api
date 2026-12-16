@@ -15,6 +15,7 @@ from app.repositories.d1.tables import youtube_hashtag_stats
 async def upsert_snapshot(
     *, day: str, keyword_id: str, movie_id: str, hashtag: str, video_count: int, channel_count: int, captured_at: str
 ) -> None:
+    """Thêm mới hoặc cập nhật `snapshot`."""
     stmt = insert(youtube_hashtag_stats).values(
         day=day,
         keyword_id=keyword_id,

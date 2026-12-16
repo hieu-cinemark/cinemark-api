@@ -271,6 +271,7 @@ async def classify_pending_posts(
 
 
 async def _acquire_lock() -> bool:
+    """Giữ quyền sử dụng `lock`."""
     try:
         return bool(await get_redis_client().set(_LOCK_KEY, "1", nx=True, ex=_LOCK_TTL_SECONDS))
     except Exception as exc:  # noqa: BLE001 - không có Redis thì chạy không khoá (bình thường chỉ có một consumer)
@@ -280,6 +281,7 @@ async def _acquire_lock() -> bool:
 
 
 async def _release_lock() -> None:
+    """Giải phóng `lock`."""
     try:
         await get_redis_client().delete(_LOCK_KEY)
     except Exception as exc:  # noqa: BLE001 - đằng nào TTL cũng làm nó hết hạn

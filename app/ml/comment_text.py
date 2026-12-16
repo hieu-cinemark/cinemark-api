@@ -19,6 +19,11 @@ MIN_CHARS = 30
 
 
 def normalize(text: str) -> str:
+    """Chuẩn hoá văn bản bình luận trước khi xử lý bằng bộ phân loại.
+
+    Args:
+        text: Văn bản đầu vào.
+    """
     for pattern in (URL_RE, MENTION_RE, TAG_RE, EMOJI_RE, LAUGH_RE):
         text = pattern.sub(" ", text)
     text = re.sub(r"([!?.,~])\1+", r"\1", text)  # "!!!!" -> "!"
@@ -27,7 +32,11 @@ def normalize(text: str) -> str:
 
 
 def clean(rows: list[dict]) -> list[dict]:
-    """Giữ comment đủ dài sau làm sạch, bỏ trùng nội dung; thêm khoá `embed_text`."""
+    """Giữ comment đủ dài sau làm sạch, bỏ trùng nội dung; thêm khoá `embed_text`.
+
+    Args:
+        rows: Danh sách bản ghi nguồn.
+    """
     seen: set[str] = set()
     out = []
 

@@ -182,12 +182,18 @@ async def search(query: str, *, language: str = "vi-VN", page: int = 1) -> dict[
 
 
 async def search_people(query: str, *, language: str = "vi-VN", page: int = 1) -> dict[str, Any]:
+    """Tìm kiếm `people`."""
     return _page(
         await _get("/search/person", {"query": query, "language": language, "page": page, "include_adult": "false"})
     )
 
 
 async def search_companies(query: str) -> dict[str, Any]:
+    """Tìm kiếm `companies`.
+
+    Args:
+        query: Chuỗi truy vấn.
+    """
     return _page(await _get("/search/company", {"query": query}))
 
 
@@ -253,7 +259,11 @@ async def movie(movie_id: str, *, language: str = "vi-VN") -> dict[str, Any] | N
 
 
 async def _reviews(movie_id: str) -> dict[str, Any]:
-    """Bài đánh giá là phần phụ: lỗi thì trả rỗng, không làm hỏng trang chi tiết."""
+    """Bài đánh giá là phần phụ: lỗi thì trả rỗng, không làm hỏng trang chi tiết.
+
+    Args:
+        movie_id: Mã định danh phim.
+    """
 
     try:
         return _page(await _get(f"/movie/{movie_id}/reviews", {"language": "en-US"}))

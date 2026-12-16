@@ -1,7 +1,8 @@
 import asyncio
 
+from app.domain import platforms
 from app.repositories.d1.posts import transcripts
-from app.services.crawl.queue import platforms
+from app.services.relevance.transcript import transcript_has_film_context
 
 CON_MAT = {"title": "Con Mắt Thứ Ba", "slug": "con-mat-thu-ba", "director": "Hàm Trần"}
 
@@ -19,17 +20,17 @@ def test_mapper_keeps_transcript_out_of_raw_fields():
 
 def test_transcript_film_context_from_real_samples():
     # Đoạn đầu transcript thật (16/11/2026) của video về phim và video rác dưới phim Con Mắt Thứ Ba.
-    assert transcripts.transcript_has_film_context(
+    assert transcript_has_film_context(
         _draft(
             "Đường đua phim Việt cuối năm vừa có thêm một cái tên đáng chú ý khi Con Mắt Thứ Ba chính thức tung trailer"
         ),
         CON_MAT,
     )
-    assert not transcripts.transcript_has_film_context(
+    assert not transcript_has_film_context(
         _draft("Người chồng vừa mới về đến nhà, tôi đã dùng con mắt thứ ba trên đầu soi xét. Rất nhanh chóng"),
         CON_MAT,
     )
-    assert not transcripts.transcript_has_film_context({"transcript": None}, CON_MAT)
+    assert not transcript_has_film_context({"transcript": None}, CON_MAT)
 
 
 def test_save_transcript_upserts_row(monkeypatch):

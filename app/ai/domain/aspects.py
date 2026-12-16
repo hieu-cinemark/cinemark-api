@@ -95,6 +95,7 @@ def parse_aspects(value: Any) -> list[str]:
 
 
 def parse_stage(value: Any) -> str:
+    """Phân tích `stage`."""
     stage = str(value or "").strip().lower()
 
     return stage if stage in STAGES else "khac"

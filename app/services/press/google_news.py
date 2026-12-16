@@ -60,7 +60,11 @@ def web_search_available() -> bool:
 
 async def search_rss(payload: GoogleNewsRequest) -> dict[str, Any]:
     """Một trang (payload.start) của Google News RSS, dạng như Google News Light của SerpApi. RSS trả cả lô (~100 bài)
-    một lần nên mỗi trang đọc lại RSS rồi cắt; chỉ giải link gốc cho 10 bài của trang."""
+    một lần nên mỗi trang đọc lại RSS rồi cắt; chỉ giải link gốc cho 10 bài của trang.
+
+    Args:
+        payload: Dữ liệu được chuyển cho thao tác.
+    """
     items = await google_free.news_search(payload.q, hl=payload.hl, gl=payload.gl)
     page = items[payload.start : payload.start + RSS_PAGE_SIZE]
     await google_free.resolve_links(page)
@@ -91,6 +95,11 @@ async def search_rss(payload: GoogleNewsRequest) -> dict[str, Any]:
 
 
 async def search_web(payload: GoogleNewsRequest) -> dict[str, Any]:
+    """Tìm kiếm `web`.
+
+    Args:
+        payload: Dữ liệu được chuyển cho thao tác.
+    """
     if settings.web_search_provider == "searxng":
         return await search_searxng(payload)
 
@@ -105,7 +114,11 @@ SEARXNG_MAX_PAGE = 10
 async def search_searxng(payload: GoogleNewsRequest) -> dict[str, Any]:
     """Một trang kết quả web từ SearXNG tự host (GET /search?format=json), đổi sang dạng organic_results của SerpApi.
     payload.start (bội số của 10, như SerpApi) -> pageno. SearXNG gộp nhiều công cụ nên một trang có thể hơn 10 kết quả;
-    các trang chồng nhau thì paging bỏ trùng theo link."""
+    các trang chồng nhau thì paging bỏ trùng theo link.
+
+    Args:
+        payload: Dữ liệu được chuyển cho thao tác.
+    """
     base = (settings.searxng_url or "").strip().rstrip("/")
 
     if not base:

@@ -180,7 +180,7 @@ def test_queued_page_is_listed_on_the_queue_page(env):
 
 
 def test_queue_label_and_search_first_ordering(monkeypatch):
-    from app.services.crawl.queue import crawl_jobs, task_queue
+    from app.repositories.redis import crawl_jobs, task_queue
 
     assert task_queue.task_label({"type": "public_page", "page_url": "https://www.facebook.com/x"}).endswith("/x")
     pending = {
@@ -201,7 +201,7 @@ def test_queue_label_and_search_first_ordering(monkeypatch):
 
 
 def test_only_platforms_with_lane_keys_scan_for_running_keys_and_use_a_large_count():
-    from app.services.crawl.queue import crawl_jobs
+    from app.repositories.redis import crawl_jobs
 
     calls = []
 

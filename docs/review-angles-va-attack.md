@@ -333,7 +333,7 @@ những thứ đó.
 
 #### D. Luận điểm lan rộng (`spread.py`)
 
-Đo trên mỗi cụm B: số bài gốc, số trang/kênh (`channel_of_post` trong `app/services/authors/channels.py`), số nền
+Đo trên mỗi cụm B: số bài gốc, số trang/kênh (`channel_of_post` trong `app/domain/channels.py`), số nền
 tảng, thời gian lan tới 10 bài. Phần lớn là chia sẻ lại cùng một bài gốc thì ghi "một làn sóng từ nguồn chung".
 Dấu hiệu này không tự nâng trạng thái, chỉ thêm ngữ cảnh.
 

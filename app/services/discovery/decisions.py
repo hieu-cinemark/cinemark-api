@@ -35,6 +35,7 @@ ENABLED_MOVIES = select(
 async def record_decision(
     movie_id: str, cand: dict[str, Any], verdict: dict[str, Any] | None, status: str, keyword_id: str | None
 ) -> None:
+    """Ghi nhận `decision`."""
     verdict = verdict or {}
     await d1_insert_many(
         decisions_table,

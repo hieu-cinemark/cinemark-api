@@ -24,6 +24,7 @@ ATTACK_DETECT_FROM_MINUTE = 15
 
 
 async def comment_hourly_tick() -> None:
+    """Cập nhật thống kê theo giờ dùng trong phân tích bình luận."""
     if not await claim("comment_hourly", COMMENT_HOURLY_EVERY_SECONDS):
         return
     now = datetime.now(tz=UTC).replace(minute=0, second=0, microsecond=0)
@@ -33,6 +34,7 @@ async def comment_hourly_tick() -> None:
 
 
 async def attack_detect_tick() -> None:
+    """Chạy bước phân tích tín hiệu bất thường cho các phim cần cập nhật."""
     if datetime.now(tz=UTC).minute < ATTACK_DETECT_FROM_MINUTE:
         return
 

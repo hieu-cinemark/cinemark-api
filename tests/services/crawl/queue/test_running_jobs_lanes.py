@@ -4,7 +4,7 @@ import asyncio
 import json
 
 from app.clients.databases.redis import REDIS_KEY_PREFIX
-from app.services.crawl.queue import crawl_jobs
+from app.repositories.redis import crawl_jobs
 
 
 class _FakeRedis:

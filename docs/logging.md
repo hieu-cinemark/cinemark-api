@@ -1,6 +1,6 @@
 # Chuẩn log và lỗi
 
-Một quy tắc chung cho cinemark-api, spider-hub và Worker cinemark: **log tiếng Việt, lỗi API song ngữ (Anh + Việt), exception nội bộ tiếng Anh, cùng một cấu trúc**.
+Một quy tắc chung cho cinemark-api, spider-hub và Worker cinemark: **log và thông điệp nội bộ tiếng Việt, lỗi hiển thị bằng i18n Việt–Anh**.
 `tests/quality/test_logging_standard.py` (cinemark-api) và test cùng tên ở spider-hub quét mã nguồn, nên lệch chuẩn là CI đỏ.
 
 ## 1. Log (tiếng Việt)
@@ -11,7 +11,7 @@ Mỗi sự kiện là một dòng, gồm **mã sự kiện** cố định bằng
 logger.warning("proxy_degraded", platform=platform, proxy_url=url, error=exc)
 ```
 ```
-2026-11-23T04:39:52Z [warning] proxy_degraded  Proxy suy giảm, tạm nghỉ  platform=facebook proxy_url=… error=timeout error_type=ReadTimeout service=spider-hub
+2026-11-23T04:39:52Z [warning] proxy_degraded  ·  Proxy suy giảm, tạm nghỉ  platform=facebook proxy_url=… error=timeout error_type=ReadTimeout service=spider-hub
 ```
 
 | Trường | Ý nghĩa |
@@ -42,16 +42,22 @@ logger.warning("proxy_degraded", platform=platform, proxy_url=url, error=exc)
 | `warning` | Lỗi tạm thời đã retry hoặc phần việc suy giảm nhưng hệ thống vẫn chạy. |
 | `error` | Thao tác hỏng, cần người xử lý (kèm `telegram=True` khi cần báo). |
 
-## 2. Lỗi (API song ngữ, exception nội bộ tiếng Anh)
+## 2. Lỗi API và thông điệp nội bộ
 
-Message của mọi exception **bằng tiếng Anh**: câu đầy đủ, viết hoa đầu, không chấm cuối, có định danh khi hữu ích. Riêng lỗi trả
-về cho client qua API còn có **mã lỗi** trong danh mục song ngữ `app/core/error_messages.py` (cùng ý tưởng với
-`packages/contracts/src/lib/errorMessages.ts` của Worker): mỗi mã có đủ câu `vi` và `en`, `{tên}` là chỗ chèn giá trị từ `params`.
+Thông điệp chẩn đoán do ứng dụng tạo cho vận hành viết tiếng Việt. Mã lỗi máy đọc và nguyên văn từ thư viện
+được giữ làm dữ liệu chẩn đoán. Lỗi HTTP có mã trong `app/core/error_messages.py` với hai bản `vi` và `en`.
+Dùng `params` để điền các giá trị động vào câu dịch.
 
 ```python
-raise NotFoundError(f"Account {account_id} not found", error_code="account_not_found", params={"account_id": account_id})
+raise NotFoundError(
+    f"Account {account_id} not found", error_code="account_not_found", params={"account_id": account_id}
+)
 raise ValidationError("Release date must be YYYY-MM-DD", error_code="release_date_invalid")
-raise UpstreamError(f"Google returned HTTP {status} at {label}", error_code="google_http_status", params={"status": status, "label": label})
+raise UpstreamError(
+    f"Google returned HTTP {status} at {label}",
+    error_code="google_http_status",
+    params={"status": status, "label": label},
+)
 ```
 
 - cinemark-api: dùng cây `AppError` (`app/core/errors.py`): `NotFoundError` 404, `ValidationError` 400, `UnprocessableError` 422,
@@ -61,12 +67,11 @@ raise UpstreamError(f"Google returned HTTP {status} at {label}", error_code="goo
   `{"error": "<câu tiếng Anh>", "code": "not_found", "error_code": "account_not_found", "message_vi": "<câu tiếng Việt>", "message": "<câu theo ngôn ngữ người dùng>", "params": {...}, "request_id": "..."}`.
   `error` + `code` (mã thô theo lớp lỗi, tập đóng mà dashboard dịch) KHÔNG đổi; `error_code` là mã cụ thể trong danh mục,
   `message_vi` là câu tiếng Việt đã thay params, `params` chỉ có khi nơi raise truyền. `message` là câu theo ngôn ngữ người
-  dùng: header `Accept-Language` bắt đầu bằng `en` thì tiếng Anh, còn lại (kể cả thiếu header) tiếng Việt; áp dụng cho cả
+  dùng: chọn ngôn ngữ được hỗ trợ đầu tiên trong `Accept-Language`, mặc định là tiếng Việt; áp dụng cho cả
   lỗi 401, 422 và 500. Mã không có trong danh mục thì `message` = câu tiếng Anh của `error`.
 - Thêm lỗi mới: thêm mục `{vi, en}` (cùng tập placeholder) vào `ERROR_CATALOG` rồi raise kèm `error_code`.
 - Client đọc `message_vi` / `error_code` để hiển thị tiếng Việt; client cũ chỉ đọc `error` + `code` vẫn chạy như trước.
-- Giao diện: chữ tiếng Việt trên giao diện vẫn là nhãn của giao diện; khi cần hiện câu từ API thì dùng `message_vi`.
-- Exception nội bộ (không ra client: `RuntimeError`, `ValueError`, lỗi dừng job...) giữ message tiếng Anh, `test_error_messages_are_english` vẫn ép.
+- Giao diện dùng `message` theo ngôn ngữ yêu cầu hoặc dịch lại từ `error_code` và `params`. Trường `error` giữ câu gốc tương thích cho client cũ.
 
 ## 3. Ghi lỗi vào log
 
@@ -99,3 +104,9 @@ thay vì biến mất.
 - `logging.getLogger` chỉ để cấu hình logger của thư viện bên thứ ba (`app/services/press/google_news.py` che API key trong log của httpx).
 
 Danh sách ngoại lệ nằm ở đầu `tests/quality/test_logging_standard.py`; thêm ngoại lệ mới phải sửa test cùng lý do.
+
+## Chú thích Python
+
+Dùng docstring tiếng Việt theo kiểu Google cho hàm, phương thức và lớp. Mở đầu bằng câu ngắn mô tả hành vi.
+Dùng `Args:` để giải thích vai trò của tham số, `Returns:` hoặc `Yields:` cho kết quả và các trường hợp đặc biệt,
+`Raises:` cho lỗi thuộc hợp đồng của hàm. Với đoạn xử lý khó hiểu, comment giải thích lý do và điều kiện cần giữ.

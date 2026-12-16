@@ -186,7 +186,7 @@ def test_tiktok_respects_min_gap_and_switch(monkeypatch):
 
 
 def test_tiktok_running_keys_are_listed_for_dashboard(monkeypatch):
-    from app.services.crawl.queue import crawl_jobs
+    from app.repositories.redis import crawl_jobs
 
     class _Client:
         async def scan_iter(self, match, count=None):

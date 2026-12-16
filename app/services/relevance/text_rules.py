@@ -299,7 +299,11 @@ def extract_hashtags(content: str | None) -> set[str]:
 
 
 def no_diacritics_reason(text: str | None) -> str | None:
-    """ "no_diacritics" khi phần chữ của bài đủ dài (_MIN_LETTERS) mà không có một chữ có dấu tiếng Việt nào."""
+    """"no_diacritics" khi phần chữ của bài đủ dài (_MIN_LETTERS) mà không có một chữ có dấu tiếng Việt nào.
+
+    Args:
+        text: Văn bản đầu vào.
+    """
     body = _body(text).lower()
 
     if any(ch in _VI_CHARS for ch in body):

@@ -13,23 +13,27 @@ from datetime import UTC, datetime
 from typing import Any
 
 from app.ai.domain.movie_context import movie_context_block
-from app.ai.prompts.posts.post_relevance import POST_RELEVANCE_SYSTEM_PROMPT
+from app.ai.prompts.posts.post_relevance import (
+    POST_RELEVANCE_SYSTEM_PROMPT,
+    build_post_relevance_batch_prompt,
+)
 from app.ai.runtime import call_llm, parse_json_response
+from app.ai.tasks.posts.constants import (
+    BATCH_SIZE,
+    BATCH_WINDOW_S,
+    MAX_BATCHES_IN_FLIGHT,
+    MAX_CONTENT_CHARS,
+    TASK,
+    Verdict,
+)
+from app.ai.tasks.posts.constants import (
+    RELEVANCE_LABELS as _LABELS,
+)
 from app.core.config import settings
 from app.core.logging import get_logger
 from app.ml import visobert_relevance
 
 logger = get_logger(__name__)
-
-TASK = "post_relevance"
-MAX_CONTENT_CHARS = 1500
-BATCH_SIZE = 10
-BATCH_WINDOW_S = 1.5
-# Số lô chờ AI cùng lúc: provider chạy 2 lô song song, lô thứ ba để sẵn.
-MAX_BATCHES_IN_FLIGHT = 3
-_LABELS = {"relevant": "related", "irrelevant": "not_related", "uncertain": "uncertain"}
-
-Verdict = dict[str, Any]
 
 
 def max_tokens_for(posts: int) -> int:
@@ -46,6 +50,7 @@ def movie_block(movie: dict[str, Any]) -> str:
 
 @dataclass
 class PostRelevanceJob:
+    """Dữ liệu của một bài trong lô chấm độ liên quan đến phim."""
     content: str
     movie: dict[str, Any]
     keyword: str | None
@@ -55,6 +60,7 @@ class PostRelevanceJob:
 
 
 def batch_prompt(jobs: list[PostRelevanceJob]) -> str:
+    """Dựng prompt chấm độ liên quan cho một lô bài viết."""
     targets = {job.movie.get("title") for job in jobs}
     others = sorted({title for job in jobs for title in job.other_titles if title not in targets})
     posts = "\n\n".join(
@@ -64,16 +70,7 @@ def batch_prompt(jobs: list[PostRelevanceJob]) -> str:
         for index, job in enumerate(jobs, 1)
     )
 
-    return (
-        f"CÁC PHIM KHÁC ĐANG THEO DÕI (bài nói về một trong các phim này thì không nói về phim mục tiêu): "
-        f"{', '.join(others)}\n\n"
-        f"Phân loại từng bài trong {len(jobs)} bài đánh số dưới đây theo ĐÚNG PHIM MỤC TIÊU CỦA BÀI ĐÓ.\n\n"
-        f"{posts}\n\n"
-        "Chỉ trả về JSON, không dùng markdown, đúng một mục cho mỗi bài, khoá là số thứ tự của bài "
-        "(cấu trúc này thay cho mọi định dạng trả lời một bài đã nêu trước đó):\n"
-        '{"results": [{"i": 1, "classification": "relevant" | "irrelevant" | "uncertain", '
-        '"score": <0.0-1.0>, "reason": "<tối đa 15 từ tiếng Việt>"}]}'
-    )
+    return build_post_relevance_batch_prompt(others, posts, len(jobs))
 
 
 def _verdict(entry: Any) -> Verdict | None:
@@ -93,6 +90,7 @@ def _verdict(entry: Any) -> Verdict | None:
 
 
 async def _classify_batch(jobs: list[PostRelevanceJob]) -> list[Verdict | None]:
+    """Phân loại lô dữ liệu."""
     started = time.monotonic()
 
     try:
@@ -135,6 +133,7 @@ class _Batcher:
     nếu loop đổi (mỗi lần asyncio.run() trong test/script)."""
 
     def __init__(self) -> None:
+        """Khởi tạo `_Batcher`."""
         self._loop: asyncio.AbstractEventLoop | None = None
         self._queue: asyncio.Queue[PostRelevanceJob] | None = None
         self._collector: asyncio.Task[None] | None = None

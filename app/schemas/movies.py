@@ -5,6 +5,7 @@ from __future__ import annotations
 from pydantic import BaseModel, Field
 
 
+# Bản ghi phim trả về từ API.
 class MovieOut(BaseModel):
     id: str
     title: str
@@ -17,6 +18,7 @@ class MovieOut(BaseModel):
     distributor: str | None = None
 
 
+# Dữ liệu đầu vào để tạo phim.
 class MovieCreate(BaseModel):
     title: str = Field(min_length=1)
     slug: str | None = None
@@ -28,6 +30,7 @@ class MovieCreate(BaseModel):
     distributor: str | None = None
 
 
+# Các trường có thể cập nhật của một phim.
 class MovieUpdate(BaseModel):
     title: str | None = None
     slug: str | None = None

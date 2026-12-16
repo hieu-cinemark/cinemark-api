@@ -42,7 +42,11 @@ SCAN_COUNT = 5000
 
 
 async def youtube_idle_tick(now: datetime | None = None) -> int:
-    """Xếp tìm kiếm YouTube khi làn rảnh. Trả số phim đã xếp."""
+    """Xếp tìm kiếm YouTube khi làn rảnh. Trả số phim đã xếp.
+
+    Args:
+        now: Thời điểm dùng làm mốc để tính toán (mặc định `None`).
+    """
 
     if not await crawl_setting("youtube_continuous"):
         return 0
@@ -81,7 +85,11 @@ async def youtube_idle_tick(now: datetime | None = None) -> int:
 
 
 async def _tiktok_busy(redis) -> bool:
-    """True khi TikTok còn việc: hàng chờ, một danh sách đang chạy nào đó, hoặc một khoá "job đang chạy" của làn."""
+    """True khi TikTok còn việc: hàng chờ, một danh sách đang chạy nào đó, hoặc một khoá "job đang chạy" của làn.
+
+    Args:
+        redis: Client Redis dùng cho thao tác.
+    """
 
     if await redis.llen(queues.TIKTOK_QUEUE):
         return True
@@ -97,7 +105,11 @@ async def _tiktok_busy(redis) -> bool:
 
 
 async def tiktok_idle_tick(now: datetime | None = None) -> int:
-    """Xếp tìm kiếm TikTok khi các làn rảnh. Trả số từ khoá đã xếp (0 khi tắt, đang bận, hoặc mọi từ khoá còn trong khoảng nghỉ)."""
+    """Xếp tìm kiếm TikTok khi các làn rảnh. Trả số từ khoá đã xếp (0 khi tắt, đang bận, hoặc mọi từ khoá còn trong khoảng nghỉ).
+
+    Args:
+        now: Thời điểm dùng làm mốc để tính toán (mặc định `None`).
+    """
 
     if not await crawl_setting("tiktok_continuous"):
         return 0

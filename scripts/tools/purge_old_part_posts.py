@@ -68,13 +68,21 @@ OLD_PART_RULES = (
 
 
 def fold(text: str | None) -> str:
-    """Chữ thường, bỏ dấu (đ -> d) - để bắt cả 'Lời Nguyền' lẫn 'loi nguyen'."""
+    """Chữ thường, bỏ dấu (đ -> d) - để bắt cả 'Lời Nguyền' lẫn 'loi nguyen'.
+
+    Args:
+        text: Văn bản đầu vào.
+    """
     value = unicodedata.normalize("NFD", (text or "").replace("đ", "d").replace("Đ", "d"))
     return "".join(ch for ch in value if unicodedata.category(ch) != "Mn").lower()
 
 
 def is_old_part(content: str | None, posted_at: str | None, rule: OldPartRule) -> bool:
-    """Phần cũ: có ngày đăng, đăng trước mốc, và không nhắc dấu hiệu phần mới."""
+    """Phần cũ: có ngày đăng, đăng trước mốc, và không nhắc dấu hiệu phần mới.
+
+    Returns:
+        `True` khi điều kiện được thoả mãn, `False` trong trường hợp còn lại.
+    """
     if not posted_at or posted_at[:10] >= rule.cutoff:
         return False
     text = fold(content)
@@ -96,6 +104,7 @@ async def find_old_posts(rule: OldPartRule) -> tuple[list[dict[str, Any]], int]:
 
 
 async def count_comments(ids: list[str]) -> int:
+    """Đếm các bình luận."""
     total = 0
     for start in range(0, len(ids), BATCH_SIZE):
         batch = ids[start : start + BATCH_SIZE]

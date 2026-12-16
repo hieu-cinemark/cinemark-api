@@ -12,6 +12,11 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 @router.get("/check")
 async def auth_check(request: Request) -> dict[str, bool]:
+    """Kiểm tra trạng thái xác thực của client gọi API.
+
+    Args:
+        request: Yêu cầu cần xử lý.
+    """
     expected = settings.api_auth_key or ""
 
     if not expected:

@@ -28,7 +28,11 @@ MAX_VECTOR_ROWS = 5000
 
 
 def normalize(text: str | None) -> str:
-    """Chữ thường, bỏ dấu, bỏ @tag/link/emoji/dấu câu - để bắt câu chép lại y hệt. Trả về chuỗi đã chuẩn hoá."""
+    """Chữ thường, bỏ dấu, bỏ @tag/link/emoji/dấu câu - để bắt câu chép lại y hệt. Trả về chuỗi đã chuẩn hoá.
+
+    Args:
+        text: Văn bản đầu vào.
+    """
     value = re.sub(r"@\S+|https?://\S+", " ", text or "")
     value = unicodedata.normalize("NFD", value).replace("đ", "d").replace("Đ", "d")
     kept_chars = []

@@ -124,6 +124,7 @@ async def _keyword_id(movie_id: str, platform: str, title: str) -> str | None:
 
 
 async def _refresh_tiktok(rows: list[dict[str, Any]], stats: dict[str, Any]) -> None:
+    """Làm mới `tiktok`."""
     api_key = (((await get_omar_api_settings()) or {}).get("api_key") or "").strip()
 
     if not api_key:
@@ -297,7 +298,12 @@ async def _tracked_tokens() -> dict[str, tuple[str, str]]:
 
 
 async def tracked_keyword_for(platform: str, payload: dict[str, Any]) -> str | None:
-    """keyword_id của phim khi bài này là một bài booking đang theo dõi (khớp mã bài / mã trong link), không thì None."""
+    """keyword_id của phim khi bài này là một bài booking đang theo dõi (khớp mã bài / mã trong link), không thì None.
+
+    Args:
+        platform: Nền tảng có dữ liệu cần xử lý.
+        payload: Dữ liệu được chuyển cho thao tác.
+    """
     tokens = await _tracked_tokens()
 
     if not tokens:

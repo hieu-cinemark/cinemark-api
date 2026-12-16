@@ -75,6 +75,7 @@ def texts_to_embed(rows: list[dict[str, Any]], done: dict[str, int] | None = Non
 def save_page(
     conn: sqlite3.Connection, picked: list[tuple[dict[str, Any], str]], vectors: np.ndarray, last_id: str
 ) -> None:
+    """Lưu trang."""
     with conn:
         conn.executemany(
             "INSERT OR REPLACE INTO comment_embeddings (comment_id, movie_id, embedding, with_context) VALUES (?, ?, ?, ?)",

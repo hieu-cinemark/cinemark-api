@@ -20,8 +20,8 @@ from app.core.logging import get_logger
 from app.repositories.d1.sql import compile_sql
 from app.repositories.d1.tables import comments as comments_table
 from app.repositories.d1.tables import posts as posts_table
-from app.services.stats.hourly import FIRST_SEEN_COMPLETE_SINCE
-from app.services.stats.stats_tables import (
+from app.repositories.stats.hourly import FIRST_SEEN_COMPLETE_SINCE
+from app.repositories.stats.stats_tables import (
     _as_int,
     keyword_daily,
     note_rollup_failure,
@@ -181,22 +181,22 @@ async def rebuild_from_source() -> dict[str, int]:
     result = await run_stats_query(_platform_posts_insert(), timeout=slow)
 
     if result is None:
-        raise RuntimeError("rebuild failed: platform posts aggregate")
+        raise RuntimeError("Không tổng hợp lại được bài viết theo nền tảng")
     # Comment theo nền tảng (cộng vào các dòng day/platform đã có)
     result = await run_stats_query(_platform_comments_insert(), timeout=slow)
 
     if result is None:
-        raise RuntimeError("rebuild failed: platform comments aggregate")
+        raise RuntimeError("Không tổng hợp lại được bình luận theo nền tảng")
     # Bài theo từ khoá
     result = await run_stats_query(_keyword_posts_insert(), timeout=slow)
 
     if result is None:
-        raise RuntimeError("rebuild failed: keyword posts aggregate")
+        raise RuntimeError("Không tổng hợp lại được bài viết theo từ khoá")
     # Comment theo từ khoá, qua bài cha
     result = await run_stats_query(_keyword_comments_insert(), timeout=slow)
 
     if result is None:
-        raise RuntimeError("rebuild failed: keyword comments aggregate")
+        raise RuntimeError("Không tổng hợp lại được bình luận theo từ khoá")
 
     platform_rows = await run_stats_query(select(func.count().label("n")).select_from(platform_daily))
     keyword_rows = await run_stats_query(select(func.count().label("n")).select_from(keyword_daily))
@@ -222,7 +222,11 @@ async def subtract_deleted(posts: list[dict[str, Any]], comments: list[dict[str,
     rebuild_from_source xếp ngày), không bao giờ xuống dưới 0. Rẻ hơn hẳn dựng lại toàn bộ sau mỗi lượt dọn."""
 
     def day(row: dict[str, Any]) -> str:
-        """Ngày (YYYY-MM-DD) tính cho một dòng: first_seen_at, không có thì scraped_at. Trả về chuỗi."""
+        """Ngày (YYYY-MM-DD) tính cho một dòng: first_seen_at, không có thì scraped_at. Trả về chuỗi.
+
+        Args:
+            row: Một bản ghi nguồn.
+        """
 
         return str(row.get("first_seen_at") or row.get("scraped_at") or "")[:10]
 
@@ -380,7 +384,11 @@ async def reconcile_recent_days(days: int = 2) -> bool:
 
     Đếm theo NGÀY THẤY LẦN ĐẦU (first_seen_at), giống record_post/record_comment chỉ cộng dòng mới. scraped_at bị
     ghi lại mỗi lần cào lại bài/comment cũ, nên đếm theo nó (bản 28/10) biến cả chục nghìn lượt cập nhật TikTok thành
-    "bài mới trong ngày". Lọc thêm scraped_at >= since chỉ để dùng index (first_seen_at <= scraped_at luôn đúng)."""
+    "bài mới trong ngày". Lọc thêm scraped_at >= since chỉ để dùng index (first_seen_at <= scraped_at luôn đúng).
+
+    Args:
+        days: Số ngày áp dụng (mặc định `2`).
+    """
     since = (datetime.now(tz=UTC).date() - timedelta(days=max(days, 1) - 1)).isoformat()
     # Trước ngày này first_seen_at chưa ghi đủ cho mọi dòng mới - đừng ghi đè các ngày đó bằng số đếm thiếu.
     since = max(since, FIRST_SEEN_COMPLETE_SINCE)

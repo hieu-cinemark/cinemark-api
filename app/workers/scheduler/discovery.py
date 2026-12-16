@@ -35,6 +35,7 @@ async def discovery_enabled() -> bool:
 
 async def _run_discovery(*, everything: bool) -> None:
     # Kênh Threads tự thêm theo số bài liên quan, không dùng AI - chạy cả khi công tắc chung tắt. Lỗi một phần không chặn phần kia.
+    """Chạy `discovery`."""
     jobs = [("threads_channels_auto_add", threads_channels.auto_add_authors)]
 
     if everything:
@@ -48,6 +49,7 @@ async def _run_discovery(*, everything: bool) -> None:
 
 
 async def hashtag_tick() -> None:
+    """Cập nhật dữ liệu theo dõi hashtag đến hạn."""
     run_time = (settings.hashtag_discovery_time or "").strip()
     now = now_vn()
 

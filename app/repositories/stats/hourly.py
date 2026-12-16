@@ -7,7 +7,7 @@ from typing import Any
 
 from app.clients.databases.redis import REDIS_KEY_PREFIX, get_redis_client
 from app.core.logging import get_logger
-from app.services.stats.stats_tables import _as_int
+from app.repositories.stats.stats_tables import _as_int
 
 logger = get_logger(__name__)
 
@@ -24,6 +24,7 @@ def _hour_bucket(when: datetime) -> str:
 
 
 async def bump_hourly(platform: str, scraped_at: str, metric: str) -> None:
+    """Cập nhật bộ đếm của khoảng giờ đang ghi nhận dữ liệu."""
     try:
         when = datetime.fromisoformat(scraped_at)
 

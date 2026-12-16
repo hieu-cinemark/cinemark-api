@@ -36,6 +36,11 @@ SIGNATURE_MAX_CHARS = 160
 
 
 def trim_post_raw(raw: Any) -> dict[str, Any] | None:
+    """Rút gọn dữ liệu thô của bài trước khi lưu vào D1.
+
+    Args:
+        raw: Giá trị thô từ nguồn dữ liệu.
+    """
     if not isinstance(raw, dict):
         return None
     kept = {key: raw[key] for key in RAW_JSON_KEEP if raw.get(key) is not None}
@@ -93,6 +98,11 @@ def _is_preview_image_url(url: Any) -> bool:
 
 
 def hydrate_post_rows(rows: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
+    """Bổ sung dữ liệu thô vào các bản ghi bài viết dùng để trả kết quả.
+
+    Args:
+        rows: Danh sách bản ghi nguồn.
+    """
     out = rows or []
 
     for row in out:

@@ -83,7 +83,11 @@ def normalize(data: dict[str, Any]) -> dict[str, Any]:
 
 
 async def ratings(imdb_id: str) -> dict[str, Any]:
-    """Điểm của một phim theo IMDb ID; giữ trong Redis 24 giờ (kể cả khi OMDb chưa có điểm)."""
+    """Điểm của một phim theo IMDb ID; giữ trong Redis 24 giờ (kể cả khi OMDb chưa có điểm).
+
+    Args:
+        imdb_id: Mã định danh của `imdb`.
+    """
     imdb_id = imdb_id.strip().lower()
 
     if not IMDB_ID.match(imdb_id):

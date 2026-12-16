@@ -16,6 +16,11 @@ router = APIRouter(prefix="/rag", tags=["rag"])
 
 @router.post("/ask-comments")
 async def ask_comments_route(body: AskCommentsRequest) -> dict[str, Any]:
+    """Trả câu trả lời kèm dẫn chứng từ kho bình luận.
+
+    Args:
+        body: Nội dung yêu cầu.
+    """
     try:
         return await ask_comments(
             body.question,

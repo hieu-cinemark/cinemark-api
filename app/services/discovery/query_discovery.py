@@ -117,7 +117,11 @@ Trả về JSON hợp lệ, không bọc code block: {"queries": ["...", "..."]}
 
 async def _sample_posts(movie_id: str) -> list[str]:
     """Bài liên quan nhiều tương tác nhất của phim gần đây (mọi nền tảng) - gợi ý cho AI các cách khán giả gọi phim. Trả về
-    list nội dung đã gộp khoảng trắng (cắt 240 ký tự)."""
+    list nội dung đã gộp khoảng trắng (cắt 240 ký tự).
+
+    Args:
+        movie_id: Mã định danh phim.
+    """
     since = (datetime.now(tz=UTC) - timedelta(days=SAMPLE_DAYS)).isoformat()
     post_alias = posts.alias("p")
     score = (
@@ -188,7 +192,11 @@ def _key(value: str) -> str:
 
 
 def _search_title(title: str) -> str:
-    """Tên phim để gõ vào ô tìm kiếm: bỏ phần trong ngoặc ("QUỶ ĂN TẠNG 4: HỔ TINH (Tee Yod)")."""
+    """Tên phim để gõ vào ô tìm kiếm: bỏ phần trong ngoặc ("QUỶ ĂN TẠNG 4: HỔ TINH (Tee Yod)").
+
+    Args:
+        title: Tiêu đề của mục đang xử lý.
+    """
 
     return re.sub(r"\s*\([^)]*\)", "", title).strip()
 
@@ -738,7 +746,11 @@ async def _apply_verdicts(
     tảng, câu bị loại thì ghi quyết định "rejected". Cập nhật `stats` (added, rejected) tại chỗ. Không trả gì."""
 
     def confidence_of(query: str) -> int:
-        """Độ tự tin AI của câu (0 nếu không có phán quyết), để xếp câu tự tin nhất trước."""
+        """Độ tự tin AI của câu (0 nếu không có phán quyết), để xếp câu tự tin nhất trước.
+
+        Args:
+            query: Chuỗi truy vấn.
+        """
 
         return verdicts.get(_key(query), {}).get("confidence") or 0
 

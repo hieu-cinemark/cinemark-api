@@ -60,6 +60,11 @@ router = APIRouter(prefix="/settings", tags=["settings"])
 
 @router.get("/accounts", response_model=list[AccountOut])
 async def list_accounts(platform: str | None = Query(default=None)) -> list[AccountOut]:
+    """Liệt kê các tài khoản.
+
+    Args:
+        platform: Nền tảng có dữ liệu cần xử lý.
+    """
     rows = await accounts_db.list_accounts(platform, with_secrets=False)
 
     return [AccountOut.masked(row) for row in rows]
@@ -67,6 +72,11 @@ async def list_accounts(platform: str | None = Query(default=None)) -> list[Acco
 
 @router.post("/accounts", response_model=AccountOut)
 async def create_account(payload: AccountCreate) -> AccountOut:
+    """Tạo tài khoản.
+
+    Args:
+        payload: Dữ liệu được chuyển cho thao tác.
+    """
     fields = with_user_agent(payload.model_dump())
     refuse_bad_cookie(fields["platform"], fields["account_id"], fields.get("cookie") or "")
 
@@ -80,7 +90,12 @@ async def create_account(payload: AccountCreate) -> AccountOut:
 
 @router.patch("/accounts/{account_id}", response_model=AccountOut)
 async def update_account(account_id: int, payload: AccountUpdate) -> AccountOut:
-    """Cập nhật thông tin tài khoản cào; chuỗi rỗng ở các trường bí mật nghĩa là giữ nguyên giá trị cũ."""
+    """Cập nhật thông tin tài khoản cào; chuỗi rỗng ở các trường bí mật nghĩa là giữ nguyên giá trị cũ.
+
+    Args:
+        account_id: Mã định danh tài khoản.
+        payload: Dữ liệu được chuyển cho thao tác.
+    """
     changes = payload.model_dump(exclude_unset=True)
     # Danh sách tài khoản không còn trả giá trị bí mật (AccountOut.masked), nên form sửa
     # trên dashboard nhận về chuỗi rỗng - chuỗi rỗng ở đây nghĩa là "giữ nguyên", không
@@ -140,6 +155,11 @@ async def update_account(account_id: int, payload: AccountUpdate) -> AccountOut:
 
 @router.get("/accounts/{account_id}/credentials", response_model=AccountCredentialsOut)
 async def get_account_credentials(account_id: int) -> AccountCredentialsOut:
+    """Lấy `account_credentials`.
+
+    Args:
+        account_id: Mã định danh tài khoản.
+    """
     row = await accounts_db.get_account(account_id)
 
     if row is None:
@@ -159,6 +179,11 @@ _ACCOUNT_REDIS_KEYS = ("session_cache", "storage_state", "comments_query", "repl
 
 @router.delete("/accounts/{account_id}")
 async def delete_account(account_id: int) -> dict[str, bool]:
+    """Xoá tài khoản.
+
+    Args:
+        account_id: Mã định danh tài khoản.
+    """
     account = await accounts_db.get_account(account_id)
     await accounts_db.delete_account(account_id)
 
@@ -180,7 +205,11 @@ async def delete_account(account_id: int) -> dict[str, bool]:
 @router.post("/accounts/nurture", response_model=NurtureResponse)
 async def nurture_accounts(payload: NurtureRequest) -> NurtureResponse:
     """Xếp hàng một lượt lướt bảng tin Threads bằng phiên đã lưu, không tự đăng nhập.
-    Facebook không còn luồng nuôi; chỉ cần bật account và lịch crawl."""
+    Facebook không còn luồng nuôi; chỉ cần bật account và lịch crawl.
+
+    Args:
+        payload: Dữ liệu được chuyển cho thao tác.
+    """
     targets: list[tuple[str, str | None]] = []
 
     if payload.account_id is not None:
@@ -226,7 +255,11 @@ async def nurture_accounts(payload: NurtureRequest) -> NurtureResponse:
 async def check_account(account_id: int) -> AccountOut:
     """Kiểm tra sức khoẻ thụ động - đọc các tín hiệu spider-hub vốn đã duy trì (bộ đếm bị
     chặn trong Redis, cache session) thay vì gửi request mới tới nền tảng. Xem
-    app/services/accounts/account_health.py."""
+    app/services/accounts/account_health.py.
+
+    Args:
+        account_id: Mã định danh tài khoản.
+    """
     account = await accounts_db.get_account(account_id)
 
     if account is None:
@@ -244,7 +277,11 @@ async def get_totp_code(account_id: int) -> TotpCodeResponse:
     """Mã 2FA 6 chữ số hiện tại của tài khoản này, tính từ totp_secret đã lưu của nó -
     đúng phép tính mà một app authenticator làm. Dành cho người đang tự đăng nhập *bằng
     tay* khi việc đăng nhập tự động không qua được - họ vẫn đọc mã rồi tự gõ, endpoint
-    này chỉ đỡ cho họ phải chạy `pyotp.TOTP(secret).now()` trong terminal."""
+    này chỉ đỡ cho họ phải chạy `pyotp.TOTP(secret).now()` trong terminal.
+
+    Args:
+        account_id: Mã định danh tài khoản.
+    """
     account = await accounts_db.get_account(account_id)
 
     if account is None:
@@ -278,7 +315,12 @@ async def get_totp_code(account_id: int) -> TotpCodeResponse:
 @router.post("/accounts/{account_id}/enabled", response_model=AccountOut)
 async def set_account_enabled(account_id: int, payload: AccountSetEnabled) -> AccountOut:
     """Nút bật/tắt tài khoản trên dashboard - bật lại cũng gỡ checkpoint/cooldown (xem
-    config_db/accounts.set_account_enabled)."""
+    config_db/accounts.set_account_enabled).
+
+    Args:
+        account_id: Mã định danh tài khoản.
+        payload: Dữ liệu được chuyển cho thao tác.
+    """
     row = await accounts_db.set_account_enabled(account_id, payload.enabled)
     await accounts_db.record_account_event(row, "account_enabled" if payload.enabled else "account_switched_off")
 
@@ -291,7 +333,11 @@ async def reset_tiktok_cookies(account_id: int) -> dict[str, bool]:
     spider-hub cho đúng một dòng tài khoản này - xem publish_tiktok_identity_reset
     trong app/clients/kafka.py. Chỉ dành cho TikTok: Facebook/Threads dùng các route
     token_refresh cho cả nền tảng (xem app/api/routes/token_refresh.py), chạy lại luồng
-    bootstrap trình duyệt bằng mật khẩu/2FA của riêng chúng thay vì nhắm một dòng."""
+    bootstrap trình duyệt bằng mật khẩu/2FA của riêng chúng thay vì nhắm một dòng.
+
+    Args:
+        account_id: Mã định danh tài khoản.
+    """
     account = await accounts_db.get_account(account_id)
 
     if account is None:
@@ -310,6 +356,11 @@ async def reset_tiktok_cookies(account_id: int) -> dict[str, bool]:
 
 @router.get("/proxies", response_model=list[ProxyOut])
 async def list_proxies(platform: str | None = Query(default=None)) -> list[ProxyOut]:
+    """Liệt kê `proxies`.
+
+    Args:
+        platform: Nền tảng có dữ liệu cần xử lý.
+    """
     rows = await accounts_db.list_proxies(platform)
 
     return [ProxyOut(**row) for row in rows]
@@ -317,6 +368,11 @@ async def list_proxies(platform: str | None = Query(default=None)) -> list[Proxy
 
 @router.post("/proxies", response_model=ProxyOut)
 async def create_proxy(payload: ProxyCreate) -> ProxyOut:
+    """Tạo proxy.
+
+    Args:
+        payload: Dữ liệu được chuyển cho thao tác.
+    """
     fields = payload.model_dump()
 
     if fields.get("pool_id"):
@@ -328,6 +384,12 @@ async def create_proxy(payload: ProxyCreate) -> ProxyOut:
 
 @router.patch("/proxies/{proxy_id}", response_model=ProxyOut)
 async def update_proxy(proxy_id: int, payload: ProxyUpdate) -> ProxyOut:
+    """Cập nhật proxy.
+
+    Args:
+        proxy_id: Mã định danh proxy.
+        payload: Dữ liệu được chuyển cho thao tác.
+    """
     changes = payload.model_dump(exclude_unset=True)
 
     if "pool_id" in changes or "platform" in changes:
@@ -351,6 +413,11 @@ async def update_proxy(proxy_id: int, payload: ProxyUpdate) -> ProxyOut:
 
 @router.delete("/proxies/{proxy_id}")
 async def delete_proxy(proxy_id: int) -> dict[str, bool]:
+    """Xoá proxy.
+
+    Args:
+        proxy_id: Mã định danh proxy.
+    """
     await accounts_db.delete_proxy(proxy_id)
 
     return {"ok": True}
@@ -374,6 +441,11 @@ async def get_proxy_settings() -> ProxySettingsOut:
 
 @router.put("/proxy", response_model=ProxySettingsOut)
 async def set_proxy_settings(payload: ProxySettings) -> ProxySettingsOut:
+    """Đặt `proxy_settings`.
+
+    Args:
+        payload: Dữ liệu được chuyển cho thao tác.
+    """
     if payload.cooldown_base_minutes > payload.cooldown_max_minutes:
         raise ValidationError(
             "cooldown_base_minutes must not exceed cooldown_max_minutes", error_code="cooldown_range_invalid"
@@ -441,6 +513,7 @@ async def delete_proxy_provider(key: str) -> dict[str, bool]:
 
 @router.get("/filter-keywords", response_model=list[FilterKeywordOut])
 async def list_filter_keywords(category: str | None = Query(default=None)) -> list[FilterKeywordOut]:
+    """Liệt kê `filter_keywords`."""
     rows = await schedules_db.list_filter_keywords(category)
 
     return [FilterKeywordOut(**row) for row in rows]
@@ -448,6 +521,11 @@ async def list_filter_keywords(category: str | None = Query(default=None)) -> li
 
 @router.post("/filter-keywords", response_model=FilterKeywordOut)
 async def create_filter_keyword(payload: FilterKeywordCreate) -> FilterKeywordOut:
+    """Tạo `filter_keyword`.
+
+    Args:
+        payload: Dữ liệu được chuyển cho thao tác.
+    """
     row = await schedules_db.create_filter_keyword(payload.model_dump())
 
     return FilterKeywordOut(**row)
@@ -455,6 +533,12 @@ async def create_filter_keyword(payload: FilterKeywordCreate) -> FilterKeywordOu
 
 @router.patch("/filter-keywords/{keyword_id}", response_model=FilterKeywordOut)
 async def update_filter_keyword(keyword_id: int, payload: FilterKeywordUpdate) -> FilterKeywordOut:
+    """Cập nhật `filter_keyword`.
+
+    Args:
+        keyword_id: Mã định danh từ khoá.
+        payload: Dữ liệu được chuyển cho thao tác.
+    """
     row = await schedules_db.update_filter_keyword(keyword_id, payload.model_dump(exclude_unset=True))
 
     return FilterKeywordOut(**row)
@@ -462,6 +546,11 @@ async def update_filter_keyword(keyword_id: int, payload: FilterKeywordUpdate) -
 
 @router.delete("/filter-keywords/{keyword_id}")
 async def delete_filter_keyword(keyword_id: int) -> dict[str, bool]:
+    """Xoá `filter_keyword`.
+
+    Args:
+        keyword_id: Mã định danh từ khoá.
+    """
     await schedules_db.delete_filter_keyword(keyword_id)
 
     return {"ok": True}
@@ -469,12 +558,18 @@ async def delete_filter_keyword(keyword_id: int) -> dict[str, bool]:
 
 @router.get("/crawl-schedule", response_model=list[CrawlScheduleOut])
 async def list_crawl_schedule() -> list[CrawlScheduleOut]:
+    """Liệt kê `crawl_schedule`."""
     rows = await schedules_db.list_crawl_schedules()
 
     return [_crawl_schedule_out(row) for row in rows]
 
 
 def _crawl_schedule_out(row: dict[str, Any]) -> CrawlScheduleOut:
+    """Thu thập `schedule_out`.
+
+    Args:
+        row: Một bản ghi nguồn.
+    """
     times = parse_run_times(row["run_time"]) or ["07:00"]
 
     return CrawlScheduleOut(**{**row, "run_time": times[0], "run_times": times})
@@ -484,7 +579,12 @@ def _crawl_schedule_out(row: dict[str, Any]) -> CrawlScheduleOut:
 async def set_crawl_schedule(platform: str, payload: CrawlScheduleUpdate) -> CrawlScheduleOut:
     """Upsert - một nền tảng chưa có dòng nào cho tới khi lịch của nó được lưu lần đầu (xem
     app/workers/scheduler/, chỗ đó chỉ bỏ qua nền tảng chưa có dòng chứ không coi đó
-    là "mỗi nửa đêm" hay một mặc định ngầm nào khác)."""
+    là "mỗi nửa đêm" hay một mặc định ngầm nào khác).
+
+    Args:
+        platform: Nền tảng có dữ liệu cần xử lý.
+        payload: Dữ liệu được chuyển cho thao tác.
+    """
     row = await schedules_db.upsert_crawl_schedule(
         platform,
         run_time=",".join(payload.run_times or []),
@@ -498,6 +598,7 @@ async def set_crawl_schedule(platform: str, payload: CrawlScheduleUpdate) -> Cra
 
 @router.get("/comment-schedule", response_model=list[CommentScheduleOut])
 async def list_comment_schedule() -> list[CommentScheduleOut]:
+    """Liệt kê `comment_schedule`."""
     rows = await schedules_db.list_comment_crawl_schedules()
 
     return [CommentScheduleOut(**row) for row in rows]
@@ -506,7 +607,12 @@ async def list_comment_schedule() -> list[CommentScheduleOut]:
 @router.put("/comment-schedule/{platform}", response_model=CommentScheduleOut)
 async def set_comment_schedule(platform: str, payload: CommentScheduleUpdate) -> CommentScheduleOut:
     """Upsert - một nền tảng chưa có dòng ở đây cho tới khi lượt quét comment của nó được
-    lưu lần đầu, giống /crawl-schedule/{platform} phía trên."""
+    lưu lần đầu, giống /crawl-schedule/{platform} phía trên.
+
+    Args:
+        platform: Nền tảng có dữ liệu cần xử lý.
+        payload: Dữ liệu được chuyển cho thao tác.
+    """
     row = await schedules_db.upsert_comment_crawl_schedule(
         platform, run_time=payload.run_time, enabled=payload.enabled, top_n=payload.top_n
     )

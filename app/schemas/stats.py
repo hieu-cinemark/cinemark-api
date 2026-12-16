@@ -3,6 +3,7 @@ from __future__ import annotations
 from pydantic import BaseModel, ConfigDict, Field
 
 
+# Chỉ số tổng hợp theo nền tảng.
 class PlatformStat(BaseModel):
     platform: str
     count: int
@@ -18,6 +19,7 @@ class RelatedHashtag(BaseModel):
     bfs_depth: int = 1
 
 
+# Chỉ số khối lượng dữ liệu theo từ khoá.
 class KeywordVolume(BaseModel):
     keyword_id: str
     movie_id: str = ""
@@ -41,6 +43,7 @@ class TimeseriesPoint(BaseModel):
     count: int
 
 
+# Số lượng bản ghi qua các bước xử lý đầu vào.
 class IngestFunnel(BaseModel):
     platform: str
     received: int = 0
@@ -50,6 +53,7 @@ class IngestFunnel(BaseModel):
     dropped: dict[str, int] = {}
 
 
+# Một mốc thống kê theo giờ.
 class HourlyPoint(BaseModel):
     # Đầu giờ theo UTC, ISO 8601 ("2026-10-05T08:00:00Z").
     hour: str
@@ -65,6 +69,7 @@ class QuotedPost(BaseModel):
     media_url: str | None = None
 
 
+# Bài viết đã chuẩn hoá cho API thống kê.
 class Post(BaseModel):
     id: str
     platform: str
@@ -99,6 +104,7 @@ class PostPage(BaseModel):
     nextCursor: str | None = None
 
 
+# Bình luận đã chuẩn hoá cho API thống kê.
 class Comment(BaseModel):
     id: str
     post_id: str
@@ -119,6 +125,7 @@ class Comment(BaseModel):
     sentiment: str | None = None
 
 
+# Bình luận kèm thông tin của bài viết chứa bình luận đó.
 class CommentWithPost(Comment):
     post_content: str | None = None
     post_url: str | None = None

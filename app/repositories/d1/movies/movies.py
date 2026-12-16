@@ -29,7 +29,11 @@ KEYWORD_ROW = (keywords.c.id, keywords.c.movie_id, movies.c.title.label("movie_t
 
 
 def movie_slug(title: str) -> str:
-    """Slug URL gần như ASCII từ một tiêu đề (đã bỏ dấu tiếng Việt)."""
+    """Slug URL gần như ASCII từ một tiêu đề (đã bỏ dấu tiếng Việt).
+
+    Args:
+        title: Tiêu đề của mục đang xử lý.
+    """
     folded = title.strip().replace("đ", "d").replace("Đ", "D")
     normalized = unicodedata.normalize("NFKD", folded)
     ascii_ish = "".join(ch for ch in normalized if not unicodedata.combining(ch))
@@ -76,6 +80,14 @@ async def list_movies() -> list[dict[str, Any]]:
 
 
 async def get_movie(movie_id: str) -> dict[str, Any] | None:
+    """Lấy phim.
+
+    Args:
+        movie_id: Mã định danh phim.
+
+    Returns:
+        Bản ghi đã xử lý hoặc `None` khi không tạo được kết quả.
+    """
     rows = await d1_exec(select(*_MOVIE_COLUMNS).where(movies.c.id == movie_id, movies.c.enabled == 1))
 
     if rows is None:
@@ -86,7 +98,11 @@ async def get_movie(movie_id: str) -> dict[str, Any] | None:
 
 async def create_movie(fields: dict[str, Any]) -> dict[str, Any] | None:
     """Tạo phim từ trang Movies của dashboard - nhân viên gõ tên và các trường
-    release/cast tuỳ chọn; slug được tự suy ra trừ khi họ truyền vào."""
+    release/cast tuỳ chọn; slug được tự suy ra trừ khi họ truyền vào.
+
+    Args:
+        fields: Các trường dữ liệu kèm theo.
+    """
     title = (fields.get("title") or "").strip()
 
     if not title:
@@ -117,7 +133,12 @@ async def create_movie(fields: dict[str, Any]) -> dict[str, Any] | None:
 
 
 async def update_movie(movie_id: str, fields: dict[str, Any]) -> dict[str, Any] | None:
-    """Cập nhật thông tin phim trong D1 và đồng bộ lại từ khoá/tác giả nếu cần."""
+    """Cập nhật thông tin phim trong D1 và đồng bộ lại từ khoá/tác giả nếu cần.
+
+    Args:
+        movie_id: Mã định danh phim.
+        fields: Các trường dữ liệu kèm theo.
+    """
     existing = await get_movie(movie_id)
 
     if not existing:
@@ -160,7 +181,11 @@ async def update_movie(movie_id: str, fields: dict[str, Any]) -> dict[str, Any] 
 
 
 async def disable_movie(movie_id: str) -> bool | None:
-    """Xoá mềm khỏi danh sách trên dashboard (keywords/posts vẫn giữ khoá ngoại)."""
+    """Xoá mềm khỏi danh sách trên dashboard (keywords/posts vẫn giữ khoá ngoại).
+
+    Args:
+        movie_id: Mã định danh phim.
+    """
     existing = await get_movie(movie_id)
 
     if existing is None:

@@ -44,6 +44,7 @@ def connect(path: Path = DB_PATH) -> sqlite3.Connection:
 
 
 def read_page(conn, movie_id: str, after: str, size: int) -> list[tuple[str, np.ndarray]]:
+    """Đọc trang."""
     rows = conn.execute(
         "SELECT comment_id, embedding FROM comment_embeddings WHERE movie_id = ? AND comment_id > ? ORDER BY comment_id LIMIT ?",
         (movie_id, after, size),
@@ -63,7 +64,11 @@ def iso_utc(value: Any) -> str | None:
 
 
 def is_meaningful(text: str, min_chars: int) -> bool:
-    """Đủ nội dung để làm nguồn trả lời: bỏ nhãn sticker/emoji rồi còn ít nhất min_chars ký tự và MIN_WORDS từ."""
+    """Đủ nội dung để làm nguồn trả lời: bỏ nhãn sticker/emoji rồi còn ít nhất min_chars ký tự và MIN_WORDS từ.
+
+    Returns:
+        `True` khi điều kiện được thoả mãn, `False` trong trường hợp còn lại.
+    """
     body = TAG_RE.sub(" ", text).strip()
     return len(body) >= min_chars and len(body.split()) >= MIN_WORDS
 
@@ -89,6 +94,7 @@ def build_documents(movie_id, vector_rows, comments, *, min_chars: int) -> tuple
 
 
 async def fetch_comments(ids: list[str]) -> dict[str, dict[str, Any]]:
+    """Lấy các bình luận."""
     c = comments_table.c
     stmt = select(c.id, c.message, c.platform, c.posted_at, c.sentiment, c.reactions_count).where(
         c.id.in_(json_values(ids))
@@ -102,6 +108,7 @@ async def fetch_comments(ids: list[str]) -> dict[str, dict[str, Any]]:
 
 
 def load_cursor(path: Path = CURSOR_PATH) -> dict[str, str]:
+    """Nạp con trỏ."""
     try:
         return json.loads(path.read_text())
     except OSError, ValueError:
@@ -109,6 +116,7 @@ def load_cursor(path: Path = CURSOR_PATH) -> dict[str, str]:
 
 
 def save_cursor(cursor: dict[str, str], path: Path = CURSOR_PATH) -> None:
+    """Lưu con trỏ."""
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(cursor))
     tmp.replace(path)  # ghi nguyên tử: dừng giữa chừng không để lại file hỏng

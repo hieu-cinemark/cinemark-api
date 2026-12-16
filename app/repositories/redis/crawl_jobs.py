@@ -14,7 +14,7 @@ from typing import Any
 from app.clients.databases.redis import REDIS_KEY_PREFIX, get_redis_client
 from app.core.jsonutil import loads_or_none
 from app.core.time import DAY_SECONDS
-from app.services.crawl.queue.task_queue import clear_pending, remove_pending
+from app.repositories.redis.task_queue import clear_pending, remove_pending
 
 # Cờ dừng còn hiệu lực trong bao lâu - phủ trường hợp consumer của spider-hub tạm sập/
 # chậm nhận ra cờ, mà không để một cờ cũ nằm đó mãi nếu nó không bao giờ nhận ra. Lớn
@@ -35,7 +35,11 @@ STOP_CUTOFF_TTL_SECONDS = 8 * DAY_SECONDS
 async def get_running_job(platform: str) -> dict[str, Any] | None:
     """None nếu hiện không có job nào đang chạy cho nền tảng này - xem _run_spider trong
     crawl_request_consumer.py, nơi đặt/xoá key này quanh mỗi tiến trình crawl con được
-    kích hoạt từ dashboard (có run_id)."""
+    kích hoạt từ dashboard (có run_id).
+
+    Args:
+        platform: Nền tảng có dữ liệu cần xử lý.
+    """
     jobs = await get_running_jobs(platform)
 
     return jobs[0] if jobs else None
@@ -48,7 +52,12 @@ _SCAN_COUNT = 5000
 
 async def _running_keys(client: Any, platform: str) -> list[str]:
     """Key "đang chạy" của nền tảng. Facebook (làn, comment ẩn danh, cào page), YouTube và TikTok (mỗi làn một key) có key phụ nên phải
-    quét; nền tảng khác chỉ có một key."""
+    quét; nền tảng khác chỉ có một key.
+
+    Args:
+        client: Client thực hiện yêu cầu.
+        platform: Nền tảng có dữ liệu cần xử lý.
+    """
     base = f"{REDIS_KEY_PREFIX}crawl_job:{platform}"
 
     # YouTube / TikTok: mỗi làn một key crawl_job:<platform>:lane<N> (TikTok đánh số làn từ 1)
@@ -60,7 +69,11 @@ async def _running_keys(client: Any, platform: str) -> list[str]:
 
 
 async def get_running_jobs(platform: str) -> list[dict[str, Any]]:
-    """Mọi job đang chạy của nền tảng: crawl_job:<platform> cộng các key làn crawl_job:<platform>:lane<N> (Facebook chạy song song nhiều làn - mỗi làn một job, xem crawl_job_key của spider-hub)."""
+    """Mọi job đang chạy của nền tảng: crawl_job:<platform> cộng các key làn crawl_job:<platform>:lane<N> (Facebook chạy song song nhiều làn - mỗi làn một job, xem crawl_job_key của spider-hub).
+
+    Args:
+        platform: Nền tảng có dữ liệu cần xử lý.
+    """
     client = get_redis_client()
     keys = await _running_keys(client, platform)
     jobs = []
@@ -78,7 +91,14 @@ async def is_platform_draining(platform: str) -> bool:
     """True sau khi bấm Dừng cho tới khi hết TTL hoặc một lần Run mới xoá các cờ. Trong lúc
     cờ còn, công việc hàng loạt đang xếp hàng bị bỏ qua; các lần kích hoạt có chủ đích
     (bypass_drain) bấm sau lần Dừng vẫn chạy, và job nào đang chạy dở cũng vậy -
-    dashboard vẫn hiển thị cả hai."""
+    dashboard vẫn hiển thị cả hai.
+
+    Args:
+        platform: Nền tảng có dữ liệu cần xử lý.
+
+    Returns:
+        `True` khi điều kiện được thoả mãn, `False` trong trường hợp còn lại.
+    """
     client = get_redis_client()
 
     return bool(await client.exists(f"{REDIS_KEY_PREFIX}platform_drain:{platform}"))
@@ -92,7 +112,11 @@ async def request_stop(platform: str) -> bool:
     Bật cả crawl_job_cancel:<run_id> (chính xác) lẫn
     crawl_job_cancel_platform:<platform> (phủ khoảng trống trước khi crawl_job được ghi -
     ví dụ bootstrap comment Facebook - và mọi trường hợp đua run_id nếu một job mới bắt
-    đầu giữa lúc Dừng)."""
+    đầu giữa lúc Dừng).
+
+    Args:
+        platform: Nền tảng có dữ liệu cần xử lý.
+    """
     client = get_redis_client()
     await client.set(f"{REDIS_KEY_PREFIX}bfs_drain:{platform}", "1", ex=BFS_DRAIN_TTL_SECONDS)
     await client.set(f"{REDIS_KEY_PREFIX}comments_drain:{platform}", "1", ex=BFS_DRAIN_TTL_SECONDS)
@@ -134,7 +158,12 @@ async def cancel_job(platform: str, run_id: str) -> bool:
     đầu chạy, không chỉ giữa chừng qua việc kiểm tra định kỳ của _run_subprocess, nên nó
     hoạt động dù run_id còn đang chờ hay đã chạy. remove_pending chỉ để dashboard phản
     hồi ngay trên một dòng còn đang chờ (nếu không nó sẽ nằm đó cho tới khi consumer tới
-    nơi và bỏ qua) - mọi mục đang chờ khác của nền tảng giữ nguyên và chạy bình thường."""
+    nơi và bỏ qua) - mọi mục đang chờ khác của nền tảng giữ nguyên và chạy bình thường.
+
+    Args:
+        platform: Nền tảng có dữ liệu cần xử lý.
+        run_id: Mã định danh lượt chạy.
+    """
 
     if not run_id:
         return False
@@ -153,7 +182,12 @@ async def cancel_job(platform: str, run_id: str) -> bool:
 
 async def _remove_running_entry(platform: str, run_id: str) -> bool:
     """Xoá dòng "đang chạy" của run_id. Job thật vẫn dừng nhờ cờ crawl_job_cancel; còn dòng mồ côi (spider-hub bị restart
-    giữa job, key không có TTL) thì trước 28/10/2026 bấm Dừng chỉ đặt cờ mà không ai xoá key - dòng hiện lại mãi."""
+    giữa job, key không có TTL) thì trước 28/10/2026 bấm Dừng chỉ đặt cờ mà không ai xoá key - dòng hiện lại mãi.
+
+    Args:
+        platform: Nền tảng có dữ liệu cần xử lý.
+        run_id: Mã định danh lượt chạy.
+    """
     client = get_redis_client()
     found = False
 
@@ -171,7 +205,11 @@ async def clear_drain(platform: str) -> None:
     """Xoá các cờ bỏ qua của lần Dừng để một lần kích hoạt mới từ dashboard thực sự chạy.
     Các message Kafka đã bị consume trong lúc drain thì mất rồi; việc này chỉ gỡ chặn cho
     công việc được publish sau khi người dùng chủ động bắt đầu crawl lại. Không xoá
-    platform_stop_cutoff: hàng tồn publish trước lần Dừng vẫn phải bị bỏ."""
+    platform_stop_cutoff: hàng tồn publish trước lần Dừng vẫn phải bị bỏ.
+
+    Args:
+        platform: Nền tảng có dữ liệu cần xử lý.
+    """
     client = get_redis_client()
     await client.delete(
         f"{REDIS_KEY_PREFIX}bfs_drain:{platform}",

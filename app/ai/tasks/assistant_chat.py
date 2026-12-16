@@ -22,7 +22,11 @@ ASSISTANT_TASK_NAME = "assistant_chat"
 
 
 def strip_thinking(raw: str) -> str:
-    """Bỏ các khối `<think>...</think>` hoặc thẻ `<think>` chưa đóng ở cuối chuỗi đang stream."""
+    """Bỏ các khối `<think>...</think>` hoặc thẻ `<think>` chưa đóng ở cuối chuỗi đang stream.
+
+    Args:
+        raw: Giá trị thô từ nguồn dữ liệu.
+    """
     without_closed = _CLOSED_THINK_RE.sub("", raw or "")
     without_open = _OPEN_THINK_RE.sub("", without_closed)
 
@@ -30,7 +34,11 @@ def strip_thinking(raw: str) -> str:
 
 
 def _visible_stream_text(raw: str) -> str:
-    """Giữ lại tiền tố thẻ suy luận có thể bị chia giữa hai lần nhận dữ liệu."""
+    """Giữ lại tiền tố thẻ suy luận có thể bị chia giữa hai lần nhận dữ liệu.
+
+    Args:
+        raw: Giá trị thô từ nguồn dữ liệu.
+    """
     visible = strip_thinking(raw)
     tag_start = visible.rfind("<")
 

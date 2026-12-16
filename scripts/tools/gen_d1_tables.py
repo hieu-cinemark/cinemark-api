@@ -50,7 +50,11 @@ ORDER BY m.name, p.cid
 
 
 def quote(text: str) -> str:
-    """Chuỗi Python nháy kép (cùng kiểu ruff format nên file sinh ra không bị format lại)."""
+    """Chuỗi Python nháy kép (cùng kiểu ruff format nên file sinh ra không bị format lại).
+
+    Args:
+        text: Văn bản đầu vào.
+    """
     return '"' + text + '"'
 
 
@@ -68,7 +72,11 @@ def column_type(declared: str) -> str:
 
 
 def group_tables(rows: list[dict]) -> dict[str, list[dict]]:
-    """Gom các dòng PRAGMA thành {tên bảng: [cột theo thứ tự cid]}, bảng sắp theo tên."""
+    """Gom các dòng PRAGMA thành {tên bảng: [cột theo thứ tự cid]}, bảng sắp theo tên.
+
+    Args:
+        rows: Danh sách bản ghi nguồn.
+    """
     tables: dict[str, list[dict]] = {}
     for row in rows:
         tables.setdefault(row["tbl"], []).append(row)
@@ -161,6 +169,7 @@ async def fetch_schema() -> dict[str, dict[str, list[dict]]]:
 
 
 async def main() -> int:
+    """Chạy điểm vào của công cụ dòng lệnh."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--check", action="store_true", help="chỉ so sánh với file hiện có, không ghi")
     args = parser.parse_args()

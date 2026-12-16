@@ -24,6 +24,7 @@ class DiscoverySettingsUpdate(BaseModel):
     enabled: bool
 
 
+# Cấu hình kết nối Omar dành cho trang cài đặt.
 class OmarApiSettingsOut(BaseModel):
     # Có api_key hay chưa - không bao giờ trả về key thô.
     api_key_set: bool
@@ -39,6 +40,7 @@ class OmarApiSettingsOut(BaseModel):
     updated_at: datetime | None = None
 
 
+# Các giá trị client gửi để điều chỉnh kết nối Omar.
 class OmarApiSettingsUpdate(BaseModel):
     api_key: str | None = Field(default=None, max_length=500)
     base_url: str | None = Field(default=None, max_length=200)

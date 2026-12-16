@@ -129,10 +129,22 @@ def _error_response(
 
 
 def register_exception_handlers(app: FastAPI) -> None:
+    """Đăng ký `exception_handlers`."""
+
     @app.exception_handler(AppError)
     async def handle_app_error(request: Request, exc: AppError) -> JSONResponse:
+        """Xử lý `app_error`.
+
+        Args:
+            request: Yêu cầu cần xử lý.
+            exc: Ngoại lệ bắt được.
+        """
         logger.warning(
-            "app_error", error=exc.message, error_type=type(exc).__name__, error_code=exc.code, path=request.url.path
+            "app_error",
+            error=translate_error(exc.error_code, exc.params) or exc,
+            error_type=type(exc).__name__,
+            error_code=exc.code,
+            path=request.url.path,
         )
 
         locale = pick_locale(request.headers.get("accept-language"))
@@ -142,12 +154,18 @@ def register_exception_handlers(app: FastAPI) -> None:
     @app.exception_handler(RequestValidationError)
     async def handle_request_validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
         # Body sai định dạng: gom "<trường>: <lý do>" của Pydantic vào một câu tiếng Anh, giữ status 422.
+        """Xử lý `request_validation_error`.
+
+        Args:
+            request: Yêu cầu cần xử lý.
+            exc: Ngoại lệ bắt được.
+        """
         problems = [
             f"{'.'.join(str(part) for part in err['loc'] if part != 'body') or 'body'}: {err['msg']}"
             for err in exc.errors()[:5]
         ]
         message = "Invalid request: " + "; ".join(problems)
-        logger.info("request_validation_failed", path=request.url.path, error=message)
+        logger.info("request_validation_failed", path=request.url.path, error=exc)
 
         locale = pick_locale(request.headers.get("accept-language"))
 
@@ -155,6 +173,12 @@ def register_exception_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(Exception)
     async def handle_unexpected_error(request: Request, exc: Exception) -> JSONResponse:
+        """Xử lý `unexpected_error`.
+
+        Args:
+            request: Yêu cầu cần xử lý.
+            exc: Ngoại lệ bắt được.
+        """
         logger.error("unhandled_error", error=exc, error_code="internal_error", path=request.url.path, exc_info=exc)
 
         locale = pick_locale(request.headers.get("accept-language"))

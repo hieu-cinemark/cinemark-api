@@ -35,6 +35,7 @@ MIN_BASELINE_TO_ALERT = 5  # nền tảng chỉ có 1-2 bài/ngày thì quá nhi
 
 
 async def check_account_health() -> None:
+    """Kiểm tra `account_health`."""
     accounts = await list_accounts()
 
     for account in accounts:
@@ -60,6 +61,7 @@ async def check_account_health() -> None:
 
 
 async def check_volume_anomaly() -> None:
+    """Kiểm tra `volume_anomaly`."""
     rows = await get_post_timeseries(BASELINE_DAYS + 1)
     by_platform: dict[str, dict[str, int]] = defaultdict(dict)
 

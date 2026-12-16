@@ -20,7 +20,7 @@ async def get_key(name: str) -> str:
 
     if hit and now - hit[0] < _CACHE_SECONDS:
         return hit[1]
-    from app.services.accounts.config_db.d1_ops import get_external_api_key
+    from app.repositories.d1.config.d1_ops import get_external_api_key
 
     try:
         key = (await get_external_api_key(name) or "").strip()

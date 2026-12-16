@@ -151,7 +151,11 @@ def _in_deep_hours(now: datetime) -> bool:
 
 
 async def run_deep_tick(now: datetime) -> int:
-    """Xếp job đào bài cũ của giờ này (mỗi giờ một lần); trả số job đã xếp."""
+    """Xếp job đào bài cũ của giờ này (mỗi giờ một lần); trả số job đã xếp.
+
+    Args:
+        now: Thời điểm dùng làm mốc để tính toán.
+    """
 
     if not settings.facebook_crawl_lanes or settings.facebook_deep_jobs_per_account_hour <= 0:
         return 0
@@ -223,8 +227,8 @@ _threads_busy_logged: str | None = None
 async def _threads_busy() -> bool:
     """Threads có job đang chạy hoặc đang chờ trong hàng (task_queue). Lỗi đọc -> coi như rảnh (không chặn đào)."""
     global _threads_busy_logged
-    from app.services.crawl.queue.crawl_jobs import get_running_jobs
-    from app.services.crawl.queue.task_queue import list_pending
+    from app.repositories.redis.crawl_jobs import get_running_jobs
+    from app.repositories.redis.task_queue import list_pending
 
     try:
         running = await get_running_jobs("threads")

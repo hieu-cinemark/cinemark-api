@@ -4,7 +4,7 @@ Mọi bảng của 3 database D1 (scraper, app, config) với ĐẦY ĐỦ cột
 cinemark/apps/api/src/schema; Python không CREATE/ALTER bảng. Bảng chỉ dùng để dựng query SQLAlchemy Core (compile_sql).
 """
 
-from sqlalchemy import Column, Float, Integer, LargeBinary, MetaData, Table, Text  # noqa: F401
+from sqlalchemy import Column, Float, Integer, LargeBinary, MetaData, Table, Text
 
 scraper_metadata = MetaData()
 app_metadata = MetaData()
@@ -157,6 +157,7 @@ comments = Table(
     Column("aspects_source", Text),
     Column("first_seen_at", Text),
     Column("stage_source", Text),
+    Column("negative_target", LargeBinary),
 )
 
 hashtag_ai_decisions = Table(

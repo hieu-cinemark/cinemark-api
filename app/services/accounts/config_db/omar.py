@@ -8,7 +8,7 @@ from __future__ import annotations
 from typing import Any
 
 from app.core.logging import get_logger
-from app.services.accounts.config_db import d1_ops
+from app.repositories.d1.config import d1_ops
 
 logger = get_logger(__name__)
 
@@ -20,6 +20,7 @@ async def get_discovery_settings() -> dict[str, Any]:
 
 
 async def set_discovery_enabled(enabled: bool) -> dict[str, Any]:
+    """Đặt `discovery_enabled`."""
     return await d1_ops.set_discovery_enabled(enabled)
 
 
@@ -78,6 +79,10 @@ async def set_omar_limits(
 
 
 async def upsert_omar_api_key(api_key: str | None) -> dict[str, Any]:
-    """Upsert API key - None/rỗng thì xoá (để toggle không dùng được)."""
+    """Upsert API key - None/rỗng thì xoá (để toggle không dùng được).
+
+    Args:
+        api_key: Khoá xác thực API.
+    """
 
     return await d1_ops.upsert_omar_api_key(api_key or "")

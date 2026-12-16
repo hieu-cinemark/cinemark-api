@@ -123,7 +123,11 @@ def _log_agent_call(provider_key: str, model: str, messages: list[Any], content:
 
 
 async def get_agentic_settings(workflow: AgenticWorkflow) -> AgenticSettings | None:
-    """Đọc cấu hình mới nhất để áp dụng từ lượt chạy kế tiếp."""
+    """Đọc cấu hình mới nhất để áp dụng từ lượt chạy kế tiếp.
+
+    Returns:
+        Kết quả xử lý hoặc `None` khi không tạo được kết quả.
+    """
     value = await d1_store.get_config_value(f"agentic:{workflow}")
     return AgenticSettings.model_validate_json(value) if value is not None else None
 

@@ -23,13 +23,25 @@ router = APIRouter(prefix="/assistant", tags=["assistant"])
 
 
 def _format_sse(event: str, payload: dict[str, Any]) -> str:
-    """Đóng gói một khung sự kiện Server-Sent Events."""
+    """Đóng gói một khung sự kiện Server-Sent Events.
+
+    Args:
+        event: Sự kiện cần xử lý.
+        payload: Dữ liệu được chuyển cho thao tác.
+    """
 
     return f"event: {event}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n"
 
 
 def _is_not_configured_error(exc: BaseException) -> bool:
-    """Kiểm tra lỗi RuntimeError có phải do chưa cấu hình provider hoặc thiếu model không."""
+    """Kiểm tra lỗi RuntimeError có phải do chưa cấu hình provider hoặc thiếu model không.
+
+    Args:
+        exc: Ngoại lệ bắt được.
+
+    Returns:
+        `True` khi điều kiện được thoả mãn, `False` trong trường hợp còn lại.
+    """
 
     if not isinstance(exc, RuntimeError):
         return False
@@ -43,7 +55,11 @@ def _is_not_configured_error(exc: BaseException) -> bool:
 
 
 def _raise_upstream_ai_error(exc: Exception) -> NoReturn:
-    """Chuyển lỗi từ tầng AI runtime/provider thành UpstreamError có mã lỗi song ngữ."""
+    """Chuyển lỗi từ tầng AI runtime/provider thành UpstreamError có mã lỗi song ngữ.
+
+    Args:
+        exc: Ngoại lệ bắt được.
+    """
 
     if _is_not_configured_error(exc):
         raise UpstreamError("No active AI provider is configured", error_code="ai_not_configured") from exc
@@ -55,7 +71,11 @@ def _raise_upstream_ai_error(exc: Exception) -> NoReturn:
 
 @router.post("/agent")
 async def dashboard_agent_route(body: DashboardAgentRequest) -> dict[str, str]:
-    """Chạy agent với số liệu mà Worker đã kiểm quyền và gửi kèm."""
+    """Chạy agent với số liệu mà Worker đã kiểm quyền và gửi kèm.
+
+    Args:
+        body: Nội dung yêu cầu.
+    """
     try:
         return await run_agentic(body)
     except Exception as exc:  # noqa: BLE001 - Giữ mã lỗi HTTP dùng chung cho Worker.
@@ -65,7 +85,11 @@ async def dashboard_agent_route(body: DashboardAgentRequest) -> dict[str, str]:
 
 @router.post("/mcp-agent")
 async def mcp_agent(body: AgenticRequest) -> dict[str, str]:
-    """Trợ lý dùng tool thật của Cinemark qua MCP."""
+    """Trợ lý dùng tool thật của Cinemark qua MCP.
+
+    Args:
+        body: Nội dung yêu cầu.
+    """
     try:
         async with cinemark_tools() as tools:
             return await run_agentic(body, tools=tools)
@@ -76,7 +100,11 @@ async def mcp_agent(body: AgenticRequest) -> dict[str, str]:
 
 @router.post("/chat", response_model=None)
 async def assistant_chat_route(body: AssistantChatRequest) -> dict[str, str] | StreamingResponse:
-    """Trả lời câu hỏi chung của Trợ lý Cinemark ở dạng JSON hoặc SSE stream (`stream=true`)."""
+    """Trả lời câu hỏi chung của Trợ lý Cinemark ở dạng JSON hoặc SSE stream (`stream=true`).
+
+    Args:
+        body: Nội dung yêu cầu.
+    """
     question = body.question.strip()
 
     if not question:

@@ -22,6 +22,7 @@ logger = get_logger(__name__)
 
 
 def main() -> int:
+    """Chạy điểm vào của công cụ dòng lệnh."""
     counts = asyncio.run(export())
     result = subprocess.run(
         [sys.executable, str(ROOT / "scripts" / "ml" / "author_tier_train.py"), "--save"], cwd=ROOT, check=False

@@ -34,7 +34,11 @@ def pack(vec: np.ndarray) -> str:
 
 
 def unpack(text: str) -> np.ndarray:
-    """base64 float16 -> vector float32 đã chuẩn hoá."""
+    """base64 float16 -> vector float32 đã chuẩn hoá.
+
+    Args:
+        text: Văn bản đầu vào.
+    """
     vec = np.frombuffer(base64.b64decode(text), dtype=np.float16).astype(np.float32)
 
     return vec / (np.linalg.norm(vec) + 1e-9)
@@ -260,7 +264,11 @@ async def unassigned_faces(project_id: str, core_only: bool, only_null: bool = F
 
 
 async def rejects(project_id: str) -> dict[str, set[str]]:
-    """face_id -> các person_id người dùng đã bảo "không phải người này"."""
+    """face_id -> các person_id người dùng đã bảo "không phải người này".
+
+    Args:
+        project_id: Mã định danh của `project`.
+    """
     r, p = media_face_rejects.c, media_people.c
 
     stmt = (
@@ -303,7 +311,11 @@ def _set_person_stmt(face_ids: list[str], person_id: str | None, source: str, sc
 
 
 def _clear_suggest_stmt(face_ids: list[str]):
-    """Câu UPDATE bỏ gợi ý cũ của các mặt đang ở trạng thái 'suggest'."""
+    """Câu UPDATE bỏ gợi ý cũ của các mặt đang ở trạng thái 'suggest'.
+
+    Args:
+        face_ids: Danh sách mã định danh của `face`.
+    """
     m = media_faces.c
 
     return (
@@ -330,7 +342,11 @@ async def set_person(face_ids: list[str], person_id: str | None, source: str, sc
 
 
 async def clear_suggest(face_ids: list[str]) -> None:
-    """Bỏ gợi ý cũ của các mặt (person_id NULL, assign_source NULL). Chỉ đụng mặt đang 'suggest'."""
+    """Bỏ gợi ý cũ của các mặt (person_id NULL, assign_source NULL). Chỉ đụng mặt đang 'suggest'.
+
+    Args:
+        face_ids: Danh sách mã định danh của `face`.
+    """
 
     if not face_ids:
         return
@@ -361,7 +377,12 @@ async def apply_assignments(
 
 
 async def create_person(project_id: str, face_ids: list[str]) -> str:
-    """Tạo một người chưa có tên từ một nhóm mặt, trả id."""
+    """Tạo một người chưa có tên từ một nhóm mặt, trả id.
+
+    Args:
+        project_id: Mã định danh của `project`.
+        face_ids: Danh sách mã định danh của `face`.
+    """
     person_id = str(uuid.uuid4())
 
     person = {
@@ -377,7 +398,11 @@ async def create_person(project_id: str, face_ids: list[str]) -> str:
 
 
 async def refresh_people_stats(project_id: str) -> None:
-    """Cập nhật face_count và ảnh đại diện (mặt core quality cao nhất), không tính mặt 'suggest', cho mọi người của project."""
+    """Cập nhật face_count và ảnh đại diện (mặt core quality cao nhất), không tính mặt 'suggest', cho mọi người của project.
+
+    Args:
+        project_id: Mã định danh của `project`.
+    """
     m = media_faces.c
     p = media_people.c
 

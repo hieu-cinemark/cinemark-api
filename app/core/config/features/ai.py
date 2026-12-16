@@ -28,6 +28,8 @@ class AiSettings(BaseModel):
     visobert_comment_model_dir: str = ""
     # Model giai đoạn khán giả (STAGE_MODEL_DIR) của scripts/jobs/stage_label.py.
     stage_model_dir: str = "models/visobert-stage"
+    # Model "Tiêu cực về" (NEGATIVE_TARGET_MODEL_DIR) của scripts/jobs/negative_target_label.py: film / crew / argument.
+    negative_target_model_dir: str = "models/visobert-negtarget-20261215-r4"
     visobert_batch_size: int = 32
 
     # Bình luận KHÔNG gọi AI (yêu cầu người dùng): luật -> cache -> ViSoBERT gắn nhãn MỌI câu (bỏ ngưỡng
