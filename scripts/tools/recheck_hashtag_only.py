@@ -47,11 +47,14 @@ from app.services.crawl.posts.tracked_posts import _link_tokens
 from app.services.relevance.relevance_rules import (
     STRONG_MENTION_KEEPS,
     before_campaign_reason,
+    common_phrase_reason,
     film_specific_hashtag,
     find_film,
     mention_check,
     plain_has_film_word,
     plain_text_without_hashtags,
+    resolve_relevance,
+    youtube_noise_reason,
 )
 
 logger = get_logger(__name__)
@@ -545,6 +548,192 @@ async def fetch_movie_rows(movie_id: str, since: str | None) -> list[dict]:
     return rows
 
 
+def promote_decision(
+    row: dict,
+    movie: dict,
+    other_titles: Iterable[str | None] = (),
+) -> tuple[bool, str | None]:
+    """Kiểm tra một bài đang mang nhãn `uncertain` có đủ tín hiệu rõ để nâng lên `related` hay không.
+    Giữ nguyên lớp bảo vệ mention_check, before_campaign, youtube_noise, strict (YouTube/phim chặt),
+    ambiguous_title và common_phrase. Trả về (nâng_lên, lý_do)."""
+    content = row.get("content")
+    platform = row.get("platform")
+    posted_at = row.get("posted_at")
+
+    if youtube_noise_reason(content, platform):
+        return False, None
+
+    weak_reason, kept_by = mention_check(
+        content, movie, movie.get("keywords") or (), posted_at, other_titles=other_titles
+    )
+
+    if weak_reason is not None:
+        return False, None
+
+    if kept_by not in STRONG_MENTION_KEEPS and before_campaign_reason(posted_at, movie):
+        return False, None
+
+    slug = movie.get("slug")
+    strict = settings.is_strict_movie(slug, platform)
+    full_title_rule = slug not in settings.ambiguous_title_movies
+    relevant, new_label, context = resolve_relevance(
+        "uncertain",
+        content,
+        movie,
+        has_keyword=True,
+        strict=strict,
+        full_title_rule=full_title_rule,
+        posted_at=posted_at,
+        platform=platform,
+        other_titles=other_titles,
+    )
+
+    if not relevant or new_label != "related":
+        return False, None
+
+    if slug in settings.common_phrase_movies and not common_phrase_reason(content, movie):
+        return False, None
+
+    return True, context or kept_by or "promoted"
+
+
+async def fetch_uncertain_page(movie_id: str, last_id: str, since: str | None) -> list[dict]:
+    """Một trang bài đang bị ẩn với nhãn `uncertain` của phim, id > last_id."""
+    p = posts_table.alias("p")
+    stmt = select(
+        p.c.id,
+        p.c.platform,
+        p.c.external_id,
+        p.c.url,
+        p.c.author,
+        p.c.content,
+        p.c.posted_at,
+        p.c.relevance_label,
+        p.c.relevance_labeled_at,
+    ).where(
+        p.c.movie_id == movie_id,
+        p.c.id > last_id,
+        p.c.relevance_label == "uncertain",
+    )
+
+    if since:
+        stmt = stmt.where(p.c.posted_at >= since)
+    stmt = stmt.order_by(p.c.id).limit(PAGE)
+
+    return await d1_exec(stmt, timeout=120.0) or []
+
+
+async def fetch_uncertain_rows(movie_id: str, since: str | None) -> list[dict]:
+    """Đọc toàn bộ bài `uncertain` của một phim theo từng trang nhỏ."""
+    rows: list[dict] = []
+    last_id = ""
+
+    while True:
+        page = await fetch_uncertain_page(movie_id, last_id, since)
+
+        if not page:
+            break
+        rows.extend(page)
+        last_id = page[-1]["id"]
+
+    return rows
+
+
+async def apply_promote_labels(items: list[dict], backup: Path) -> int:
+    """Sao lưu nhãn cũ vào CSV rồi cập nhật có điều kiện (`relevance_label == 'uncertain'`) lên `related`."""
+    now = datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S")
+    written = 0
+
+    for i in range(0, len(items), CHUNK):
+        chunk = items[i : i + CHUNK]
+        append_backup(
+            backup,
+            [
+                {
+                    "post_id": item["post_id"],
+                    "movie_id": item["movie_id"],
+                    "old_label": item["old_label"],
+                    "old_labeled_at": item["old_labeled_at"],
+                    "new_label": "related",
+                    "reason": item["reason"],
+                }
+                for item in chunk
+            ],
+        )
+        stmt = (
+            posts_table.update()
+            .where(
+                posts_table.c.id.in_([item["post_id"] for item in chunk]),
+                posts_table.c.relevance_label == "uncertain",
+            )
+            .values(
+                relevance_label="related",
+                relevance_confidence=1.0,
+                relevance_labeled_at=now,
+                keyword_match=1,
+            )
+            .returning(posts_table.c.id)
+        )
+        result = await d1_exec(stmt)
+        written += len(result or [])
+
+    return written
+
+
+async def run_promote_uncertain(movie_ids: set[str], since: str | None, apply: bool, samples: int) -> None:
+    """Rà lại các bài đang bị ẩn với nhãn `uncertain` và nâng lên `related` nếu đạt luật liên quan hiện tại."""
+    all_movies = await load_movies(set())
+    movies = {mid: m for mid, m in all_movies.items() if not movie_ids or mid in movie_ids}
+    totals: Counter[str] = Counter()
+    picked_by_reason: dict[str, list[tuple[str, str, str, str]]] = {}
+    backup = new_backup_path("recheck_promote_uncertain") if apply else None
+
+    for movie_id, movie in movies.items():
+        counts: Counter[str] = Counter()
+        rows = await fetch_uncertain_rows(movie_id, since)
+        other_titles = tuple(m["title"] for mid, m in all_movies.items() if mid != movie_id)
+        to_promote: list[dict] = []
+
+        for row in rows:
+            counts["checked"] += 1
+            should_promote, reason = promote_decision(row, movie, other_titles)
+
+            if not should_promote or reason is None:
+                counts["kept_uncertain"] += 1
+                continue
+
+            counts["promoted"] += 1
+            counts[f"reason:{reason}"] += 1
+            to_promote.append(
+                {
+                    "post_id": row["id"],
+                    "movie_id": movie_id,
+                    "old_label": row.get("relevance_label") or "uncertain",
+                    "old_labeled_at": row.get("relevance_labeled_at") or "",
+                    "reason": reason,
+                }
+            )
+            picked_by_reason.setdefault(reason, []).append(sample_row(movie, row, f" [{reason}]"))
+
+        if apply and backup is not None and to_promote:
+            counts["written"] += await apply_promote_labels(to_promote, backup)
+
+        totals.update(counts)
+
+        if counts["checked"] > 0:
+            logger.info("recheck_promote_movie", movie=movie["title"], movie_id=movie_id, apply=apply, **counts)
+
+    logger.info("recheck_promote_totals", apply=apply, movies=len(movies), **totals)
+    random.seed(7)
+
+    for reason, items in sorted(picked_by_reason.items()):
+        for title, platform, text, url in random.sample(items, min(samples, len(items))):
+            logger.info("recheck_promote_sample", reason=reason, movie=title, platform=platform, text=text, url=url)
+
+    if backup is not None:
+        logger.info("recheck_promote_applied", written=totals["written"], path=str(backup))
+
+
 async def run(movie_ids: set[str], since: str | None, apply: bool, samples: int, kept_samples: int) -> None:
     """Duyệt từng phim (hai lượt trên cùng các bài đã đọc: đếm bài nhắc phim theo tác giả, rồi phân loại), đếm và (khi
     --apply) sao lưu + ghi nhãn. In mẫu ngẫu nhiên mỗi lý do ẩn, mẫu bài giữ nhờ tên diễn viên / tác giả hay nhắc phim, cùng
@@ -687,6 +876,11 @@ if __name__ == "__main__":
         default=[],
         help="CSV sao lưu (lặp lại được): trả về nhãn cũ cho bài giờ được giữ theo luật hiện tại và nhãn chưa bị đổi",
     )
+    parser.add_argument(
+        "--promote-uncertain",
+        action="store_true",
+        help="rà các bài đang mang nhãn 'uncertain' và nâng lên 'related' nếu đạt luật hiện tại",
+    )
     parser.add_argument("--apply", action="store_true", help="ghi nhãn vào D1 (tắt dry-run)")
     parser.add_argument("--samples", type=int, default=30, help="in ngẫu nhiên N bài cho mỗi lý do ẩn")
     parser.add_argument(
@@ -695,6 +889,10 @@ if __name__ == "__main__":
     parser.add_argument("--batch", type=int, default=500, help="số bài mỗi trang đọc")
     args = parser.parse_args()
     PAGE = max(50, args.batch)
+    if args.promote_uncertain:
+        asyncio.run(run_promote_uncertain(parse_movie_ids(args.movie_id), args.since, args.apply, args.samples))
+        raise SystemExit(0)
+
     if args.restore_from:
         asyncio.run(restore_from([Path(value) for value in args.restore_from], args.apply, args.samples))
         raise SystemExit(0)

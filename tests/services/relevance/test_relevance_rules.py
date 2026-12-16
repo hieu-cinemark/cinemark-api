@@ -455,3 +455,101 @@ def test_common_phrase_title_keeps_film_posts(content, reason):
     from app.services.relevance.relevance_rules import common_phrase_reason
 
     assert common_phrase_reason(content, _TCDM) == reason
+
+
+_ME_MIN = {
+    "id": "movie_memin",
+    "slug": "me-min-giao-keo-voi-quy",
+    "title": "Mẹ Mìn: Giao Kèo Với Quỷ",
+    "released_at": "2026-11-27",
+    "keywords": ["Mẹ Mìn", "#memin"],
+}
+
+
+def test_me_min_slug_is_protected_in_settings() -> None:
+    from app.core.config import settings
+
+    assert "me-min-giao-keo-voi-quy" in settings.ambiguous_title_movies
+    assert "me-min-giao-keo-voi-quy" in settings.youtube_strict_movies
+    assert settings.is_strict_movie("me-min-giao-keo-voi-quy", "youtube") is True
+    assert settings.is_strict_movie("me-min-giao-keo-voi-quy", "facebook") is False
+
+
+@pytest.mark.parametrize(
+    ("content", "expected_reason"),
+    [
+        ("Đêm nay không ngủ được #phimMeMin #fyp", "film_hashtag"),
+        ("Quá căng luôn mọi người ơi #meminmovie #xuhuong", "film_hashtag"),
+        ("Khúc cuối rùng mình thật sự #GiaoKeoVoiQuy #fyp", "film_hashtag"),
+        ("Hậu trường quay đêm cực quá @meminmovie", "film_hashtag"),
+        ("Mẹ Mìn: Giao Kèo Với Quỷ làm mình giật mình mấy pha liền", "full_title"),
+    ],
+)
+def test_uncertain_lifts_for_film_hashtag_and_full_subtitle_title(content: str, expected_reason: str) -> None:
+    from app.services.relevance.relevance_rules import resolve_relevance
+
+    relevant, label, reason = resolve_relevance(
+        "uncertain",
+        content,
+        _ME_MIN,
+        has_keyword=True,
+        strict=False,
+        full_title_rule=False,
+        platform="tiktok",
+    )
+    assert relevant is True
+    assert label == "related"
+    assert reason == expected_reason
+
+
+@pytest.mark.parametrize(
+    ("content", "platform"),
+    [
+        ("Kể chuyện cổ tích mẹ mìn dỗ bé ngủ ngon #memin #truyencotich", "tiktok"),
+        ("Bà mẹ mìn trong truyện dân gian xưa #memin", "facebook"),
+        ("Mẹ Mìn: Giao Kèo Với Quỷ #phimMeMin", "youtube"),
+    ],
+)
+def test_uncertain_keeps_fairy_tale_and_youtube_strict(content: str, platform: str) -> None:
+    from app.core.config import settings
+    from app.services.relevance.relevance_rules import resolve_relevance
+
+    strict = settings.is_strict_movie(_ME_MIN["slug"], platform)
+    relevant, label, _ = resolve_relevance(
+        "uncertain",
+        content,
+        _ME_MIN,
+        has_keyword=True,
+        strict=strict,
+        full_title_rule=False,
+        platform=platform,
+    )
+    assert relevant is False
+    assert label == "uncertain"
+
+
+def test_promote_decision_promotes_real_posts_and_skips_noise() -> None:
+    from scripts.tools.recheck_hashtag_only import promote_decision
+
+    ok, reason = promote_decision(
+        {"platform": "tiktok", "content": "Coi xong nổi da gà #phimMeMin #fyp", "posted_at": "2026-11-30"},
+        _ME_MIN,
+    )
+    assert ok is True
+    assert reason == "film_hashtag"
+
+    ok_fairy, _ = promote_decision(
+        {"platform": "tiktok", "content": "Kể chuyện cổ tích mẹ mìn cho bé #memin", "posted_at": "2026-11-30"},
+        _ME_MIN,
+    )
+    assert ok_fairy is False
+
+    ok_ambiguous, _ = promote_decision(
+        {
+            "platform": "facebook",
+            "content": "Ai cũng từng nghĩ mình là người được chọn trong cuộc đời",
+            "posted_at": "2026-11-30",
+        },
+        {"id": "m2", "slug": "nguoi-duoc-chon", "title": "Người Được Chọn", "keywords": ["Người Được Chọn"]},
+    )
+    assert ok_ambiguous is False

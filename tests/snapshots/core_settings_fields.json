@@ -482,7 +482,7 @@
     },
     "ambiguous_title_movie_slugs": {
       "annotation": "<class 'str'>",
-      "default": "'nguoi-duoc-chon,cong-tru-nhan-chia,nguoi-me-xau,hoang-hau-cuoi-cung,bo-sua-bay,yeu-sai-yeu-lai,con-mat-thu-ba,chuyen-di-nho-doi,me-min'",
+      "default": "'nguoi-duoc-chon,cong-tru-nhan-chia,nguoi-me-xau,hoang-hau-cuoi-cung,bo-sua-bay,yeu-sai-yeu-lai,con-mat-thu-ba,chuyen-di-nho-doi,me-min-giao-keo-voi-quy'",
       "default_factory": "None",
       "required": false,
       "alias": null,
@@ -490,7 +490,7 @@
     },
     "youtube_strict_movie_slugs": {
       "annotation": "<class 'str'>",
-      "default": "'con-mat-thu-ba,chuyen-di-nho-doi,me-min,nguoi-me-xau'",
+      "default": "'con-mat-thu-ba,chuyen-di-nho-doi,me-min-giao-keo-voi-quy,nguoi-me-xau'",
       "default_factory": "None",
       "required": false,
       "alias": null,

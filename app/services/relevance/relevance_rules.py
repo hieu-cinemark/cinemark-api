@@ -176,7 +176,12 @@ def _agency_hashtag(tags: set[str], title: str | None) -> bool:
 
 
 def film_context_reason(
-    content: str | None, movie: dict | None = None, *, allow_title_hashtag: bool = False, allow_names: bool = True
+    content: str | None,
+    movie: dict | None = None,
+    *,
+    allow_title_hashtag: bool = False,
+    allow_names: bool = True,
+    other_titles: Iterable[str | None] = (),
 ) -> str | None:
     """Lý do bài được coi là nói về ĐÚNG phim đích (movie["title"]) như một phim chiếu rạp, hoặc
     None. Theo thứ tự:
@@ -214,9 +219,6 @@ def film_context_reason(
             if len(folded.split()) >= 2 and (contains_phrase(text, folded) or squash(folded) in tags):
                 return key
 
-    # Xét sau mọi tín hiệu theo tên phim để lý do cũ giữ nguyên; dùng cả khi bài không chứa nguyên văn tên phim.
-    keyword_hashtag = "keyword_hashtag" if allow_title_hashtag and _film_specific_keyword_hashtag(tags, movie) else None
-
     if allow_title_hashtag:
         acronym = title_acronym(movie.get("title"))
 
@@ -226,14 +228,23 @@ def film_context_reason(
         if _agency_hashtag(tags, movie.get("title")):
             return "agency_hashtag"
 
+    # Xét sau mọi tín hiệu theo tên phim để lý do cũ giữ nguyên; dùng cả khi bài không chứa nguyên văn tên phim.
+    fallback_hashtag: str | None = None
+
+    if allow_title_hashtag:
+        if _film_specific_keyword_hashtag(tags, movie):
+            fallback_hashtag = "keyword_hashtag"
+        elif film_specific_hashtag(content, movie, other_titles, require_distinctive_bare=True):
+            fallback_hashtag = "film_hashtag"
+
     title = normalize_title(movie.get("title"))
 
     if not title:
-        return keyword_hashtag
+        return fallback_hashtag
     squashed_text = squash(text)
 
     if not (contains_phrase(text, title) or squash(title) in squashed_text):
-        return keyword_hashtag
+        return fallback_hashtag
 
     if any(squash(prefix + title) in squashed_text for prefix in ("phim ", "dien anh ", "movie ", "film ")):
         return "phim_title"
@@ -250,7 +261,7 @@ def film_context_reason(
     if allow_title_hashtag and _distinctive_title(title) and squash(title) in tags:
         return "title_hashtag"
 
-    return keyword_hashtag
+    return fallback_hashtag
 
 
 # Tên phim là cụm từ thông dụng (settings.common_phrase_movie_slugs, 02/12/2026)
@@ -853,6 +864,8 @@ def film_specific_hashtag(
     movie: dict | None,
     other_titles: Iterable[str | None] = (),
     shared_names: frozenset[str] | None = None,
+    *,
+    require_distinctive_bare: bool = False,
 ) -> bool:
     """Bài có hashtag chỉ trỏ tới đúng phim: hashtag tên phim (#phimmemin, #meminmovie, #giaokeovoiquy), hashtag trùng từ khoá
     đặc trưng, hoặc hashtag chiến dịch "<tên phim>by<agency>". Dùng để soi các bài hashtag_only có thể bị ẩn nhầm."""
@@ -862,8 +875,12 @@ def film_specific_hashtag(
         shared_names = franchise_shared_names(movie.get("title"), other_titles)
     shared = _squashed_shared(shared_names)
     tags = extract_hashtags(content) - _shared_tag_forms(shared)
-    title = squash(normalize_title(movie.get("title")))
-    bare = {title, *(squash(variant) for variant in full_title_variants(movie.get("title")))}
+    normalized_title = normalize_title(movie.get("title"))
+    title = squash(normalized_title)
+    bare = {*(squash(variant) for variant in full_title_variants(movie.get("title")))}
+
+    if not require_distinctive_bare or _distinctive_title(normalized_title):
+        bare.add(title)
     bare |= {squash(normalize_title(variant)) for variant in number_variants(movie.get("title"))}
     # Từng phần của tên chia bởi ":" / "(" ("Mẹ Mìn", "Giao Kèo Với Quỷ"): #giaokeovoiquy đứng một mình là đặc trưng, còn
     # #memin đứng một mình thì chung chung - chỉ dạng #phimmemin / #meminmovie mới tính cho tên ngắn.
@@ -1102,6 +1119,7 @@ def resolve_relevance(
     full_title_rule: bool = True,
     posted_at: object = None,
     platform: str | None = None,
+    other_titles: Iterable[str | None] = (),
 ) -> tuple[bool | None, str | None, str | None]:
     """Nhãn AI (related/uncertain hoặc None khi AI không kết luận - "not_related" do bên gọi xử lý trước)
     -> (ai_relevant, relevance_label, context). Dùng chung cho ingest consumer và
@@ -1123,12 +1141,17 @@ def resolve_relevance(
             return False, "uncertain", None
 
         return True, label, None
-    context = film_context_reason(content, movie, allow_title_hashtag=not strict, allow_names=not strict)
+    context = film_context_reason(
+        content, movie, allow_title_hashtag=not strict, allow_names=not strict, other_titles=other_titles
+    )
 
     if context:
         return True, "related" if label == "uncertain" else label, context
 
-    if not strict and full_title_rule and mentions_full_title(content, movie.get("title")):
+    # Phim có tên phụ sau ":" ("Mẹ Mìn: Giao Kèo Với Quỷ"): viết đầy đủ cả tên phụ không còn mơ hồ như tên ngắn "Mẹ Mìn".
+    has_subtitle = ":" in str(movie.get("title") or "")
+
+    if not strict and (full_title_rule or has_subtitle) and mentions_full_title(content, movie.get("title")):
         # Đủ tên phim dài (từ 3 chữ) là tín hiệu đủ mạnh (đo ~85% bài "uncertain" có đủ tên 3+ chữ thật sự
         # là về phim - "t vừa coi suất chiều Bóng Ma Nhà Hát", "spotlight của Út Lan 2..."); phim tên là cụm từ thông
         # dụng thì bên gọi truyền full_title_rule=False (settings.ambiguous_title_movie_slugs).

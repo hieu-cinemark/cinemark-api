@@ -30,13 +30,13 @@ class RelevanceSettings(BaseModel):
     common_phrase_movie_slugs: str = "tren-con-duong-moi"
     ambiguous_title_movie_slugs: str = (
         "nguoi-duoc-chon,cong-tru-nhan-chia,nguoi-me-xau,hoang-hau-cuoi-cung,bo-sua-bay,yeu-sai-yeu-lai,"
-        "con-mat-thu-ba,chuyen-di-nho-doi,me-min"
+        "con-mat-thu-ba,chuyen-di-nho-doi,me-min-giao-keo-voi-quy"
     )
 
     # Phim "chặt" CHỈ trên YouTube (16/11/2026): tìm theo tên phim trên YouTube ra cả video chỉ trùng cụm từ trong tiêu đề
     # ("mở con mắt thứ ba", gameshow "Chuyến Đi Nhớ Đời", truyện cổ tích "mẹ mìn") - mẫu 1 ngày: ~5/6 video Con Mắt Thứ Ba
     # đang hiện là tâm linh. Không bật cho nền tảng khác vì ở đó 20-50% bài thật không có tín hiệu phim (xem strict ở trên).
-    youtube_strict_movie_slugs: str = "con-mat-thu-ba,chuyen-di-nho-doi,me-min,nguoi-me-xau"
+    youtube_strict_movie_slugs: str = "con-mat-thu-ba,chuyen-di-nho-doi,me-min-giao-keo-voi-quy,nguoi-me-xau"
 
     @property
     def ambiguous_title_movies(self) -> frozenset[str]:
