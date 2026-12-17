@@ -20,7 +20,7 @@ from app.core.config import settings
 from app.core.logging import get_logger
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import comments as comments_table
-from scripts.common.labeling import add_dry_run_argument, json_update_sql, since_iso
+from scripts.common.labeling import add_dry_run_argument, chunked, json_update_sql, since_iso
 from scripts.common.torch_runtime import load_tokenizer, pick_device
 
 logger = get_logger(__name__)
@@ -78,20 +78,19 @@ class NegativeTargetModel:
 
 
 async def _save(updates: list[dict[str, str]]) -> None:
-    """Ghi negative_target cho một trang."""
-
-    result = await d1_query(
-        json_update_sql(
-            "comments",
-            "negative_target = j.t",
-            {"id": "id", "t": "t"},
-        ),
-        [json.dumps(updates)],
-        timeout=60.0,
+    """Ghi negative_target theo từng lô nhỏ 100 dòng để tránh quá tải / timeout D1."""
+    sql = json_update_sql(
+        "comments",
+        "negative_target = j.t",
+        {"id": "id", "t": "t"},
     )
 
-    if result is None:
-        raise SystemExit(f"ghi lỗi {len(updates)} dòng")
+    for chunk in chunked(updates, 100):
+        result = await d1_query(sql, [json.dumps(chunk)], timeout=60.0)
+
+        if result is None:
+            raise SystemExit(f"ghi lỗi {len(chunk)}/{len(updates)} dòng")
+        await asyncio.sleep(0.3)
 
 
 async def run(args: argparse.Namespace) -> None:
