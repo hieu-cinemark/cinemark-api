@@ -66,11 +66,12 @@ async def run_stats_query(
     return await d1_query(sql, params, quiet=quiet, timeout=timeout)
 
 
-# Bảng tổng hợp theo ngày (UTC) cho dashboard: theo nền tảng và theo từ khoá (khai ở generated_tables, Drizzle quản lý).
+# Bảng tổng hợp theo ngày (ngày VN, UTC+7) cho dashboard: theo nền tảng và theo từ khoá (khai ở generated_tables, Drizzle quản lý).
 platform_daily = stats_platform_daily
 
 keyword_daily = stats_keyword_daily
 
-SQL_TODAY = func.date("now")
+# Hôm nay / hôm qua theo giờ VN (D1 chạy giờ UTC nên cộng 7 giờ trước khi lấy ngày).
+SQL_TODAY = func.date("now", "+7 hours")
 
-SQL_YESTERDAY = func.date("now", "-1 day")
+SQL_YESTERDAY = func.date("now", "+7 hours", "-1 day")

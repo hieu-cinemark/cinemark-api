@@ -10,6 +10,8 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from sqlalchemy import func
+
 VN_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
 DAY_SECONDS = 86_400
 DAY_MS = 86_400_000
@@ -34,6 +36,57 @@ def vn_day(moment: datetime | None = None) -> str:
         moment = datetime.now(UTC)
 
     return moment.astimezone(VN_TZ).date().isoformat()
+
+
+def vn_day_key(value: datetime | str | float | None = None) -> str:
+    """Ngày VN ('YYYY-MM-DD') của một mốc thời gian: datetime, chuỗi ISO hoặc mili giây epoch (số). Không truyền thì lấy hiện tại.
+
+    Chuỗi/datetime không có múi giờ được coi là UTC (cùng quy ước các cột timestamp lưu ở D1). Giá trị không đọc được
+    thì ném ValueError.
+    """
+
+    if value is None:
+        return vn_day()
+
+    if isinstance(value, datetime):
+        moment = value
+    elif isinstance(value, (int, float)):
+        moment = datetime.fromtimestamp(value / 1000, UTC)
+    else:
+        text = str(value).strip()
+
+        if text.endswith(("Z", "z")):
+            text = text[:-1] + "+00:00"
+        moment = datetime.fromisoformat(text)
+
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=UTC)
+
+    return moment.astimezone(VN_TZ).date().isoformat()
+
+
+def vn_day_range_utc(from_day: str, to_day: str | None = None) -> tuple[str, str]:
+    """Khoảng UTC [bắt đầu, kết thúc loại trừ) phủ các ngày VN từ `from_day` đến `to_day` (gồm cả hai đầu).
+
+    Trả về hai chuỗi 'YYYY-MM-DDTHH:MM:SS' (UTC) để so sánh thẳng với cột timestamp (`col >= start AND col < end`) -
+    không bọc cột trong hàm nên dùng được index. Không truyền `to_day` thì chỉ một ngày.
+    """
+
+    first = date.fromisoformat(from_day)
+    last = date.fromisoformat(to_day or from_day)
+    start = vn_midnight_utc(first)
+    end = vn_midnight_utc(last + timedelta(days=1))
+
+    return start.strftime("%Y-%m-%dT%H:%M:%S"), end.strftime("%Y-%m-%dT%H:%M:%S")
+
+
+def vn_day_sql(expr: Any) -> Any:
+    """Biểu thức SQL (SQLite/D1) trả ngày VN 'YYYY-MM-DD' của một cột timestamp UTC: substr(datetime(expr, '+7 hours'), 1, 10).
+
+    Chỉ dùng cho SELECT / GROUP BY. Lọc theo khoảng thì so cột với mốc UTC của vn_day_range_utc, đừng bọc cột trong WHERE.
+    """
+
+    return func.substr(func.datetime(expr, "+7 hours"), 1, 10)
 
 
 def vn_hour(moment: datetime) -> str:

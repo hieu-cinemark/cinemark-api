@@ -23,6 +23,7 @@ from app.ai.tasks.comments.sentiment_rules import rule_sentiment
 from app.clients.databases.d1 import _configured
 from app.core.jsonutil import loads_or_none
 from app.core.logging import get_logger
+from app.core.time import today_vn
 from app.repositories.d1.authors.author_reputation import reputable_authors
 from app.repositories.d1.posts.post_filters import MIN_CONTENT_LENGTH, relevant_post
 from app.repositories.d1.posts.post_matching import movie_hashtag_present
@@ -449,7 +450,7 @@ def _sample_rng(movie_id: str) -> random.Random:
         movie_id: Mã định danh phim.
     """
 
-    return random.Random(f"{movie_id}:{datetime.now(tz=UTC).date().isoformat()}")
+    return random.Random(f"{movie_id}:{today_vn().isoformat()}")
 
 
 async def get_report_sample_for_movie(

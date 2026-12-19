@@ -117,7 +117,7 @@ async def _timeseries(metric: str, days: int) -> list[dict[str, Any]]:
     t = platform_daily.c
     rows = await run_stats_query(
         select(t.day, t.platform, t[metric].label("count"))
-        .where(t.day >= func.date("now", f"-{days} days"))
+        .where(t.day >= func.date("now", "+7 hours", f"-{days} days"))
         .order_by(t.day)
     )
 

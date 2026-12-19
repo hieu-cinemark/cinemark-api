@@ -30,6 +30,7 @@ from app.ai.runtime import call_llm, parse_json_response
 from app.core.config import settings
 from app.core.constants import META_PLATFORMS as PLATFORMS
 from app.core.logging import get_logger
+from app.core.time import VN_TZ, today_vn
 from app.repositories.d1.movies.keywords import add_keyword, enable_keyword
 from app.repositories.d1.posts.post_filters import relevant_post
 from app.repositories.d1.sql import d1_exec
@@ -325,7 +326,7 @@ async def _prune(dry_run: bool) -> int:
     pruned = 0
     # Phim chưa chiếu (hoặc mới chiếu chưa đủ PRUNE_AFTER_DAYS ngày) ít bài là bình thường - không dọn; câu 0 bài đã được
     # keyword_yield cho cào thưa (mỗi ZERO_EVERY_DAYS ngày) nên không tốn nhiều.
-    grace_until = (now - timedelta(days=PRUNE_AFTER_DAYS)).date().isoformat()
+    grace_until = (now - timedelta(days=PRUNE_AFTER_DAYS)).astimezone(VN_TZ).date().isoformat()
 
     for row in rows or []:
         if str(row.get("released_at") or "")[:10] > grace_until:
@@ -367,7 +368,7 @@ async def _prune(dry_run: bool) -> int:
 async def _revive_upcoming(dry_run: bool) -> int:
     """Bật lại câu mà lượt dọn đã tắt (status 'pruned') của phim CHƯA CHIẾU - trước 20/10/2026 câu của phim sắp chiếu bị tắt
     sau 1 ngày vì chưa có bài. Câu người vận hành tắt không có quyết định 'pruned' nên không bị đụng tới."""
-    today = datetime.now(tz=UTC).date().isoformat()
+    today = today_vn().isoformat()
     decision_cols = decisions_table.c
     movie_cols = movies_table.c
     keyword_cols = keywords_table.c

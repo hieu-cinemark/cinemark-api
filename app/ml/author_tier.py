@@ -23,6 +23,7 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from app.core.constants import ALL_PLATFORMS as PLATFORMS
 from app.core.constants import AUTHOR_TIERS as TIERS
 from app.core.constants import TIER_ALIASES
+from app.core.time import vn_day_key
 
 NUMERIC = ("n_posts", "n_relevant", "n_movies", "n_keywords", "likes_med", "replies_med", "views_med", "followers")
 # Tín hiệu tác giả trong raw_json (lưu từ 18/11/2026, app/repositories/d1/posts/post_raw.RAW_JSON_KEEP): tỷ lệ bài có cờ.
@@ -145,7 +146,10 @@ def _scan_posts(posts: list[dict[str, Any]]) -> dict[str, Any]:
             follower_values.append(float(post["raw_followers"]))
 
         if post.get("posted_at"):
-            dates.append(str(post.get("posted_at") or "")[:10])
+            try:
+                dates.append(vn_day_key(str(post["posted_at"])))
+            except ValueError:
+                dates.append(str(post["posted_at"])[:10])
 
         if post.get("movie_id"):
             movie_ids.add(post.get("movie_id"))

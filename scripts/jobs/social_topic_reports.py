@@ -27,11 +27,12 @@ import asyncio
 import subprocess
 import sys
 import time
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, timedelta
 
 from sqlalchemy import func, select
 
 from app.core.logging import get_logger
+from app.core.time import today_vn
 from app.repositories.d1.movies.movies import list_movies
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import comment_cluster_topics
@@ -52,7 +53,7 @@ STEP_TIMEOUT_SECONDS = 2 * 3600
 
 async def pick_films(max_films: int) -> list[dict]:
     """Phim cần làm báo cáo (mode reports): đang bật, khởi chiếu trong WINDOW_DAYS ngày, báo cáo cũ hơn ngưỡng tươi."""
-    today = datetime.now(tz=UTC).date()
+    today = today_vn()
     m = movies_table.alias("m")
     films = await d1_exec(
         select(m.c.id, m.c.title, func.substr(m.c.released_at, 1, 10).label("released")).where(

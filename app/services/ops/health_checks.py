@@ -6,7 +6,7 @@ scheduler (app/workers/scheduler/, _health_checks_tick) gọi:
     không phải mỗi lần chạy, để sự cố kéo dài không cảnh báo lại mỗi chu kỳ.
   - check_volume_anomaly(): số bài hôm nay của từng nền tảng so với trung vị 7 ngày trước - bắt trường hợp crawl vẫn
     "thành công" nhưng response đổi dạng nên trích ra ít/nhiều hẳn (không có exception nào để cảnh báo khác thấy).
-    Ngày = ngày UTC của stats_platform_daily (date('now') trên D1), nên chỉ chạy gần cuối ngày UTC.
+    Ngày = ngày VN của stats_platform_daily, nên chỉ chạy gần cuối ngày VN.
 
 CLI chạy tay: python -m scripts.tools.run_now account_health / python -m scripts.tools.run_now volume_anomaly."""
 
@@ -14,10 +14,10 @@ from __future__ import annotations
 
 import statistics
 from collections import defaultdict
-from datetime import UTC, datetime
 
 from app.clients.utils.telegram import send_telegram_message
 from app.core.logging import get_logger
+from app.core.time import today_vn
 from app.repositories.d1.movies.overview import get_post_timeseries
 from app.services.accounts.account_health import evaluate_account_health
 from app.services.accounts.config_db.d1_accounts import list_accounts, update_account_check_result
@@ -68,7 +68,7 @@ async def check_volume_anomaly() -> None:
     for row in rows:
         by_platform[row["platform"]][row["day"]] = row["count"]
 
-    today = datetime.now(UTC).date().isoformat()
+    today = today_vn().isoformat()
 
     for platform, counts_by_day in by_platform.items():
         today_count = counts_by_day.get(today, 0)

@@ -18,8 +18,8 @@ from app.workers.scheduler.core import POLL_INTERVAL_SECONDS, claim, spawn
 
 logger = get_logger(__name__)
 
-# Sản lượng bất thường kiểm tra mỗi ngày lúc 18:xx UTC = gần cuối ngày UTC của stats_platform_daily.
-_VOLUME_CHECK_UTC_HOUR = 18
+# Sản lượng bất thường kiểm tra mỗi ngày lúc 23:xx giờ VN = gần cuối ngày VN của stats_platform_daily.
+_VOLUME_CHECK_VN_HOUR = 23
 # Đối soát bảng tổng hợp (nguồn DUY NHẤT của bảng tổng hợp - ingest không cộng từng bài) mỗi 10 phút: lượt thường chỉ tính
 # hôm nay; lượt slot FULL mỗi giờ (phút :40-:49) tính cả hôm qua (bài về trễ sau nửa đêm).
 _STATS_RECONCILE_EVERY_MINUTES = 10
@@ -58,7 +58,9 @@ async def health_checks_tick() -> None:
     if await claim(f"account_health:{now:%Y-%m-%d}:{now.hour // 6}", 7 * 3600):
         spawn(_guarded("account_health_check", health_checks.check_account_health))
 
-    if now.hour == _VOLUME_CHECK_UTC_HOUR and await claim(f"volume_anomaly:{now:%Y-%m-%d}", 26 * 3600):
+    now_local = now_vn()
+
+    if now_local.hour == _VOLUME_CHECK_VN_HOUR and await claim(f"volume_anomaly:{now_local:%Y-%m-%d}", 26 * 3600):
         spawn(_guarded("volume_anomaly_check", health_checks.check_volume_anomaly))
 
 

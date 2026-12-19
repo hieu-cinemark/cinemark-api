@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import (
@@ -17,6 +16,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
 from app.core.logging import get_logger
+from app.core.time import add_days, today_vn, vn_day_key, vn_day_range_utc, vn_day_sql
 from app.repositories.d1.sql import compile_sql
 from app.repositories.d1.tables import comments as comments_table
 from app.repositories.d1.tables import posts as posts_table
@@ -32,19 +32,16 @@ from app.repositories.stats.stats_tables import (
 logger = get_logger(__name__)
 
 # các câu tổng hợp (INSERT ... SELECT ... ON CONFLICT)
-# Ngày của một dòng = 10 ký tự đầu của first_seen_at, không có thì scraped_at (dòng cũ hơn
+# Ngày của một dòng = ngày VN (UTC+7) của first_seen_at, không có thì scraped_at (dòng cũ hơn
 # cột first_seen_at). Ngày tính bằng SQL để INDEX (day, ...) dùng được.
-_DAY = literal_column("1")
-
-_DAY_LEN = literal_column("10")
 
 _ZERO = literal_column("0")
 
 
 def _day_of(first_seen: Any, scraped: Any) -> Any:
-    """substr(COALESCE(first_seen_at, scraped_at), 1, 10) - ngày (UTC) của một dòng."""
+    """Ngày VN của COALESCE(first_seen_at, scraped_at) - ngày xếp của một dòng."""
 
-    return func.substr(func.coalesce(first_seen, scraped), _DAY, _DAY_LEN)
+    return vn_day_sql(func.coalesce(first_seen, scraped))
 
 
 def _platform_posts_insert() -> Any:
@@ -228,7 +225,12 @@ async def subtract_deleted(posts: list[dict[str, Any]], comments: list[dict[str,
             row: Một bản ghi nguồn.
         """
 
-        return str(row.get("first_seen_at") or row.get("scraped_at") or "")[:10]
+        stamp = row.get("first_seen_at") or row.get("scraped_at")
+
+        if not stamp:
+            return ""
+
+        return vn_day_key(str(stamp))
 
     keyword_of = {}
 
@@ -271,7 +273,7 @@ async def subtract_deleted(posts: list[dict[str, Any]], comments: list[dict[str,
 def _reconcile_statements(since: str) -> tuple[tuple[Any, str], ...]:
     """Bốn câu upsert GHI ĐÈ (không cộng dồn, không DELETE) cho các ngày gần nhất.
 
-    Mỗi câu dùng CHUNG một tham số `since` (ngày bắt đầu) - bind param tên "since" để cả bốn câu
+    Mỗi câu dùng CHUNG một tham số `since` (mốc UTC bắt đầu của ngày VN đầu tiên) - bind param tên "since" để cả bốn câu
     có cùng một bộ tham số, đối chiếu được khi D1 quá tải giữa chừng."""
     since_param = bindparam("since", value=since)
 
@@ -305,8 +307,8 @@ def _reconcile_statements(since: str) -> tuple[tuple[Any, str], ...]:
             },
         )
 
-    post_day = func.substr(posts_table.c.first_seen_at, _DAY, _DAY_LEN)
-    comment_day = func.substr(comments_table.c.first_seen_at, _DAY, _DAY_LEN)
+    post_day = vn_day_sql(posts_table.c.first_seen_at)
+    comment_day = vn_day_sql(comments_table.c.first_seen_at)
 
     platform_posts = (
         select(
@@ -348,7 +350,7 @@ def _reconcile_statements(since: str) -> tuple[tuple[Any, str], ...]:
     )
     comment_alias = comments_table.alias("c")
     post_alias = posts_table.alias("p")
-    alias_comment_day = func.substr(comment_alias.c.first_seen_at, _DAY, _DAY_LEN)
+    alias_comment_day = vn_day_sql(comment_alias.c.first_seen_at)
     keyword_comments = (
         select(
             alias_comment_day.label("day"),
@@ -376,7 +378,7 @@ def _reconcile_statements(since: str) -> tuple[tuple[Any, str], ...]:
 
 
 async def reconcile_recent_days(days: int = 2) -> bool:
-    """Tính lại hai bảng tổng hợp cho `days` ngày gần nhất (UTC, giống cột day) từ posts/comments - bản nhẹ của
+    """Tính lại hai bảng tổng hợp cho `days` ngày gần nhất (ngày VN, giống cột day) từ posts/comments - bản nhẹ của
     rebuild_from_source để chạy mỗi giờ (D1 quá tải "7429 overloaded" làm các lần cộng dồn của ingest thất
     bại -> bảng tổng hợp đếm thiếu, dashboard hiện số sai). Chỉ quét các ngày đó qua index scraped_at, không đụng ngày cũ.
     Không DELETE: mọi upsert GHI ĐÈ giá trị bằng số đếm từ bảng gốc, nên một bước lỗi giữa chừng (đúng lúc D1 quá tải)
@@ -389,9 +391,11 @@ async def reconcile_recent_days(days: int = 2) -> bool:
     Args:
         days: Số ngày áp dụng (mặc định `2`).
     """
-    since = (datetime.now(tz=UTC).date() - timedelta(days=max(days, 1) - 1)).isoformat()
+    since_day = add_days(today_vn().isoformat(), -(max(days, 1) - 1))
     # Trước ngày này first_seen_at chưa ghi đủ cho mọi dòng mới - đừng ghi đè các ngày đó bằng số đếm thiếu.
-    since = max(since, FIRST_SEEN_COMPLETE_SINCE)
+    since_day = max(since_day, FIRST_SEEN_COMPLETE_SINCE)
+    # Mốc UTC của 00:00 giờ VN ngày đó - so thẳng với cột timestamp (dùng được index scraped_at).
+    since = vn_day_range_utc(since_day)[0]
     slow = 60.0
 
     for stmt, label in _reconcile_statements(since):

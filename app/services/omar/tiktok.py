@@ -34,6 +34,7 @@ from app.clients.databases.redis import get_redis_client
 from app.core.config import settings
 from app.core.jsonutil import loads_or_none
 from app.core.logging import get_logger
+from app.core.time import VN_TZ
 from app.repositories.d1.movies.keywords import get_enabled_keywords
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import movies
@@ -138,7 +139,7 @@ def plan_budget(day: dict[str, Any], *, daily_cap: int, reserve: int, hour_cap: 
 async def _movie_priority() -> dict[str, float]:
     """movie_id -> số ngày lệch khỏi ngày chiếu (nhỏ = gần ngày chiếu, cào trước)."""
     rows = await d1_exec(select(movies.c.id, movies.c.released_at), quiet=True) or []
-    today = datetime.now(tz=UTC).date()
+    today = datetime.now(tz=VN_TZ).date()
     priority: dict[str, float] = {}
 
     for row in rows:

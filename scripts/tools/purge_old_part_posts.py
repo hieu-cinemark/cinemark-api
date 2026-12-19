@@ -29,6 +29,7 @@ from sqlalchemy import delete, func, literal_column, select
 
 from app.clients.databases.lake import lake_configured, put_object
 from app.core.logging import get_logger
+from app.core.time import vn_day_key
 from app.repositories.d1.sql import json_values
 from app.repositories.d1.tables import comments as comments_table
 from app.repositories.d1.tables import posts as posts_table
@@ -83,7 +84,16 @@ def is_old_part(content: str | None, posted_at: str | None, rule: OldPartRule) -
     Returns:
         `True` khi điều kiện được thoả mãn, `False` trong trường hợp còn lại.
     """
-    if not posted_at or posted_at[:10] >= rule.cutoff:
+    if not posted_at:
+        return False
+
+    # Ngày đăng tính theo ngày VN (cùng quy ước ngày của cả hệ thống).
+    try:
+        posted_day = vn_day_key(posted_at)
+    except ValueError:
+        posted_day = posted_at[:10]
+
+    if posted_day >= rule.cutoff:
         return False
     text = fold(content)
     return not any(marker in text for marker in rule.markers)
@@ -177,9 +187,13 @@ async def run(apply: bool, only: str | None) -> None:
             kept_mentioning_new_part=kept,
         )
         for row in old[:: max(1, len(old) // 6)][:6]:
+            try:
+                posted_on = vn_day_key(row["posted_at"])
+            except ValueError:
+                posted_on = str(row["posted_at"] or "")[:10]
             logger.info(
                 "purge_old_part_sample",
-                posted_on=row["posted_at"][:10],
+                posted_on=posted_on,
                 platform=row["platform"],
                 content=(row["content"] or "")[:80],
             )

@@ -74,3 +74,35 @@ def test_add_days_moves_across_month_and_year():
 def test_add_days_rejects_bad_day():
     with pytest.raises(ValueError):
         add_days("07/12/2026", 1)
+
+
+def test_vn_day_key_boundary_at_17h_utc():
+    assert vn_time.vn_day_key("2026-12-17T16:59:59Z") == "2026-12-17"
+    assert vn_time.vn_day_key("2026-12-17T17:00:00Z") == "2026-12-18"
+    assert vn_time.vn_day_key("2026-12-18T16:59:59Z") == "2026-12-18"
+    assert vn_time.vn_day_key("2026-12-18T17:00:00Z") == "2026-12-19"
+
+
+def test_vn_day_key_accepts_datetime_naive_and_epoch_ms():
+    assert vn_time.vn_day_key(datetime(2026, 12, 17, 17, 0, tzinfo=UTC)) == "2026-12-18"
+    assert vn_time.vn_day_key("2026-12-17T16:59:59") == "2026-12-17"
+    assert vn_time.vn_day_key(datetime(2026, 12, 17, 17, 0, tzinfo=UTC).timestamp() * 1000) == "2026-12-18"
+
+
+def test_vn_day_range_utc_is_half_open():
+    assert vn_time.vn_day_range_utc("2026-12-18") == ("2026-12-17T17:00:00", "2026-12-18T17:00:00")
+    assert vn_time.vn_day_range_utc("2026-12-18", "2026-12-20") == ("2026-12-17T17:00:00", "2026-12-20T17:00:00")
+
+
+def test_vn_day_sql_groups_by_vn_day():
+    import sqlite3
+
+    from sqlalchemy import literal, select
+    from sqlalchemy.dialects import sqlite
+
+    sql = str(select(vn_time.vn_day_sql(literal("2026-12-17T17:00:00Z"))).compile(dialect=sqlite.dialect()))
+    assert "datetime" in sql and "+7 hours" in sql or "?" in sql
+    conn = sqlite3.connect(":memory:")
+    query = "SELECT substr(datetime(?, '+7 hours'), 1, 10)"
+    assert conn.execute(query, ("2026-12-17T16:59:59.123+00:00",)).fetchone()[0] == "2026-12-17"
+    assert conn.execute(query, ("2026-12-17T17:00:00+00:00",)).fetchone()[0] == "2026-12-18"

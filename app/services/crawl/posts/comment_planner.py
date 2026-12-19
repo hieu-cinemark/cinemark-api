@@ -27,6 +27,7 @@ from app.clients.databases.redis import REDIS_KEY_PREFIX, get_redis_client
 from app.clients.utils.kafka import publish_comments_crawl_request
 from app.core.logging import get_logger
 from app.core.text import fold_vietnamese
+from app.core.time import VN_TZ
 from app.repositories.d1.authors.author_reputation import reputable_authors
 from app.repositories.d1.posts.post_filters import relevant_post
 from app.repositories.d1.sql import d1_exec
@@ -93,6 +94,7 @@ SOURCE_PERSONAL = "ca_nhan"
 @dataclass(frozen=True)
 class CrawlPick:
     """Bài viết được chọn kèm điều kiện thu thập bình luận."""
+
     post_id: str
     external_id: str
     url: str
@@ -354,7 +356,7 @@ def pick_valuable(
 
 async def _candidates(platform: str, window: timedelta, now: datetime) -> list[dict[str, Any]]:
     """Bài liên quan, có URL, của các phim đang theo dõi, đăng trong `window`."""
-    today = now.date()
+    today = now.astimezone(VN_TZ).date()
     p = posts.alias("p")
     shares = (
         func.coalesce(p.c.repost_count, 0) + func.coalesce(p.c.reshare_count, 0) + func.coalesce(p.c.quote_count, 0)

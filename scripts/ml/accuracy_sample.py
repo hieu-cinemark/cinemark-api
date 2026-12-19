@@ -28,7 +28,6 @@ import asyncio
 import csv
 import json
 import sys
-from datetime import UTC, datetime
 from pathlib import Path
 
 from sqlalchemy import func, select
@@ -37,6 +36,7 @@ from app.ai.domain.accuracy import compute_metrics, parse_human_aspects, parse_h
 from app.ai.domain.aspects import ASPECTS
 from app.ai.tasks.comments.sentiment_rules import rule_sentiment
 from app.core.logging import get_logger
+from app.core.time import today_vn
 from app.repositories.d1.posts.post_filters import relevant_post
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import comments as comments_table
@@ -150,7 +150,7 @@ if __name__ == "__main__":
     sc.add_argument("--file", type=Path, required=True)
     sc.add_argument("--save", action="store_true")
     sc.add_argument("--note")
-    sc.add_argument("--date", default=datetime.now(tz=UTC).date().isoformat(), help="Ngày người chấm (YYYY-MM-DD)")
+    sc.add_argument("--date", default=today_vn().isoformat(), help="Ngày người chấm (YYYY-MM-DD)")
     args = parser.parse_args()
     if args.command == "export":
         asyncio.run(export(args.n, args.out, args.movie_id))
