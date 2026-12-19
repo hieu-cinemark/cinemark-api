@@ -166,6 +166,12 @@ async def delete_with_backup(ids: list[str], run_key: str, offset: int) -> dict[
 
 
 async def run(apply: bool, only: str | None) -> None:
+    """Quét bài phần cũ theo từng luật, log mẫu và (khi apply) sao lưu lên R2 rồi xoá.
+
+    Args:
+        apply: True thì xoá thật sau khi sao lưu, False chỉ đếm và log.
+        only: Chỉ chạy luật của một movie_id (None = mọi luật).
+    """
     if apply and not lake_configured():
         raise SystemExit("Chưa cấu hình R2 - không sao lưu được nên từ chối xoá.")
     run_key = f"backups/purge_old_part/{datetime.now(UTC):%Y-%m-%d}/{uuid.uuid4().hex[:8]}"
