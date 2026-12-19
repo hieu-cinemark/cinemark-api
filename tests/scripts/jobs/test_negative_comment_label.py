@@ -5,6 +5,8 @@ import asyncio
 import json
 from typing import Any
 
+import pytest
+
 from scripts.jobs import negative_comment_label as job
 
 
@@ -85,7 +87,8 @@ def test_dry_run_does_not_save(monkeypatch):
 def test_predict_maps_model_labels_to_db_codes():
     """predict thật: số lớp -> id2label ("Phim") -> TO_DB ("film"), không cần tải model."""
 
-    import torch
+    # CI không cài torch (chỉ máy chạy model có) nên bỏ qua khi thiếu.
+    torch = pytest.importorskip("torch")
 
     class _Config:
         def __init__(self) -> None:
