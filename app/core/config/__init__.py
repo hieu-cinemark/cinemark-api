@@ -6,7 +6,7 @@ nào.
 Package này tách thành hai nhóm (mỗi file một mixin, ghép ở model.py):
 - infra/: server (log/CORS/auth), services (Kafka, Redis, Qdrant, R2, file log), d1 (Cloudflare D1), ops (Telegram,
   cảnh báo, scheduler).
-- features/: ai, relevance (phim tên thông dụng), crawl, omar, search, media.
+- features/: ai, relevance (phim tên thông dụng), crawl, omar, search, media, movies (gợi ý phim sắp chiếu).
 Đường dẫn import cũ `from app.core.config import settings` giữ nguyên."""
 
 from __future__ import annotations

@@ -1,5 +1,53 @@
 {
   "fields": {
+    "movie_suggestions_enabled": {
+      "annotation": "<class 'bool'>",
+      "default": "False",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "movie_suggestions_time": {
+      "annotation": "<class 'str'>",
+      "default": "'06:15'",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "movie_suggestions_past_days": {
+      "annotation": "<class 'int'>",
+      "default": "30",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "movie_suggestions_future_days": {
+      "annotation": "<class 'int'>",
+      "default": "180",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "movie_suggestions_tmdb_cap": {
+      "annotation": "<class 'int'>",
+      "default": "150",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "movie_suggestions_max_pages": {
+      "annotation": "<class 'int'>",
+      "default": "10",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
     "media_faces_enabled": {
       "annotation": "<class 'bool'>",
       "default": "False",

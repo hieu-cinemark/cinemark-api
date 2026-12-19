@@ -9,6 +9,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from app.core.config.features.ai import AiSettings
 from app.core.config.features.crawl import CrawlSettings
 from app.core.config.features.media import MediaSettings
+from app.core.config.features.movies import MovieSuggestionSettings
 from app.core.config.features.omar import OmarSettings
 from app.core.config.features.relevance import RelevanceSettings
 from app.core.config.features.search import SearchSettings
@@ -30,6 +31,7 @@ class Settings(
     OmarSettings,
     SearchSettings,
     MediaSettings,
+    MovieSuggestionSettings,
     BaseSettings,
 ):
     """Toàn bộ cấu hình của cinemark-api: mỗi thuộc tính là một biến môi trường (hoặc dòng trong `.env` của repo). Chỉ

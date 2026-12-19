@@ -73,7 +73,7 @@ _CALENDAR_MAX_PAGES = 5
 
 
 async def release_calendar(
-    start: date, end: date, *, region: str = "VN", language: str = "vi-VN"
+    start: date, end: date, *, region: str = "VN", language: str = "vi-VN", max_pages: int = _CALENDAR_MAX_PAGES
 ) -> list[dict[str, Any]]:
     """Phim ra rạp (loại 2 giới hạn, 3 đại trà) tại `region` trong [start, end]. Khi lọc theo vùng, `release_date` TMDB trả
     về là ngày chiếu ở vùng đó."""
@@ -90,7 +90,7 @@ async def release_calendar(
     rest = await asyncio.gather(
         *(
             _get("/discover/movie", {**params, "page": page})
-            for page in range(2, min(first["total_pages"], _CALENDAR_MAX_PAGES) + 1)
+            for page in range(2, min(first["total_pages"], max_pages) + 1)
         )
     )
     movies = first["results"] + [movie for data in rest for movie in _page(data)["results"]]
@@ -256,6 +256,20 @@ async def movie(movie_id: str, *, language: str = "vi-VN") -> dict[str, Any] | N
         detail["reviews"] = reviews
 
     return detail
+
+
+async def movie_brief(movie_id: int, *, language: str = "vi-VN") -> dict[str, Any] | None:
+    """Chi tiết gọn của một phim theo TMDB ID: kèm diễn viên / đoàn làm phim, ngày phát hành + phân loại độ tuổi theo nước,
+    external_ids và video (trailer). Nhẹ hơn `movie` (không lấy ảnh, đề xuất, từ khoá, bài đánh giá) - dùng cho job hằng ngày."""
+
+    return await _get(
+        f"/movie/{movie_id}",
+        {
+            "language": language,
+            "append_to_response": "videos,credits,release_dates,external_ids",
+            "include_video_language": "vi,en,null",
+        },
+    )
 
 
 async def _reviews(movie_id: str) -> dict[str, Any]:

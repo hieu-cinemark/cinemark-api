@@ -387,6 +387,37 @@ movie_scenes = Table(
     Column("computed_at", Text, nullable=False),
 )
 
+movie_suggestions = Table(
+    "movie_suggestions",
+    scraper_metadata,
+    Column("id", Text, primary_key=True),
+    Column("source", Text, nullable=False),
+    Column("source_id", Text, nullable=False),
+    Column("title", Text, nullable=False),
+    Column("original_title", Text),
+    Column("title_key", Text),
+    Column("release_date", Text),
+    Column("distributor", Text),
+    Column("country", Text),
+    Column("origin", Text),
+    Column("age_rating", Text),
+    Column("duration_min", Integer),
+    Column("genre", Text),
+    Column("director", Text),
+    Column("cast_json", Text),
+    Column("description", Text),
+    Column("poster_url", Text),
+    Column("trailer_url", Text),
+    Column("imdb_id", Text),
+    Column("tmdb_id", Integer),
+    Column("tmdb_synced_at", Text),
+    Column("movie_id", Text),
+    Column("status", Text, nullable=False, server_default="pending"),
+    Column("conflicts_json", Text),
+    Column("first_seen_at", Text, nullable=False),
+    Column("updated_at", Text, nullable=False),
+)
+
 movie_tmdb = Table(
     "movie_tmdb",
     scraper_metadata,
@@ -438,6 +469,8 @@ movies = Table(
     Column("premiere_event_date", Text),
     Column("age_rating", Text),
     Column("origin", Text),
+    Column("preview_date", Text),
+    Column("genre", Text),
 )
 
 omar_comment_keywords = Table(
@@ -1738,6 +1771,7 @@ TABLE_DATABASE = {
     "movie_press_reviews": "scraper",
     "movie_scene_labels": "scraper",
     "movie_scenes": "scraper",
+    "movie_suggestions": "scraper",
     "movie_tmdb": "scraper",
     "movie_topics": "scraper",
     "movies": "scraper",

@@ -10,6 +10,7 @@ from app.repositories.d1 import generated_tables
 ENGAGEMENT_COLUMNS = ("like_count", "reply_count", "repost_count", "quote_count", "reshare_count", "view_count")
 
 movies = generated_tables.movies
+movie_suggestions = generated_tables.movie_suggestions
 keywords = generated_tables.keywords
 posts = generated_tables.posts
 author_reputation = generated_tables.author_reputation
