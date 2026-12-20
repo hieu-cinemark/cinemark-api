@@ -139,7 +139,7 @@ class ProxySettings(BaseModel):
     facebook_deep_stale_job_hours: float = Field(default=2.0, ge=0, le=72)
     # Proxy công khai (không tài khoản) - trước 17/11/2026 là biến .env FB_PUBLIC_PAGES_*, THREADS_CHANNEL_*, FB_LOGGED_OUT_*, ...;
     # .env không còn được đọc, sửa ở Settings › Proxy của dashboard.
-    fb_public_discovery_proxy_id: int = Field(default=31, ge=1, le=1000000)
+    fb_public_discovery_proxy_id: int = Field(default=54, ge=1, le=1000000)
     fb_public_pages_block_strikes: int = Field(default=3, ge=1, le=20)
     fb_public_pages_cooldown_minutes: int = Field(default=120, ge=1, le=1440)
     fb_public_pages_max_pages: int = Field(default=0, ge=0, le=1000)

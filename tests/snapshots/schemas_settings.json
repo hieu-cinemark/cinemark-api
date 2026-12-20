@@ -2707,7 +2707,7 @@
           "type": "number"
         },
         "fb_public_discovery_proxy_id": {
-          "default": 31,
+          "default": 54,
           "maximum": 1000000,
           "minimum": 1,
           "title": "Fb Public Discovery Proxy Id",
@@ -3368,7 +3368,7 @@
               "type": "number"
             },
             "fb_public_discovery_proxy_id": {
-              "default": 31,
+              "default": 54,
               "maximum": 1000000,
               "minimum": 1,
               "title": "Fb Public Discovery Proxy Id",
