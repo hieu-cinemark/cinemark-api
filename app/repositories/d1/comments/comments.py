@@ -8,12 +8,26 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import and_, func, insert, or_, select, update
+from sqlalchemy import and_, exists, func, insert, literal, literal_column, or_, select, update
 
 from app.clients.databases.d1 import _configured
 from app.domain.platforms import CommentDraft
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import comments, keywords, movies, posts
+
+
+class CommentParentMissing(Exception):
+    """Bài cha của bình luận không còn trong D1 lúc chèn - chỗ gọi quyết định chờ thử lại hay bỏ."""
+
+    def __init__(self, post_id: str) -> None:
+        """Khởi tạo `CommentParentMissing`.
+
+        Args:
+            post_id: Id bài cha không tìm thấy.
+        """
+        super().__init__(f"parent post missing: {post_id}")
+        self.post_id = post_id
+
 
 # Quá số dòng này thì list_comments không trả thêm - đây là danh sách để admin xem
 # lại, không phải feed phân trang như list_posts; một bài hiếm khi có quá vài trăm
@@ -256,19 +270,31 @@ class CommentRepository:
                 )
             )
         else:
+            # INSERT ... SELECT ... WHERE EXISTS: chỉ chèn khi bài cha còn trong cùng câu lệnh (D1 không có khoá ngoại, trước đây
+            # bài bị xoá giữa chừng để lại bình luận mồ côi). RETURNING cho biết có chèn được hay không.
+            insert_values = {
+                "id": f"comment_{uuid.uuid4()}",
+                "post_id": post_id,
+                "platform": platform,
+                "external_id": external_id,
+                "parent_external_id": draft.get("parent_external_id"),
+                "first_seen_at": scraped_at,  # chỉ ghi lúc INSERT, các UPDATE không đụng tới
+                "sentiment": sentiment,
+                "sentiment_classified_at": sentiment_classified_at,
+                **fields,
+            }
+            parent_exists = exists(select(literal_column("1")).select_from(posts).where(posts.c.id == post_id))
             written = await d1_exec(
-                insert(comments).values(
-                    id=f"comment_{uuid.uuid4()}",
-                    post_id=post_id,
-                    platform=platform,
-                    external_id=external_id,
-                    parent_external_id=draft.get("parent_external_id"),
-                    first_seen_at=scraped_at,  # chỉ ghi lúc INSERT, các UPDATE không đụng tới
-                    sentiment=sentiment,
-                    sentiment_classified_at=sentiment_classified_at,
-                    **fields,
+                insert(comments)
+                .from_select(
+                    list(insert_values.keys()),
+                    select(*[literal(value) for value in insert_values.values()]).where(parent_exists),
                 )
+                .returning(comments.c.id)
             )
+
+            if written is not None and not written:
+                raise CommentParentMissing(post_id)
 
         if written is None:
             return False

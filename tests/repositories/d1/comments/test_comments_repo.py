@@ -112,7 +112,7 @@ def test_persist_comment_without_config_or_external_id_returns_false(fake_d1, mo
 def test_persist_comment_inserts_new_comment(fake_d1):
     calls, answers = fake_d1
     answers.append([])  # chưa có comment nào cùng (platform, external_id)
-    answers.append([{}])  # INSERT thành công
+    answers.append([{"id": "comment_new"}])  # INSERT ... WHERE EXISTS chèn được 1 dòng
     answers.append([{"keyword_id": "k1"}])  # bài cha
     draft = {
         "external_id": "e1",
@@ -129,6 +129,9 @@ def test_persist_comment_inserts_new_comment(fake_d1):
     assert ok is True
     insert_sql, insert_params, _ = calls[1]
     assert insert_sql.startswith("INSERT INTO comments")
+    assert "WHERE EXISTS (SELECT 1" in insert_sql
+    assert "FROM posts" in insert_sql
+    assert "RETURNING" in insert_sql
     assert "p1" in insert_params
     assert "e0" in insert_params
     assert "positive" in insert_params
@@ -173,4 +176,15 @@ def test_persist_comment_returns_false_when_write_fails(fake_d1):
         comments_repo.comment_repo.persist_comment(post_id="p1", platform="tiktok", draft={"external_id": "e1"})
     )
     assert ok is False
+    assert [call[0] for call in calls if call[0] == "record_comment"] == []
+
+
+def test_persist_comment_raises_when_parent_post_is_gone(fake_d1):
+    calls, answers = fake_d1
+    answers.append([])  # chưa có comment
+    answers.append([])  # INSERT ... WHERE EXISTS không chèn được dòng nào: bài cha đã mất
+    with pytest.raises(comments_repo.CommentParentMissing):
+        asyncio.run(
+            comments_repo.comment_repo.persist_comment(post_id="gone", platform="tiktok", draft={"external_id": "e1"})
+        )
     assert [call[0] for call in calls if call[0] == "record_comment"] == []

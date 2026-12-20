@@ -33,7 +33,7 @@ from app.core.time import vn_day_key
 from app.repositories.d1.sql import json_values
 from app.repositories.d1.tables import comments as comments_table
 from app.repositories.d1.tables import posts as posts_table
-from app.services.relevance.cleanup import _BACKUP_TABLE_OBJECTS, _BACKUP_TABLES, _run_stmt
+from app.services.relevance.cleanup import _BACKUP_TABLE_OBJECTS, _BACKUP_TABLES, _batch_condition, _run_stmt
 from app.services.stats.reconcile import subtract_deleted
 
 logger = get_logger(__name__)
@@ -137,15 +137,16 @@ async def delete_with_backup(ids: list[str], run_key: str, offset: int) -> dict[
         for table, column in _BACKUP_TABLES:
             obj = _BACKUP_TABLE_OBJECTS[table]
             backup[table] = await _run_stmt(
-                select(literal_column("*")).select_from(obj).where(obj.c[column].in_(json_values(batch)))
+                select(literal_column("*")).select_from(obj).where(_batch_condition(table, column, batch))
             )
             body = gzip.compress("\n".join(json.dumps(r, ensure_ascii=False) for r in backup[table]).encode())
             await put_object(f"{run_key}/{index:03d}-{table}.jsonl.gz", body)
+        # post_transcripts có cột None (nối qua posts) - _batch_condition lo; bảng posts xoá sau cùng nên điều kiện nối vẫn đúng.
         for table, column in _BACKUP_TABLES[1:]:
             obj = _BACKUP_TABLE_OBJECTS[table]
             deleted = len(
                 await _run_stmt(
-                    delete(obj).where(obj.c[column].in_(json_values(batch))).returning(literal_column("1").label("x"))
+                    delete(obj).where(_batch_condition(table, column, batch)).returning(literal_column("1").label("x"))
                 )
             )
             if table == "comments":

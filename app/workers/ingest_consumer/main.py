@@ -35,7 +35,7 @@ from app.clients.utils.telegram import send_telegram_message
 from app.core.config import settings
 from app.core.logging import enable_file_logging, get_logger
 from app.domain.platforms import get_comment_mapper, get_post_mapper
-from app.repositories.d1.comments.comments import comment_repo
+from app.repositories.d1.comments.comments import CommentParentMissing, comment_repo
 from app.repositories.d1.movies.keywords import add_keyword, get_keyword
 from app.repositories.d1.movies.movies import MOVIE_CONTEXT_FIELDS
 from app.repositories.d1.posts.post_matching import contains_keyword
@@ -906,8 +906,8 @@ async def handle_comment(payload: dict[str, Any]) -> None:
 
     if post is None:
         # Bài chứa comment này chưa có trong D1 - có thể đang trên đường về ở raw_posts, hoặc sẽ không bao giờ có (ví dụ bị
-        # content_too_short bỏ qua, xem persist_post). Comment không thể tồn tại nếu không có dòng cha (post_id có khoá ngoại
-        # NOT NULL, xem schema.ts của cinemark-scraper), nên chờ có giới hạn rồi chuyển sang dead letter.
+        # content_too_short bỏ qua, xem persist_post). D1 KHÔNG có khoá ngoại post_id nên không có gì chặn comment mồ côi ở tầng
+        # schema; persist_comment tự chặn bằng INSERT có điều kiện EXISTS. Ở đây chờ có giới hạn rồi chuyển sang dead letter.
         raise CommentParentNotReady(platform, str(external_post_id))
 
     draft = mapper(payload)
@@ -917,7 +917,11 @@ async def handle_comment(payload: dict[str, Any]) -> None:
         return
     # Ở đây sentiment vẫn là NULL - sentiment_sweep.py phân loại comment mới theo lô qua
     # AI trong vòng một hai phút.
-    ok = await comment_repo.persist_comment(post_id=post["id"], platform=platform, draft=draft, sentiment=None)
+    try:
+        ok = await comment_repo.persist_comment(post_id=post["id"], platform=platform, draft=draft, sentiment=None)
+    except CommentParentMissing as exc:
+        # Bài cha biến mất giữa lúc tra và lúc chèn (vừa bị dọn) - đi chung đường chờ/dead letter với bài cha chưa về.
+        raise CommentParentNotReady(platform, str(external_post_id)) from exc
 
     if not ok:
         raise IngestWriteFailed(f"persist_comment {platform}:{external_post_id}")
