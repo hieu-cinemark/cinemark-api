@@ -8,6 +8,7 @@ from sqlalchemy import (
     bindparam,
     case,
     delete,
+    exists,
     func,
     literal_column,
     select,
@@ -36,6 +37,11 @@ logger = get_logger(__name__)
 # cột first_seen_at). Ngày tính bằng SQL để INDEX (day, ...) dùng được.
 
 _ZERO = literal_column("0")
+
+
+# Chỉ đếm bình luận còn bài gốc trong posts: bình luận "mồ côi" (bài đã bị xoá) không phải dữ liệu đang dùng
+# và từng làm tổng bình luận phình từ ~2,75 triệu lên ~7,7 triệu (19/12/2026). Tra theo khoá chính posts.id.
+_HAS_PARENT_POST = exists().where(posts_table.c.id == comments_table.c.post_id)
 
 
 def _day_of(first_seen: Any, scraped: Any) -> Any:
@@ -69,7 +75,10 @@ def _platform_posts_insert() -> Any:
 
 
 def _platform_comments_insert() -> Any:
-    """Comment theo (day, platform) - CỘNG DỒN vào dòng bài đã có (comments = cũ + excluded)."""
+    """Comment theo (day, platform) - GHI ĐÈ cột comments của dòng bài đã có (bước posts vừa điền comments = 0).
+
+    Ghi đè thay vì cộng dồn để chạy lại (D1 thử lại sau 7429 / timeout) không nhân đôi số - 19/12 từng bị x2.
+    """
     day = _day_of(comments_table.c.first_seen_at, comments_table.c.scraped_at)
     source = (
         select(
@@ -79,7 +88,11 @@ def _platform_comments_insert() -> Any:
             func.count().label("comments"),
             func.max(comments_table.c.scraped_at).label("last_scraped_at"),
         )
-        .where(comments_table.c.scraped_at.is_not(None), func.length(comments_table.c.scraped_at) >= 10)
+        .where(
+            comments_table.c.scraped_at.is_not(None),
+            func.length(comments_table.c.scraped_at) >= 10,
+            _HAS_PARENT_POST,
+        )
         .group_by(day, comments_table.c.platform)
     )
     stmt = sqlite_insert(platform_daily).from_select(
@@ -90,7 +103,7 @@ def _platform_comments_insert() -> Any:
     return stmt.on_conflict_do_update(
         index_elements=["day", "platform"],
         set_={
-            "comments": platform_daily.c.comments + stmt.excluded.comments,
+            "comments": stmt.excluded.comments,
             "last_scraped_at": case((newer, stmt.excluded.last_scraped_at), else_=platform_daily.c.last_scraped_at),
         },
     )
@@ -126,7 +139,7 @@ def _keyword_posts_insert() -> Any:
 
 
 def _keyword_comments_insert() -> Any:
-    """Comment theo (day, keyword_id), qua bài cha - CỘNG DỒN vào dòng bài đã có."""
+    """Comment theo (day, keyword_id), qua bài cha - GHI ĐÈ cột comments (chạy lại không nhân đôi)."""
     comment_alias = comments_table.alias("c")
     post_alias = posts_table.alias("p")
     day = _day_of(comment_alias.c.first_seen_at, comment_alias.c.scraped_at)
@@ -155,7 +168,7 @@ def _keyword_comments_insert() -> Any:
     return stmt.on_conflict_do_update(
         index_elements=["day", "keyword_id"],
         set_={
-            "comments": keyword_daily.c.comments + stmt.excluded.comments,
+            "comments": stmt.excluded.comments,
             "last_scraped_at": case((newer, stmt.excluded.last_scraped_at), else_=keyword_daily.c.last_scraped_at),
         },
     )
@@ -329,7 +342,11 @@ def _reconcile_statements(since: str) -> tuple[tuple[Any, str], ...]:
             func.count().label("comments"),
             func.max(comments_table.c.scraped_at).label("last_scraped_at"),
         )
-        .where(comments_table.c.scraped_at >= since_param, comments_table.c.first_seen_at >= since_param)
+        .where(
+            comments_table.c.scraped_at >= since_param,
+            comments_table.c.first_seen_at >= since_param,
+            _HAS_PARENT_POST,
+        )
         .group_by(comment_day, comments_table.c.platform)
     )
     keyword_posts = (
