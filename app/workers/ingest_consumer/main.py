@@ -10,6 +10,7 @@ xử lý song song có giới hạn. Cảm xúc bình luận gán ở task nền
 from __future__ import annotations
 
 import asyncio
+import os
 import time
 from collections import defaultdict, deque
 from collections.abc import Iterable
@@ -112,8 +113,12 @@ _DROP_ALERT_TEXT = {
 # trong Kafka, không đổ hết sang dead letter.
 _INFRA_RETRY_DELAYS = (5.0, 30.0, 120.0, 300.0)
 _PARENT_RETRY_DELAYS = (5.0, 15.0, 30.0)
+_TIMEOUT_RETRY_DELAYS = (5.0,)
 _UNEXPECTED_RETRY_DELAYS = (5.0,)
 _DEAD_LETTER_RETRY_SECONDS = 60.0
+# Tổng thời gian tối đa (giây) cho một lần xử lý một message (handle_post / handle_comment). Quá hạn thì huỷ lần đó và đi theo lịch thử lại
+# rồi dead letter - không để một task treo (ví dụ AI trả dữ liệu nhỏ giọt) chặn offset commit của cả partition.
+INGEST_MESSAGE_TIMEOUT_SECONDS = float(os.environ.get("INGEST_MESSAGE_TIMEOUT_SECONDS", "300"))
 # Bài cha đã chờ hết lịch mà vẫn không có: các comment khác của cùng bài trong khoảng này đi thẳng dead letter, không chờ lại -
 # một bài hàng trăm comment sẽ chiếm hết `pending` của topic comment.
 _MISSING_PARENT_MEMO_SECONDS = 600.0
@@ -126,6 +131,10 @@ class IngestRetryable(Exception):
 
 class IngestWriteFailed(IngestRetryable):
     pass
+
+
+class IngestTimeout(IngestRetryable):
+    """Một lần xử lý message vượt INGEST_MESSAGE_TIMEOUT_SECONDS."""
 
 
 class CommentParentNotReady(IngestRetryable):
@@ -970,6 +979,9 @@ def _retry_delays(exc: Exception) -> tuple[float, ...]:
     if isinstance(exc, CommentParentNotReady):
         return () if _missing_parents.get(exc.parent, 0.0) > time.monotonic() else _PARENT_RETRY_DELAYS
 
+    if isinstance(exc, IngestTimeout):
+        return _TIMEOUT_RETRY_DELAYS
+
     if isinstance(exc, (D1Unavailable, IngestWriteFailed, RedisError, KafkaError)):
         return _INFRA_RETRY_DELAYS
 
@@ -979,6 +991,9 @@ def _retry_delays(exc: Exception) -> tuple[float, ...]:
 def _failure_reason(exc: Exception) -> str:
     if isinstance(exc, CommentParentNotReady):
         return "comment_parent_missing"
+
+    if isinstance(exc, IngestTimeout):
+        return "ingest_timeout"
 
     if isinstance(exc, (D1Unavailable, IngestWriteFailed)):
         return "d1_write_failed"
@@ -1025,6 +1040,14 @@ async def _dead_letter(message: Any, exc: Exception, attempts: int) -> None:
         logger.warning("ingest_dead_letter_report_failed", key=key, error=report_exc)
 
 
+async def _dispatch_message(message: Any) -> None:
+    """Gọi handler theo topic của message."""
+    if message.topic == RAW_POSTS_TOPIC:
+        await handle_post(message.value)
+    elif message.topic == RAW_COMMENTS_TOPIC:
+        await handle_comment(message.value)
+
+
 async def _handle_with_retries(message: Any, semaphore: asyncio.Semaphore) -> None:
     """Chạy handler tới khi message có kết cục: xử lý xong (giữ hoặc cố ý loại) hoặc đã nằm trong dead letter. d1_strict: lỗi
     D1 tạm thời raise thay vì trả None, nên không bị nhầm thành "không có từ khoá/bài cha" rồi loại luôn."""
@@ -1034,10 +1057,18 @@ async def _handle_with_retries(message: Any, semaphore: asyncio.Semaphore) -> No
         try:
             async with semaphore:
                 with d1_strict():
-                    if message.topic == RAW_POSTS_TOPIC:
-                        await handle_post(message.value)
-                    elif message.topic == RAW_COMMENTS_TOPIC:
-                        await handle_comment(message.value)
+                    try:
+                        await asyncio.wait_for(_dispatch_message(message), timeout=INGEST_MESSAGE_TIMEOUT_SECONDS)
+                    except TimeoutError as timeout_exc:
+                        logger.warning(
+                            "ingest_message_timeout",
+                            topic=message.topic,
+                            offset=message.offset,
+                            timeout_seconds=INGEST_MESSAGE_TIMEOUT_SECONDS,
+                        )
+                        raise IngestTimeout(
+                            f"ingest_message_timeout_after_{INGEST_MESSAGE_TIMEOUT_SECONDS}s"
+                        ) from timeout_exc
             return
         except Exception as exc:  # noqa: BLE001 - mọi lỗi xử lý một message đều đi qua _retry_delays để thử lại hoặc chuyển hàng lỗi
             delays = _retry_delays(exc)

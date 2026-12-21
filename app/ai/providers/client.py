@@ -111,6 +111,7 @@ async def active_provider_key() -> str:
 @dataclass
 class AIUsage:
     """Số token mà nhà cung cấp báo cho một lượt gọi mô hình."""
+
     prompt_tokens: int | None = None
     completion_tokens: int | None = None
     total_tokens: int | None = None
@@ -127,6 +128,7 @@ class AIUsage:
 @dataclass
 class AIResponse:
     """Kết quả từ nhà cung cấp AI cùng thông tin model và mức sử dụng."""
+
     ok: bool
     provider: str
     task: str
@@ -238,6 +240,10 @@ def chat_model_for(cfg: ProviderConfig, model: str, max_tokens: int | None) -> C
         max_tokens=max_tokens,
         timeout=settings.ai_request_timeout_seconds,
     )
+
+
+class AICallTimeout(Exception):
+    """Một lần gọi AI vượt `ai_call_total_timeout_seconds`; được coi là lỗi tạm thời của nhà cung cấp."""
 
 
 def _concurrency_for(key: str) -> asyncio.Semaphore:
@@ -367,7 +373,23 @@ async def _call_once(
     if image:
         # Chỉ truyền `image` khi có ảnh, để lời gọi chỉ chữ giữ nguyên như cũ.
         invoke_args["image"] = image
-    completion = await asyncio.to_thread(_invoke, cfg, **invoke_args)
+    # _invoke chạy đồng bộ trong thread nên không huỷ được thread; wait_for chỉ giải phóng phía async (semaphore, offset ingest),
+    # thread mồ côi tự kết thúc khi socket đóng hoặc hết ai_request_timeout_seconds.
+    try:
+        completion = await asyncio.wait_for(
+            asyncio.to_thread(_invoke, cfg, **invoke_args),
+            timeout=settings.ai_call_total_timeout_seconds,
+        )
+    except TimeoutError as timeout_exc:
+        logger.warning(
+            "ai_call_timeout",
+            provider=provider,
+            task=task,
+            model=model,
+            platform=platform,
+            timeout_seconds=settings.ai_call_total_timeout_seconds,
+        )
+        raise AICallTimeout(f"ai_call_timeout_after_{settings.ai_call_total_timeout_seconds}s") from timeout_exc
     latency_ms = int((time.perf_counter() - started) * 1000)
 
     choice = completion.choices[0] if completion.choices else None
@@ -443,6 +465,9 @@ def _is_transient_error(exc: Exception) -> bool:
     """
     if isinstance(exc, openai.RateLimitError):
         return False
+
+    if isinstance(exc, AICallTimeout):
+        return True
 
     if isinstance(exc, openai.APIConnectionError):
         return True

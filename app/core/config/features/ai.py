@@ -51,6 +51,10 @@ class AiSettings(BaseModel):
     # mặc định của SDK, nên hành vi không đổi (timeout kết nối vẫn 5 giây như SDK); giảm xuống nếu muốn lỗi gateway treo hiện ra sớm hơn.
     ai_request_timeout_seconds: float = 600.0
 
+    # Tổng thời gian tối đa (giây) cho MỘT lần gọi AI (app/ai/providers/client.py), tính cả khi kết nối nhỏ giọt dữ liệu (timeout của
+    # request chỉ tính từng lần đọc). Quá hạn coi như lỗi tạm thời của nhà cung cấp nên đi theo retry sẵn có.
+    ai_call_total_timeout_seconds: float = 90.0
+
     # AI phân loại độ liên quan của bài lúc ingest (app/ai/tasks/posts/post_relevance.py): tối đa chừng này bài mỗi ngày UTC (mỗi bài
     # khoảng 330 token khi gom lô). Vượt hạn mức thì bài chỉ còn quy tắc dự phòng (relevance_rules.has_film_context). 0 = tắt.
     ai_post_relevance_daily_cap: int = 30000

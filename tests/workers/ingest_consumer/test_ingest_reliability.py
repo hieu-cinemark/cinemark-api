@@ -230,3 +230,20 @@ def test_publish_dead_letter_drops_oversized_payload_but_keeps_coordinates(monke
     monkeypatch.setattr(kafka, "_producer", producer)
     assert asyncio.run(kafka.publish_dead_letter("k", {"offset": 5, "payload": {"big": "x"}})) is True
     assert producer.sent[0][2] == {"offset": 5, "payload": None, "payload_dropped": True}
+
+
+def test_handler_timeout_is_retried_then_dead_lettered(ingest, monkeypatch):
+    calls = []
+
+    async def slow_handler(payload):
+        calls.append(payload)
+        await asyncio.sleep(5)
+
+    monkeypatch.setattr(main, "INGEST_MESSAGE_TIMEOUT_SECONDS", 0.01)
+    monkeypatch.setattr(main, "_TIMEOUT_RETRY_DELAYS", (0,))
+    monkeypatch.setattr(main, "handle_comment", slow_handler)
+    consumer = _process(_comment_message())
+    assert len(calls) == 2
+    assert ingest.dead_letters[0]["reason"] == "ingest_timeout"
+    assert ingest.dead_letters[0]["error_type"] == "IngestTimeout"
+    assert len(consumer.commits) == 1

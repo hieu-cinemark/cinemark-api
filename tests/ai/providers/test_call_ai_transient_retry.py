@@ -88,3 +88,32 @@ async def test_rate_limit_unchanged(monkeypatch) -> None:
 
     assert calls["invoke"] == 3
     assert calls["sleep"] == 2
+
+
+async def test_total_timeout_is_transient(monkeypatch) -> None:
+    import time
+
+    def slow_invoke(cfg, **kwargs):
+        time.sleep(0.3)
+        raise AssertionError("must not be awaited past the timeout")
+
+    async def fake_load(key=None):
+        return CFG
+
+    async def fake_wallet(provider, exc):
+        return None
+
+    async def fake_sleep(seconds):
+        return None
+
+    monkeypatch.setattr(ai_client, "load_provider", fake_load)
+    monkeypatch.setattr(ai_client, "note_ai_wallet_error", fake_wallet)
+    monkeypatch.setattr(ai_client, "_concurrency", {})
+    monkeypatch.setattr(ai_client, "_invoke", slow_invoke)
+    monkeypatch.setattr(ai_client.settings, "ai_call_total_timeout_seconds", 0.05)
+    monkeypatch.setattr(ai_client.asyncio, "sleep", fake_sleep)
+
+    assert ai_client._is_transient_error(ai_client.AICallTimeout("x")) is True
+
+    with pytest.raises(ai_client.AICallTimeout):
+        await ai_client.call_ai(task="t", user_prompt="hỏi")
