@@ -1,16 +1,16 @@
 """Cào lại MỖI NGÀY các bài booking đang theo dõi (bảng tracked_posts của D1 - trang "Theo dõi bài booking" của cinemark
-nhập từ link Google Sheet, xem cinemark api/lib/trackedPosts.ts), ở làn ưu tiên.
+nhập từ link Google Sheet, xem cinemark api/lib/trackedPosts.ts).
 
 - TikTok: Omar video/detail từng video (số liệu hiện tại), gửi thẳng lên raw_posts với source="tracked" - không qua tập
   seen chống trùng của Omar (bài đã có vẫn phải cập nhật số).
-- Facebook: bài đã có trong D1 (đã khớp external_id) -> MỘT job post_metrics vào hàng đợi rảnh của spider-hub (Redis
+- Facebook, bài đã có trong D1 (đã khớp external_id): MỘT job post_metrics vào hàng đợi rảnh của spider-hub (Redis
   crawl_idle:facebook - chạy khi spider-hub không có việc khác hoặc trong giờ yên lặng Meta, vì job này không dùng tài
-  khoản): đọc từng trang bài KHÔNG đăng nhập, chỉ cập nhật like/comment/share (tắt bằng
-  TRACKED_FACEBOOK_LOGGED_OUT=false). Job mang sẵn job page_feed dự phòng của từng page - bài nào spider-hub không lấy
-  được số (IP bị chặn...) thì nó đẩy page_feed của page đó vào làn ưu tiên. Bài chưa có trong D1 (cần tạo mới, mà trang
-  không đăng nhập chỉ có số) đi thẳng page_feed vào làn ưu tiên (Redis crawl_priority:facebook - spider-hub xả làn này
-  trước mọi message Kafka) như trước: gom theo PAGE, lùi tới bài cũ nhất đang theo dõi của page, không chống trùng. Page
-  lấy từ link bài (facebook.com/<page>/posts/...), link bài đã khớp, hoặc dòng khác cùng tên page.
+  khoản): đọc từng trang bài KHÔNG đăng nhập, chỉ cập nhật like/comment/share.
+- Facebook, bài chưa có trong D1 (cần tạo mới, mà trang không đăng nhập chỉ có số): bật facebook_page_feed_enabled (Settings › Proxy của dashboard) thì
+  mỗi PAGE một job page_feed qua Kafka crawl_requests như mọi job thường (không có làn ưu tiên), lùi tới bài cũ nhất đang
+  theo dõi của page; chỉ spider-hub trên Mac (có đăng nhập) mới chạy. Page đang có job page_feed chờ trong hàng đợi thì bỏ
+  qua để job không dồn khi Mac tắt. Các bài này vẫn trả về "deferred" nên last_queued_at chưa ghi tới khi bài vào D1.
+  Page lấy từ link bài (facebook.com/<page>/posts/...), link bài đã khớp, hoặc dòng khác cùng tên page.
 - Threads / group / trang cá nhân / YouTube: chưa cào (nhập số tay trên trang).
 
 Ingest ép gán bài khớp danh sách theo dõi vào phim (tracked_keyword_for) - bỏ cổng tên phim/liên quan, vì người dùng đã
@@ -20,6 +20,7 @@ xác nhận đây là bài booking của phim. Theo dõi tới TRACK_DAYS_AFTER_
 from __future__ import annotations
 
 import json
+import math
 import re
 import time
 import uuid
@@ -34,7 +35,7 @@ from sqlalchemy import select, update
 from app.clients.connectors.omar import OmarStop, map_video, omar_get
 from app.clients.databases.redis import get_redis_client
 from app.clients.utils import crawl_queues as queues
-from app.clients.utils.kafka import publish_raw_post
+from app.clients.utils.kafka import publish_action_request, publish_raw_post
 from app.core.config import settings
 from app.core.logging import get_logger
 from app.core.time import today_vn
@@ -44,7 +45,9 @@ from app.repositories.d1.tables import movies, posts
 from app.repositories.d1.tables import (
     tracked_posts as tracked,  # bài theo dõi nhập từ sheet booking (cinemark tạo bảng)
 )
+from app.repositories.redis.task_queue import list_pending
 from app.services.accounts.config_db.omar import get_omar_api_settings
+from app.services.accounts.config_db.proxy_settings import crawl_setting
 from app.services.omar.budget import Pacer
 
 logger = get_logger(__name__)
@@ -64,6 +67,13 @@ _NOT_A_PAGE = {
     "people",
     "videos",
 }
+
+# Ước số bài mỗi ngày của một page, dùng đoán số trang bảng tin cần đọc.
+FB_POSTS_PER_DAY_GUESS = 4
+FB_PAGE_FEED_MAX_PAGES = 150
+FB_PAGE_FEED_MIN_PAGES = 20
+FB_PAGE_FEED_DEFAULT_DAYS = 30
+FB_PAGE_FEED_MAX_DAYS = 180
 
 _running = False
 
@@ -109,7 +119,17 @@ def _tiktok_id(url: str) -> str | None:
 def _fb_page_slug(url: str | None) -> str | None:
     if not url or "facebook.com" not in url:
         return None
-    path = urlparse(url).path.strip("/").split("/")
+    parsed = urlparse(url)
+    path = parsed.path.strip("/").split("/")
+
+    if path and path[0].lower() == "profile.php":
+        # Trang kiểu mới: giữ nguyên "profile.php?id=<id>" làm slug để lấy được page_id.
+        match = re.search(r"(?:^|&)id=(\d{6,})", parsed.query)
+
+        if match:
+            return f"profile.php?id={match.group(1)}"
+
+        return None
 
     if not path or not path[0] or path[0].lower() in _NOT_A_PAGE or path[0].endswith(".php"):
         return None
@@ -159,10 +179,123 @@ async def _refresh_tiktok(rows: list[dict[str, Any]], stats: dict[str, Any]) -> 
             stats["tiktok_sent"] = stats.get("tiktok_sent", 0) + int(ok)
 
 
+def _page_id_from_slug(slug: str) -> str | None:
+    """Trang kiểu mới (profile.php?id=615...) hoặc slug toàn số mang sẵn id - đỡ tốn một request dò id."""
+    match = re.search(r"[?&]id=(\d{6,})", slug or "")
+
+    if match:
+        return match.group(1)
+
+    if re.fullmatch(r"\d{6,}", slug or ""):
+        return slug
+
+    return None
+
+
+def _oldest_floor_day(row: dict[str, Any]) -> str:
+    """Ngày làm mốc "bài cũ nhất" của một dòng theo dõi: ngày đăng; thiếu thì lấy ngày nhập sheet (created_at) nhưng
+    lùi ít nhất FB_PAGE_FEED_DEFAULT_DAYS ngày; không dùng ngày công chiếu (bài booking đăng trước khi phim ra)."""
+    posted = str(row.get("posted_date") or "")[:10]
+
+    if posted:
+        return posted
+    default_day = today_vn() - timedelta(days=FB_PAGE_FEED_DEFAULT_DAYS)
+    created = str(row.get("created_at") or "")[:10]
+
+    try:
+        created_day = date.fromisoformat(created)
+    except ValueError:
+        return default_day.isoformat()
+
+    return min(created_day, default_day).isoformat()
+
+
+def _page_feed_window(oldest_day: str) -> tuple[int, int]:
+    """Từ ngày của bài cũ nhất trả về (since_days, max_pages) cho job page_feed."""
+    try:
+        since_days = max(3, (today_vn() - date.fromisoformat(oldest_day)).days + 2)
+    except ValueError:
+        since_days = FB_PAGE_FEED_DEFAULT_DAYS
+    since_days = min(since_days, FB_PAGE_FEED_MAX_DAYS)
+    max_pages = min(FB_PAGE_FEED_MAX_PAGES, max(FB_PAGE_FEED_MIN_PAGES, math.ceil(since_days * FB_POSTS_PER_DAY_GUESS)))
+
+    return since_days, max_pages
+
+
+async def _pending_page_feed_urls() -> set[str]:
+    """page_url của các job page_feed Facebook đang chờ trong hàng đợi (lỗi đọc Redis -> coi như không có).
+
+    Job chờ quá facebook_page_feed_max_age_hours thì bị spider-hub bỏ nên không tính (tránh chặn xếp lại mãi)."""
+    max_age_hours = await crawl_setting("facebook_page_feed_max_age_hours")
+    cutoff = 0.0
+
+    if isinstance(max_age_hours, (int, float)) and not isinstance(max_age_hours, bool) and max_age_hours > 0:
+        cutoff = time.time() - float(max_age_hours) * 3600
+
+    try:
+        pending = await list_pending("facebook")
+    except Exception as exc:  # noqa: BLE001 - không đọc được hàng đợi: vẫn xếp, tệ nhất là trùng một job
+        logger.warning("tracked_facebook_pending_check_failed", error=exc)
+
+        return set()
+    urls: set[str] = set()
+
+    for item in pending:
+        if item.get("type") != "page_feed" or not item.get("page_url"):
+            continue
+
+        try:
+            queued_at = float(item.get("queued_at") or 0)
+        except TypeError, ValueError:
+            queued_at = 0.0
+
+        if cutoff and queued_at and queued_at < cutoff:
+            continue
+        urls.add(str(item["page_url"]))
+
+    return urls
+
+
+async def _queue_facebook_page_feeds(
+    oldest: dict[str, str], keyword_ids: dict[str, str | None], stats: dict[str, Any]
+) -> None:
+    """Mỗi page (slug) một job page_feed qua Kafka, lùi tới bài cũ nhất; bỏ page đang có job page_feed chờ."""
+    pending_urls = await _pending_page_feed_urls()
+
+    for slug in sorted(oldest):
+        page_url = f"https://www.facebook.com/{slug}"
+
+        if page_url in pending_urls:
+            stats["facebook_pages_skipped_pending"] = stats.get("facebook_pages_skipped_pending", 0) + 1
+            continue
+        since_days, max_pages = _page_feed_window(oldest[slug])
+        ok = await publish_action_request(
+            "facebook",
+            "page_feed",
+            {
+                "page_url": page_url,
+                "page_id": _page_id_from_slug(slug),
+                "keyword_id": keyword_ids.get(slug),
+                "since_days": since_days,
+                "max_pages": max_pages,
+                "dedupe": "false",
+                "run_id": str(uuid.uuid4()),
+                "priority": "tracked",
+            },
+            bypass_drain=False,  # job hàng loạt theo lịch: nút Dừng của nền tảng phải huỷ được
+        )
+
+        if ok:
+            stats["facebook_pages_queued"] = stats.get("facebook_pages_queued", 0) + 1
+            logger.info(
+                "tracked_facebook_page_feed_queued", page_url=page_url, since_days=since_days, max_pages=max_pages
+            )
+
+
 async def _queue_facebook(rows: list[dict[str, Any]], stats: dict[str, Any]) -> set[str]:
-    """Bài đã có trong D1 -> một job post_metrics (không đăng nhập). Bài chưa có trong D1 thì chưa xếp được (trang không
-    đăng nhập chỉ có số, không tạo được bài; đường page_feed có tài khoản đã bỏ 17/11/2026): trả về id các bài đó để
-    không ghi last_queued_at cho chúng."""
+    """Bài đã có trong D1 -> một job post_metrics (không đăng nhập). Bài chưa có trong D1 (trang không đăng nhập chỉ có
+    số, không tạo được bài) thì khi bật công tắc facebook_page_feed_enabled (dashboard) xếp một job page_feed mỗi page qua Kafka; luôn trả về id
+    các bài đó để không ghi last_queued_at cho chúng."""
     matched_urls: dict[str, str] = {}
     ids = [row["external_id"] for row in rows if row.get("external_id")]
 
@@ -185,6 +318,8 @@ async def _queue_facebook(rows: list[dict[str, Any]], stats: dict[str, Any]) -> 
             slug_by_name.setdefault(row["page"].strip().lower(), slug)
     metrics_posts: list[dict[str, Any]] = []
     deferred: set[str] = set()
+    oldest: dict[str, str] = {}  # slug -> ngày của bài chưa có trong D1 cũ nhất của page
+    page_movie: dict[str, tuple[str, str]] = {}  # slug -> (movie_id, tên phim) để lấy keyword_id
 
     for row, slug in zip(rows, slugs, strict=True):
         slug = slug or slug_by_name.get((row.get("page") or "").strip().lower())
@@ -202,6 +337,11 @@ async def _queue_facebook(rows: list[dict[str, Any]], stats: dict[str, Any]) -> 
             )
         else:
             deferred.add(row.get("id"))
+
+            if slug:
+                day = _oldest_floor_day(row)
+                oldest[slug] = min(oldest.get(slug, day), day)
+                page_movie.setdefault(slug, (row.get("movie_id") or "", row.get("movie_title") or ""))
 
         if not slug:
             if not known_url:
@@ -224,6 +364,13 @@ async def _queue_facebook(rows: list[dict[str, Any]], stats: dict[str, Any]) -> 
 
     if deferred:
         stats["facebook_deferred"] = len(deferred)
+
+    if oldest and await crawl_setting("facebook_page_feed_enabled"):
+        keyword_ids: dict[str, str | None] = {}
+
+        for slug, (movie_id, title) in page_movie.items():
+            keyword_ids[slug] = await _keyword_id(movie_id, "facebook", title) if movie_id else None
+        await _queue_facebook_page_feeds(oldest, keyword_ids, stats)
 
     return deferred
 

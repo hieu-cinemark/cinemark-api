@@ -203,6 +203,8 @@ MESSAGES: dict[str, str] = {
     "post_unknown_keyword_id": "Bài có keyword_id không tồn tại",
     "post_unregistered_platform": "Bài của nền tảng chưa đăng ký mapper",
     "sentiment_routed": "Đã chọn đường gán cảm xúc",
+    "tracked_facebook_page_feed_queued": "Đã xếp job đọc page cho bài booking Facebook chưa có trong D1",
+    "tracked_facebook_pending_check_failed": "Không đọc được hàng đợi page_feed Facebook, vẫn xếp job cho bài booking",
     "tracked_movies_load_failed": "Không đọc được danh sách phim đang theo dõi",
     "transcript_save_failed": "Lưu transcript thất bại",
     "visobert_loaded": "Đã nạp model cảm xúc ViSoBERT",

@@ -16,6 +16,7 @@ EXPECTED = {
     q.PRIORITY_FACEBOOK: ("consumer/queues.py", 'PRIORITY_QUEUE_KEY_TMPL = "crawl_priority:{platform}"'),
     q.IDLE_FACEBOOK: ("consumer/queues.py", 'IDLE_QUEUE_KEY_TMPL = "crawl_idle:{platform}"'),
     q.PUBLIC_PAGES_FACEBOOK: ("consumer/queues.py", 'PUBLIC_PAGES_QUEUE_KEY = "crawl_public_pages:facebook"'),
+    q.LOCAL_FACEBOOK: ("consumer/common.py", 'FACEBOOK_LOCAL_QUEUE_KEY = "crawl_local:facebook"'),
     q.PUBLIC_PAGES_THREADS: ("consumer/jobs/threads_channel.py", 'QUEUE_KEY = "crawl_public_pages:threads"'),
     q.THREADS_PROFILES: ("constants/threads.py", 'PROFILE_QUEUE_REDIS_KEY = "threads:profile_queue"'),
 }

@@ -67,6 +67,7 @@ def task_from_request(request: dict[str, Any]) -> dict[str, Any]:
         "label": task_label(request),
         "keyword_id": request.get("keyword_id"),
         "post_id": request.get("post_id"),
+        "page_url": request.get("page_url"),
         "bypass_drain": bool(request.get("bypass_drain")),
         "queued_at": int(time.time()),
         "status": "queued",

@@ -2524,6 +2524,18 @@
           "title": "Public Comments Max Requests",
           "type": "integer"
         },
+        "facebook_page_feed_enabled": {
+          "default": false,
+          "title": "Facebook Page Feed Enabled",
+          "type": "boolean"
+        },
+        "facebook_page_feed_max_age_hours": {
+          "default": 36,
+          "maximum": 720,
+          "minimum": 0,
+          "title": "Facebook Page Feed Max Age Hours",
+          "type": "integer"
+        },
         "fb_daily_request_cap": {
           "default": 400,
           "maximum": 100000,
@@ -3183,6 +3195,18 @@
               "maximum": 100000,
               "minimum": 1,
               "title": "Public Comments Max Requests",
+              "type": "integer"
+            },
+            "facebook_page_feed_enabled": {
+              "default": false,
+              "title": "Facebook Page Feed Enabled",
+              "type": "boolean"
+            },
+            "facebook_page_feed_max_age_hours": {
+              "default": 36,
+              "maximum": 720,
+              "minimum": 0,
+              "title": "Facebook Page Feed Max Age Hours",
               "type": "integer"
             },
             "fb_daily_request_cap": {

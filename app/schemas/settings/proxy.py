@@ -103,6 +103,11 @@ class ProxySettings(BaseModel):
     public_comments_daily_cap: int = Field(default=400, ge=1, le=100000)
     public_comments_interval_seconds: float = Field(default=5.0, ge=1, le=600)
     public_comments_max_requests: int = Field(default=400, ge=1, le=100000)
+    # Cào timeline page cho bài booking thiếu (chạy trên Mac): bài booking Facebook chưa có trong D1 -> mỗi page một job page_feed
+    # (app/services/crawl/posts/tracked_posts.py). Tắt: không xếp job mới, spider-hub trên Mac cũng không chạy job đang chờ (nằm yên ở
+    # crawl_local:facebook). Job chờ quá facebook_page_feed_max_age_hours (giờ, tính từ lúc xếp) thì spider-hub bỏ; 0 = không bỏ.
+    facebook_page_feed_enabled: bool = False
+    facebook_page_feed_max_age_hours: int = Field(default=36, ge=0, le=720)
     # Hạn mức request Facebook/Threads mỗi tài khoản (spider-hub runtime/search_budget.py, facebook_run_budget.py) - trước 17/11/2026 là
     # biến .env FACEBOOK_*; .env không còn được đọc. Giờ dạng "HH:MM,HH:MM" (giờ Việt Nam); các danh sách số cách nhau dấu phẩy.
     fb_daily_request_cap: int = Field(default=400, ge=0, le=100000)  # 0 = tắt mọi hạn mức ngày

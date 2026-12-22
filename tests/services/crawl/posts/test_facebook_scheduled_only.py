@@ -1,6 +1,6 @@
 import asyncio
 import json
-from datetime import datetime
+from datetime import date, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -80,6 +80,7 @@ def test_tracked_posts_keep_logged_out_metrics_without_background_accounts(monke
         return []
 
     redis = SimpleNamespace(lpush=AsyncMock())
+    monkeypatch.setattr(tracked_posts, "crawl_setting", AsyncMock(return_value=False))
     monkeypatch.setattr(tracked_posts, "_active_rows", AsyncMock(return_value=rows))
     monkeypatch.setattr(d1_sql, "d1_query", d1)
     monkeypatch.setattr(tracked_posts, "get_redis_client", lambda: redis)
@@ -179,3 +180,181 @@ def test_saving_facebook_schedule_discards_old_nurture_flags(monkeypatch):
     )
     assert save.await_args.kwargs["nurture_before"] is False
     assert save.await_args.kwargs["nurture_after"] is False
+
+
+# Bài booking Facebook chưa có trong D1 -> job page_feed qua Kafka
+
+
+def _page_feed_rows():
+    return [
+        {
+            "id": "new1",
+            "platform": "facebook",
+            "crawlable": 1,
+            "movie_id": "m1",
+            "movie_title": "Phim",
+            "external_id": None,
+            "page": "A",
+            "url": "https://www.facebook.com/pagea/posts/1",
+            "posted_date": "2026-12-12",
+            "released_at": "2026-12-01",
+        },
+        {
+            "id": "new2",
+            "platform": "facebook",
+            "crawlable": 1,
+            "movie_id": "m1",
+            "movie_title": "Phim",
+            "external_id": None,
+            "page": "A",
+            "url": "https://www.facebook.com/pagea/posts/2",
+            "posted_date": "2026-12-18",
+            "released_at": "2026-12-01",
+        },
+        {
+            "id": "new3",
+            "platform": "facebook",
+            "crawlable": 1,
+            "movie_id": "m1",
+            "movie_title": "Phim",
+            "external_id": None,
+            "page": "B",
+            "url": "https://www.facebook.com/pageb/posts/3",
+            "posted_date": None,
+            "created_at": "2026-12-21T08:00:00Z",
+            "released_at": "2099-01-01",
+        },
+        {
+            "id": "new4",
+            "platform": "facebook",
+            "crawlable": 1,
+            "movie_id": "m1",
+            "movie_title": "Phim",
+            "external_id": None,
+            "page": "C",
+            "url": "https://www.facebook.com/profile.php?id=61580123456789",
+            "posted_date": "2026-12-20",
+            "released_at": "2026-12-01",
+        },
+    ]
+
+
+def _setup_page_feed(monkeypatch, *, enabled, pending, max_age_hours=36):
+    rows = _page_feed_rows()
+    publish = AsyncMock(return_value=True)
+
+    async def d1(sql, params=None, **kwargs):
+        return []
+
+    async def setting(key):
+        if key == "facebook_page_feed_max_age_hours":
+            return max_age_hours
+
+        return enabled
+
+    monkeypatch.setattr(tracked_posts, "crawl_setting", AsyncMock(side_effect=setting))
+    monkeypatch.setattr(tracked_posts, "today_vn", lambda: date(2026, 12, 22))
+    monkeypatch.setattr(tracked_posts, "_active_rows", AsyncMock(return_value=rows))
+    monkeypatch.setattr(tracked_posts, "get_redis_client", lambda: SimpleNamespace(lpush=AsyncMock()))
+    monkeypatch.setattr(tracked_posts, "_keyword_id", AsyncMock(return_value="kw1"))
+    monkeypatch.setattr(tracked_posts, "publish_action_request", publish)
+    monkeypatch.setattr(tracked_posts, "list_pending", AsyncMock(return_value=pending))
+    monkeypatch.setattr(d1_sql, "d1_query", d1)
+
+    return publish
+
+
+def test_tracked_page_feed_one_job_per_page(monkeypatch):
+    publish = _setup_page_feed(monkeypatch, enabled=True, pending=[])
+
+    stats = asyncio.run(tracked_posts.run_daily())
+
+    assert publish.await_count == 3
+    assert all(call.kwargs["bypass_drain"] is False for call in publish.await_args_list)
+    jobs = {call.args[2]["page_url"]: call.args for call in publish.await_args_list}
+    platform, action, payload = jobs["https://www.facebook.com/pagea"]
+    assert (platform, action) == ("facebook", "page_feed")
+    assert payload["since_days"] == 12  # bài cũ nhất 12/12 -> 10 ngày + 2
+    assert payload["max_pages"] == 48
+    assert payload["keyword_id"] == "kw1"
+    assert payload["dedupe"] == "false"
+    assert payload["priority"] == "tracked"
+    assert payload["page_id"] is None
+    # page B: không có ngày bài, phim chưa công chiếu -> bỏ qua released_at, dùng ngày nhập sheet nhưng tối thiểu 30 ngày
+    assert jobs["https://www.facebook.com/pageb"][2]["since_days"] == 32
+    assert jobs["https://www.facebook.com/pageb"][2]["max_pages"] == 128
+    # page kiểu profile.php?id=...: mang sẵn page_id
+    profile = jobs["https://www.facebook.com/profile.php?id=61580123456789"][2]
+    assert profile["page_id"] == "61580123456789"
+    assert profile["since_days"] == 4
+    assert stats["facebook_pages_queued"] == 3
+    assert stats["facebook_deferred"] == 4
+
+
+def test_tracked_page_feed_skips_pending_page(monkeypatch):
+    pending = [{"type": "page_feed", "page_url": "https://www.facebook.com/pagea"}]
+    publish = _setup_page_feed(monkeypatch, enabled=True, pending=pending)
+
+    stats = asyncio.run(tracked_posts.run_daily())
+
+    assert publish.await_count == 2
+    urls = {call.args[2]["page_url"] for call in publish.await_args_list}
+    assert "https://www.facebook.com/pagea" not in urls
+    assert stats["facebook_pages_skipped_pending"] == 1
+    assert stats["facebook_pages_queued"] == 2
+
+
+def test_tracked_page_feed_ignores_stale_pending(monkeypatch):
+    """Job chờ quá facebook_page_feed_max_age_hours không chặn xếp lại; job mới vẫn chặn."""
+    import time
+
+    old = time.time() - 40 * 3600
+    pending = [{"type": "page_feed", "page_url": "https://www.facebook.com/pagea", "queued_at": old}]
+    publish = _setup_page_feed(monkeypatch, enabled=True, pending=pending, max_age_hours=36)
+    stats = asyncio.run(tracked_posts.run_daily())
+    assert publish.await_count == 3
+    assert "facebook_pages_skipped_pending" not in stats
+
+    fresh = [{"type": "page_feed", "page_url": "https://www.facebook.com/pagea", "queued_at": time.time() - 3600}]
+    publish = _setup_page_feed(monkeypatch, enabled=True, pending=fresh, max_age_hours=36)
+    stats = asyncio.run(tracked_posts.run_daily())
+    assert publish.await_count == 2
+    assert stats["facebook_pages_skipped_pending"] == 1
+
+
+def test_tracked_page_feed_disabled_publishes_nothing(monkeypatch):
+    publish = _setup_page_feed(monkeypatch, enabled=False, pending=[])
+
+    stats = asyncio.run(tracked_posts.run_daily())
+
+    publish.assert_not_awaited()
+    assert "facebook_pages_queued" not in stats
+    assert stats["facebook_deferred"] == 4
+
+
+def test_tracked_page_feed_reads_dashboard_switch(monkeypatch):
+    """Công tắc đọc từ proxy_settings (dashboard) đúng khoá facebook_page_feed_enabled."""
+    publish = _setup_page_feed(monkeypatch, enabled=True, pending=[])
+    switch = tracked_posts.crawl_setting
+
+    asyncio.run(tracked_posts.run_daily())
+
+    switch.assert_any_await("facebook_page_feed_enabled")
+    assert publish.await_count == 3
+
+
+def test_page_feed_proxy_settings_defaults_and_old_row():
+    """Mặc định tắt, tối đa 36 giờ; dòng proxy_settings cũ thiếu khoá vẫn được bù mặc định."""
+    from app.schemas.settings import ProxySettings
+    from app.services.accounts.config_db.proxy_settings import merge_proxy_settings
+
+    defaults = ProxySettings()
+    assert defaults.facebook_page_feed_enabled is False
+    assert defaults.facebook_page_feed_max_age_hours == 36
+
+    merged = merge_proxy_settings({"fb_run_max_requests": 5})
+    assert merged["facebook_page_feed_enabled"] is False
+    assert merged["facebook_page_feed_max_age_hours"] == 36
+
+    with pytest.raises(ValueError):
+        ProxySettings(facebook_page_feed_max_age_hours=-1)
