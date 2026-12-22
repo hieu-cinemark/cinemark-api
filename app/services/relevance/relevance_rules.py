@@ -26,6 +26,7 @@ from app.services.relevance.release_window import (
     SHORT_TITLE_BEFORE_DAYS,
     franchise_shared_names,
     in_release_window,
+    part_base,
     part_hashtag_forms,
     part_phrases,
     part_suffix_phrases,
@@ -1132,6 +1133,240 @@ def youtube_noise_reason(content: str | None, platform: str | None) -> str | Non
     return match.group(0) if match else None
 
 
+# Tên gốc một chữ phải dài từ chừng này ký tự mới dùng số phần làm tín hiệu riêng ("dune 3" được, "mai 2" không).
+PART_BASE_MIN_SINGLE_WORD = 4
+
+_NUMBER_WORD_TOKENS = frozenset(("mot", "hai", "ba", "bon", "nam", "sau", "bay", "tam", "chin", "muoi"))
+
+
+# Từ chung chung không đủ làm "tên" trong từ khoá ("the movie", "review phim", "official trailer").
+_GENERIC_KEYWORD_WORDS = frozenset(
+    (
+        "phim",
+        "film",
+        "movie",
+        "the",
+        "review",
+        "trailer",
+        "official",
+        "teaser",
+        "full",
+        "hd",
+        "vietsub",
+        "xem",
+        "rap",
+        "cinema",
+        "of",
+        "a",
+        "part",
+        "phan",
+    )
+)
+
+# Đuôi hashtag cho phép sau cụm viết liền: rỗng hoặc năm ("#avengersdoomsday2026"), không phải số khác ("#dune3000").
+_TAG_YEAR_TAIL_RE = re.compile(r"(?:19|20)\d\d")
+
+_TITLE_PIECE_SPLIT_RE = re.compile(r"\s*[:：]\s*|\s+[-–]\s+")
+
+
+def _tag_has_phrase(tags: set[str], squashed: str) -> bool:
+    """Có hashtag bắt đầu bằng cụm viết liền `squashed` và phần đuôi rỗng hoặc là năm."""
+
+    for tag in tags:
+        if not tag.startswith(squashed):
+            continue
+        tail = tag[len(squashed) :]
+
+        if tail == "" or _TAG_YEAR_TAIL_RE.fullmatch(tail):
+            return True
+
+    return False
+
+
+@lru_cache(maxsize=2048)
+def _usable_part_phrases_cached(title: str) -> tuple[str, ...]:
+    base = part_base(title)
+
+    if not base:
+        return ()
+
+    # Tên gốc một chữ ngắn ("mai" của "Mai 2") quá dễ trùng câu thường ngày ("mai 2 giờ chiều", "mai phần 2 nhé").
+    if len(base.split()) == 1 and len(base) < PART_BASE_MIN_SINGLE_WORD:
+        return ()
+    phrases: list[str] = []
+
+    for phrase in part_phrases(title):
+        tokens = phrase.split()
+
+        if tokens[-1] in _NUMBER_WORD_TOKENS and tokens[-2] not in ("phan", "part"):
+            continue
+        phrases.append(phrase)
+
+    return tuple(phrases)
+
+
+def _usable_part_phrases(title: str | None) -> list[str]:
+    """Các cách viết "tên gốc + số phần" đủ đặc trưng để làm tín hiệu riêng (đã bỏ dấu): bỏ dạng số bằng chữ đứng trần ("dune
+    ba") vì dễ dính sang chữ kế bên trong tiếng Việt; giữ "dune 3", "dune phan 3", "dune part 3", "dune p3"... Tên gốc một
+    chữ dưới PART_BASE_MIN_SINGLE_WORD ký tự thì không có cụm nào.
+
+    Args:
+        title: Tiêu đề của mục đang xử lý.
+    """
+
+    return list(_usable_part_phrases_cached(str(title or "")))
+
+
+def _part_phrase_hit(text: str, tags: set[str], title: str | None) -> bool:
+    for phrase in _usable_part_phrases(title):
+        if contains_phrase(text, phrase):
+            return True
+
+        if _tag_has_phrase(tags, squash(phrase)):
+            return True
+
+    return False
+
+
+def mentions_part_phrase(content: str | None, movie: dict | None) -> bool:
+    """Bài nhắc "tên gốc + số phần" của phim ("dune 3", "dune part 3"), nguyên cụm, hoặc dạng viết liền trong hashtag (#dune3).
+
+    Args:
+        content: Nội dung bài.
+        movie: Bản ghi phim đang xét.
+    """
+    text = normalize_title(content)
+
+    if not text:
+        return False
+
+    return _part_phrase_hit(text, extract_hashtags(content), (movie or {}).get("title"))
+
+
+def _has_vi_diacritics(text: str) -> bool:
+    lowered = unicodedata.normalize("NFC", text).lower()
+
+    return any(ch in _VI_CHARS for ch in lowered)
+
+
+def _foreign_title_words(title: str) -> frozenset[str]:
+    """Các chữ (đã bỏ dấu, không phải số) thuộc những phần tên phim KHÔNG có dấu tiếng Việt: "DUNE: HÀNH TINH CÁT" -> {"dune"}."""
+    raw_pieces = [*_TITLE_PIECE_SPLIT_RE.split(title), *re.findall(r"[(（]([^)）]+)[)）]", title)]
+    words: set[str] = set()
+
+    for piece in raw_pieces:
+        cleaned = re.sub(r"[(（][^)）]*[)）]", "", piece)
+
+        if not cleaned.strip() or _has_vi_diacritics(cleaned):
+            continue
+
+        for word in normalize_title(cleaned).split():
+            if not word.isdigit() and word not in _GENERIC_KEYWORD_WORDS:
+                words.add(word)
+
+    return frozenset(words)
+
+
+@lru_cache(maxsize=2048)
+def _distinct_phrases_cached(title: str, keywords: tuple[str, ...], other_titles: tuple[str, ...]) -> tuple[str, ...]:
+    shared = franchise_shared_names(title, other_titles)
+    title_words = _foreign_title_words(title)
+    phrases: list[str] = []
+
+    for raw in keywords:
+        if "+" in raw or _has_vi_diacritics(raw):
+            continue
+        folded = normalize_title(raw)
+        words = folded.split()
+
+        if len(words) < 2 or folded in shared or folded in phrases:
+            continue
+        # Sau khi bỏ chữ chung chung, từ khoá phải còn một chữ của phần tên phim viết kiểu nước ngoài ("dune", "doomsday").
+        meaningful = {word for word in words if word not in _GENERIC_KEYWORD_WORDS and not word.isdigit()}
+
+        if not meaningful & title_words:
+            continue
+
+        # Từ khoá "tên một chữ ngắn + số" ("mai 2") cũng bị chặn như số phần của tên gốc ngắn.
+        text_words = [word for word in words if not word.isdigit()]
+
+        if len(text_words) == 1 and len(text_words[0]) < PART_BASE_MIN_SINGLE_WORD:
+            continue
+
+        # Từ khoá kèm năm ("mai 2024") là cụm thường ngày, không phải tên phim nước ngoài.
+        if any(word.isdigit() and len(word) >= 4 for word in words):
+            continue
+        phrases.append(folded)
+
+    return tuple(phrases)
+
+
+def distinct_keyword_phrases(movie: dict | None, other_titles: Iterable[str | None] = ()) -> list[str]:
+    """Các từ khoá của phim đủ đặc trưng để một mình làm tín hiệu (đã bỏ dấu): từ hai chữ trở lên, viết kiểu tên phim nước
+    ngoài (KHÔNG có dấu tiếng Việt: "dune 3", "avengers doomsday"), còn chứa một chữ của phần tên phim không dấu sau khi bỏ chữ
+    chung chung ("movie", "review"...), không phải phần tên dùng chung với phim khác trong loạt. Từ khoá hashtag một chữ
+    ("#dune3") và từ khoá nối "+" không tính ở đây.
+
+    Args:
+        movie: Bản ghi phim đang xét.
+        other_titles: Tên các phim đang theo dõi khác.
+    """
+    movie = movie or {}
+    keywords = tuple(str(keyword) for keyword in movie.get("keywords") or () if keyword)
+    others = tuple(str(title) for title in other_titles if title)
+
+    return list(_distinct_phrases_cached(str(movie.get("title") or ""), keywords, others))
+
+
+def mentions_distinct_keyword(content: str | None, movie: dict | None, other_titles: Iterable[str | None] = ()) -> bool:
+    """Tín hiệu "distinct_keyword": bài nhắc nguyên cụm (hoặc dạng viết liền trong hashtag) một số phần của phim ("dune 3") hoặc
+    một từ khoá đặc trưng của phim (xem distinct_keyword_phrases). Số phần so theo dạng đã bỏ dấu; từ khoá so trên chữ gốc KHÔNG
+    bỏ dấu ("dia dao" không khớp "địa đạo"). Bên gọi tự loại phim "chặt" và phim tên mơ hồ.
+
+    Args:
+        content: Nội dung bài.
+        movie: Bản ghi phim đang xét.
+        other_titles: Tên các phim đang theo dõi khác.
+    """
+    text = normalize_title(content)
+
+    if not text:
+        return False
+    tags = extract_hashtags(content)
+
+    if _part_phrase_hit(text, tags, (movie or {}).get("title")):
+        return True
+    phrases = distinct_keyword_phrases(movie, other_titles)
+
+    if not phrases:
+        return False
+    # Không bỏ dấu: chữ thường + NFC, tách chữ, nối bằng một dấu cách.
+    raw_text = " ".join(re.findall(r"\w+", unicodedata.normalize("NFC", content or "").lower()))
+
+    for phrase in phrases:
+        if contains_phrase(raw_text, phrase):
+            return True
+
+        if _tag_has_phrase(tags, squash(phrase)):
+            return True
+
+    return False
+
+
+def mentions_full_title_or_part(content: str | None, movie: dict | None) -> bool:
+    """Bài có đủ tên phim hoặc "tên gốc + số phần" của phim - dùng để không ẩn vội bài mà bộ phân loại bảo not_related.
+
+    Args:
+        content: Nội dung bài.
+        movie: Bản ghi phim đang xét.
+    """
+
+    if mentions_full_title(content, (movie or {}).get("title")):
+        return True
+
+    return mentions_part_phrase(content, movie)
+
+
 def resolve_relevance(
     label: str | None,
     content: str | None,
@@ -1180,6 +1415,11 @@ def resolve_relevance(
         # là về phim - "t vừa coi suất chiều Bóng Ma Nhà Hát", "spotlight của Út Lan 2..."); phim tên là cụm từ thông
         # dụng thì bên gọi truyền full_title_rule=False (settings.ambiguous_title_movie_slugs).
         return True, "related", "full_title"
+
+    # Số phần / từ khoá kiểu tên phim nước ngoài ("dune 3", "avengers doomsday"): cụm đó đủ đặc trưng dù bài ngắn hoặc không
+    # phải tiếng Việt. Phim "chặt" và phim tên mơ hồ không dùng tín hiệu này.
+    if not strict and full_title_rule and mentions_distinct_keyword(content, movie, other_titles):
+        return True, "related", "distinct_keyword"
 
     if not strict and full_title_rule and in_release_window(content, movie, posted_at):
         return True, "related", "release_window"

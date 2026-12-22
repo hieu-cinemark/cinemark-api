@@ -217,6 +217,31 @@ def _title_pieces(title: str | None) -> list[str]:
     return names
 
 
+def _trailing_part_marker(raw: str) -> tuple[str, str] | None:
+    """(tên gốc, giá trị số phần) khi tên phim có dạng "TÊN: ... - PHẦN BA": phần đầu không có dấu hiệu phần nhưng phần CUỐI
+    của tên (tách bởi ":" / " - ") chỉ gồm đúng "phần N" / "part N". Tên gốc là phần đầu ("DUNE"). Không có thì None.
+
+    Args:
+        raw: Tên phim thô.
+    """
+    pieces = [piece for piece in _TITLE_SPLIT_RE.split(raw) if piece.strip()]
+
+    if len(pieces) < 2:
+        return None
+    last_words = normalize_title(re.sub(r"[(（][^)）]*[)）]", "", pieces[-1])).split()
+
+    if len(last_words) != 2 or last_words[0] not in _PART_WORDS or not _is_part_number(last_words[1]):
+        return None
+    head = _HEAD_SPLIT_RE.split(raw, maxsplit=1)[0]
+    base = normalize_title(head)
+    value = part_value(last_words[1])
+
+    if not base or not value:
+        return None
+
+    return base, value
+
+
 @lru_cache(maxsize=4096)
 def _title_info(raw: str) -> tuple[str, tuple[str, ...], str | None, str | None]:
     """(tên đã bỏ dấu, các phần tên, tên gốc nếu có dấu hiệu phần, giá trị số phần) của một tên phim - tính một lần cho mỗi tên.
@@ -228,9 +253,24 @@ def _title_info(raw: str) -> tuple[str, tuple[str, ...], str | None, str | None]
     marker = part_marker(head)
 
     if marker is None:
-        return normalize_title(raw), tuple(_title_pieces(raw)), None, None
+        trailing = _trailing_part_marker(raw)
+
+        if trailing is None:
+            return normalize_title(raw), tuple(_title_pieces(raw)), None, None
+
+        return normalize_title(raw), tuple(_title_pieces(raw)), trailing[0], trailing[1]
 
     return normalize_title(raw), tuple(_title_pieces(raw)), " ".join(marker[0]), part_value(marker[1][-1])
+
+
+def part_base(title: str | None) -> str | None:
+    """Tên gốc (đã bỏ dấu) của phim có dấu hiệu phần, hoặc None - xem part_phrases.
+
+    Args:
+        title: Tiêu đề của mục đang xử lý.
+    """
+
+    return _title_info(str(title or ""))[2]
 
 
 @lru_cache(maxsize=2048)
@@ -258,6 +298,10 @@ def _franchise_shared_cached(raw: str, other_titles: tuple[str, ...]) -> frozens
 
     if marker:
         shared.add(" ".join(marker[0]))
+    elif _title_info(raw)[2]:
+        # Số phần nằm cuối tên ("DUNE: HÀNH TINH CÁT - PHẦN BA"): tên gốc "dune" cũng dùng chung với phần trước.
+        shared.add(str(_title_info(raw)[2]))
+        own_part = _title_info(raw)[3]
 
     if len(pieces) < 2:
         return frozenset(shared)

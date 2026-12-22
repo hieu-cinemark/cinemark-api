@@ -56,7 +56,9 @@ from app.services.relevance.relevance_rules import (
     find_film,
     has_film_context,
     mention_check,
+    mentions_distinct_keyword,
     mentions_film_manual,
+    mentions_full_title_or_part,
     mentions_keyword_or_title,
     mentions_other_film,
     mentions_short_title,
@@ -636,8 +638,15 @@ async def _hide_if_ai_not_related(
     post_id: Any,
     keyword_id: Any,
     has_keyword: bool,
+    movie: dict[str, Any] | None = None,
+    strict: bool = False,
+    other_titles: tuple[str, ...] = (),
 ) -> bool:
-    """AI nói not_related: chuyển sang phim khác nếu bài nêu phim đó, không thì lưu nhưng ẩn. True khi bài đã được xử lý."""
+    """AI nói not_related: chuyển sang phim khác nếu bài nêu phim đó, không thì lưu nhưng ẩn. True khi bài đã được xử lý.
+    Ngoại lệ: bài nêu đủ tên phim / số phần / từ khoá đặc trưng (phim không "chặt", không mơ hồ) thì KHÔNG ẩn vội - model hay gán not_related cho bài
+    ngắn hoặc tiếng nước ngoài về phim Hollywood ("Dune 3 Review") - nhãn của verdict hạ xuống "uncertain" (sửa ngay trong
+    `verdict`, kèm cờ verdict["downgraded"]) và trả False để luật phim (resolve_relevance) quyết định tiếp; không có tín hiệu thì ẩn
+    "not_related" như cũ."""
 
     if verdict is None:
         return False
@@ -650,6 +659,31 @@ async def _hide_if_ai_not_related(
         payload, draft, platform=platform, post_id=post_id, keyword=keyword, why="classifier_not_related"
     ):
         return True
+
+    movie_dict = movie or {}
+    full_title_rule = movie_dict.get("slug") not in settings.ambiguous_title_movies
+    content = draft.get("content")
+    has_signal = False
+
+    # Như resolve_relevance: phim "chặt" và phim tên mơ hồ không dùng các tín hiệu tên đầy đủ / số phần / từ khoá đặc trưng.
+    if not strict and full_title_rule:
+        has_signal = mentions_full_title_or_part(content, movie_dict) or mentions_distinct_keyword(
+            content, movie_dict, other_titles
+        )
+
+    if has_signal:
+        logger.info(
+            "post_not_related_downgraded",
+            platform=platform,
+            post_id=post_id,
+            keyword_id=keyword_id,
+            has_keyword=has_keyword,
+            confidence=relevance_confidence,
+        )
+        verdict["label"] = "uncertain"
+        verdict["downgraded"] = True
+
+        return False
     # Từ 17/10/2026 LƯU nhưng ẩn (nhãn not_related) thay vì bỏ: bộ phân loại loại nhầm khá nhiều bài thật (vd. "Xem QUỶ
     # ĂN TẠNG 4 chỉ từ 40.000Đ/vé"), bỏ đi là mất hẳn. Bài ẩn vẫn gán lại được (scripts/tools/relabel_hidden_posts.py); job
     # dọn bài not_related (app/services/relevance/cleanup.py) đã tắt trong Settings để không xoá chúng.
@@ -830,12 +864,11 @@ async def handle_post(payload: dict[str, Any]) -> None:
 
     has_keyword = contains_keyword(draft.get("content"), keyword["keyword"])
     verdict = await _ask_ai_verdict(draft, keyword, movie, platform=platform, strict=strict, has_keyword=has_keyword)
-    relevance_label = None
-    relevance_confidence = None
 
-    if verdict is not None:
-        relevance_label = verdict["label"]
-        relevance_confidence = verdict["confidence"]
+    hide_other_titles: tuple[str, ...] = ()
+
+    if verdict is not None and verdict["label"] == "not_related":
+        hide_other_titles = tuple(await tracked_titles())
 
     if await _hide_if_ai_not_related(
         payload,
@@ -846,8 +879,20 @@ async def handle_post(payload: dict[str, Any]) -> None:
         post_id=post_id,
         keyword_id=keyword_id,
         has_keyword=has_keyword,
+        movie=movie,
+        strict=strict,
+        other_titles=hide_other_titles,
     ):
         return
+    relevance_label = None
+    relevance_confidence = None
+    downgraded = False
+
+    # Đọc nhãn SAU bước trên: not_related có từ khoá / tên phim đã được hạ xuống "uncertain".
+    if verdict is not None:
+        relevance_label = verdict["label"]
+        relevance_confidence = verdict["confidence"]
+        downgraded = bool(verdict.get("downgraded"))
 
     ai_relevant, relevance_label, context = _final_relevance(
         draft,
@@ -858,12 +903,21 @@ async def handle_post(payload: dict[str, Any]) -> None:
         strict=strict,
         has_keyword=has_keyword,
         keyword_text=keyword["keyword"],
-        other_titles=tuple(await tracked_titles()),
+        other_titles=hide_other_titles or tuple(await tracked_titles()),
     )
     no_film_context = ai_relevant is False
-    # Sắp lưu ẩn dưới phim A vì thiếu tín hiệu phim A: bài nêu phim khác đang theo dõi thì chuyển sang phim đó.
-    if no_film_context and await _reroute_to_other_film(
-        payload, draft, platform=platform, post_id=post_id, keyword=keyword, why="no_film_context"
+
+    # Đã hạ not_related -> uncertain mà luật phim cũng không nâng lên "liên quan": giữ nhãn gốc not_related như trước.
+    if downgraded and ai_relevant is not True and relevance_label == "uncertain":
+        relevance_label = "not_related"
+    # Sắp lưu ẩn dưới phim A vì thiếu tín hiệu phim A: bài nêu phim khác đang theo dõi thì chuyển sang phim đó. Bài đã hạ nhãn
+    # thì _hide_if_ai_not_related đã thử chuyển phim rồi, không thử lần hai.
+    if (
+        no_film_context
+        and not downgraded
+        and await _reroute_to_other_film(
+            payload, draft, platform=platform, post_id=post_id, keyword=keyword, why="no_film_context"
+        )
     ):
         return
     if context in (BEFORE_CAMPAIGN_REASON, HASHTAG_ONLY_REASON, NO_MENTION_REASON):

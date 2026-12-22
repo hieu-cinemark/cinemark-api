@@ -82,7 +82,7 @@ def lift_reason(content: str | None, movie: dict, posted_at: object = None, plat
 
 # Lý do đủ chính xác để nâng hàng loạt (đo 17/10/2026 trên 225 bài ẩn): "cast" (tin đời tư diễn viên, diễn viên đóng
 # nhiều phim) và "keyword_hashtag" (#teeyod2/#teeyod3 cho Tee Yod 4, hashtag quảng cáo thuốc cho Huyết Thống) sai nhiều.
-DEFAULT_REASONS = "title_hashtag,phim_title,strong_near_title,quoted_title,full_title,release_window"
+DEFAULT_REASONS = "title_hashtag,phim_title,strong_near_title,quoted_title,full_title,release_window,distinct_keyword"
 
 
 async def run(since: str, dry_run: bool, samples: int, allowed: set[str], only: set[str]) -> None:

@@ -75,3 +75,75 @@ def test_reroute_hands_the_post_to_film_b_once(world, monkeypatch):
         main._reroute_to_other_film(handled[0], draft, platform="tiktok", post_id="p1", keyword=keyword, why="test")
     )
     assert again is False
+
+
+def test_not_related_with_keyword_falls_through(monkeypatch):
+    """Model báo not_related nhưng bài có từ khoá / số phần của phim: không ẩn vội, hạ nhãn xuống uncertain."""
+
+    async def no_reroute(*_args, **_kwargs):
+        return False
+
+    persisted: list[dict] = []
+
+    async def fake_persist(**kwargs):
+        persisted.append(kwargs)
+
+    monkeypatch.setattr(main, "_reroute_to_other_film", no_reroute)
+    monkeypatch.setattr(main, "_persist_or_raise", fake_persist)
+
+    movie = {"title": "DUNE: HÀNH TINH CÁT - PHẦN BA", "slug": "dune-3", "keywords": ["DUNE 3"]}
+    verdict = {"label": "not_related", "confidence": 0.97, "reason": "foreign"}
+    handled = asyncio.run(
+        main._hide_if_ai_not_related(
+            {},
+            {"content": "Dune 3 Review"},
+            {"keyword": "DUNE 3"},
+            verdict,
+            platform="tiktok",
+            post_id="p1",
+            keyword_id="k1",
+            has_keyword=True,
+            movie=movie,
+        )
+    )
+
+    assert handled is False
+    assert verdict["label"] == "uncertain"
+    assert verdict["confidence"] == 0.97
+    assert persisted == []
+
+
+def test_not_related_with_keyword_only_stays_hidden(monkeypatch):
+    async def no_reroute(*_args, **_kwargs):
+        return False
+
+    persisted: list[dict] = []
+
+    async def fake_persist(**kwargs):
+        persisted.append(kwargs)
+
+    async def fake_decide(**_kwargs):
+        return None
+
+    monkeypatch.setattr(main, "_reroute_to_other_film", no_reroute)
+    monkeypatch.setattr(main, "_persist_or_raise", fake_persist)
+    monkeypatch.setattr(main, "_decide", fake_decide)
+
+    movie = {"title": "Chị Chị Em Em 3", "slug": "ccee-3", "keywords": ["#chichiemem"]}
+    verdict = {"label": "not_related", "confidence": 0.97, "reason": "x"}
+    handled = asyncio.run(
+        main._hide_if_ai_not_related(
+            {},
+            {"content": "Ủa rồi ai phản ai? #chichiemem #suzustudio"},
+            {"keyword": "#chichiemem"},
+            verdict,
+            platform="tiktok",
+            post_id="p2",
+            keyword_id="k1",
+            has_keyword=True,
+            movie=movie,
+        )
+    )
+
+    assert handled is True
+    assert persisted[0]["relevance_label"] == "not_related"

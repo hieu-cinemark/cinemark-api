@@ -195,6 +195,7 @@ MESSAGES: dict[str, str] = {
     "post_hidden_irrelevant": "Bài không liên quan, lưu nhưng ẩn",
     "post_missing_external_id": "Bài thiếu external_id, bỏ qua",
     "post_missing_keyword_id": "Bài thiếu keyword_id, bỏ qua",
+    "post_not_related_downgraded": "AI báo không liên quan nhưng bài có từ khoá/tên phim, hạ xuống uncertain để xét luật phim",
     "post_persisted": "Đã lưu bài",
     "post_rerouted_other_film": "Bài được chuyển sang phim khác",
     "post_sentiment_sweep_finished": "Quét cảm xúc nội dung bài xong",
