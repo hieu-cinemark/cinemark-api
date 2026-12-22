@@ -1095,6 +1095,14 @@
       "required": false,
       "alias": null,
       "validation_alias": "None"
+    },
+    "allow_no_api_auth": {
+      "annotation": "<class 'bool'>",
+      "default": "False",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
     }
   },
   "model_config": {

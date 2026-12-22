@@ -13,8 +13,10 @@ class CoreSettings(BaseModel):
     cors_origins: str = "http://localhost:3000"
 
     # Khoá dùng chung cho mọi request (header X-API-Key) - xem app/core/auth.py. Để trống
-    # thì API không yêu cầu xác thực (hành vi cũ).
+    # thì API từ chối khởi động, trừ khi allow_no_api_auth bật.
     api_auth_key: str | None = None
+    # Cho phép chạy không có API_AUTH_KEY (không xác thực) - chỉ dùng ở máy dev.
+    allow_no_api_auth: bool = False
 
     @property
     def cors_origins_list(self) -> list[str]:

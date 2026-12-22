@@ -31,6 +31,24 @@ REPORT_SCHEDULE_CHECK_SECONDS = 600
 # song song không cùng lấy job một lúc.
 REPORT_JOBS_CLAIM_SECONDS = 25
 _report_schedule_running = False
+# Tên các job nền đang chạy ở tiến trình này: lượt mới cùng tên bị bỏ qua nếu lượt trước chưa xong (D1 chậm không dồn việc).
+_running_jobs: set[str] = set()
+
+
+def _spawn_once(name: str, job) -> None:
+    """Chạy `job()` nền, bỏ qua nếu lượt trước cùng tên còn chạy. `job` là hàm không tham số trả về coroutine."""
+    if name in _running_jobs:
+        logger.debug("ops_job_skipped_running", job=name)
+        return
+    _running_jobs.add(name)
+
+    async def runner() -> None:
+        try:
+            await job()
+        finally:
+            _running_jobs.discard(name)
+
+    spawn(runner())
 
 
 async def _guarded(name: str, job) -> None:
@@ -72,12 +90,17 @@ async def stats_reconcile_tick() -> None:
     if not await claim(f"stats_reconcile:{now:%Y-%m-%dT%H}:{slot}", 2 * 3600):
         return
     # Mỗi câu tổng hợp có thể tới vài chục giây khi D1 bận - chạy nền, không giữ vòng lặp lịch.
-    spawn(reconcile_recent_days(2 if slot == _STATS_RECONCILE_FULL_SLOT else 1))
+    days = 2 if slot == _STATS_RECONCILE_FULL_SLOT else 1
+    _spawn_once("reconcile_recent_days", lambda: reconcile_recent_days(days))
     # Bảng tổng hợp bình luận theo phim x ngày (Social Topic / Social Buzz) cùng nhịp; lượt đêm tính lại NIGHTLY_DAYS ngày.
     if now.hour == NIGHTLY_HOUR and slot == 3:
-        spawn(helper.refresh_nightly(comment_rollup.rebuild_days))
+        _spawn_once("refresh_nightly", lambda: helper.refresh_nightly(comment_rollup.rebuild_days))
     else:
-        spawn(helper.refresh_recent(comment_rollup.rebuild_days, include_yesterday=slot == _STATS_RECONCILE_FULL_SLOT))
+        include_yesterday = slot == _STATS_RECONCILE_FULL_SLOT
+        _spawn_once(
+            "refresh_recent",
+            lambda: helper.refresh_recent(comment_rollup.rebuild_days, include_yesterday=include_yesterday),
+        )
 
 
 async def _run_post_rollup() -> None:

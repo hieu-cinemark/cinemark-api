@@ -302,6 +302,10 @@ ERROR_CATALOG: dict[str, dict[str, str]] = {
         "vi": "Cần nhập câu hỏi cho trợ lý.",
         "en": "A question is required",
     },
+    "ai_models_base_url_mismatch": {
+        "vi": "Base URL khác với base URL đã lưu của nhà cung cấp - hãy nhập khoá API để dùng URL khác.",
+        "en": "The base URL differs from the saved provider's base URL - enter the API key to use a different URL",
+    },
     "ai_models_fetch_failed": {
         "vi": "Không lấy được danh sách model từ {url}/models ({error_type}).",
         "en": "Could not fetch the model list from {url}/models ({error_type})",

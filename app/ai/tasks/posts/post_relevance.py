@@ -51,6 +51,7 @@ def movie_block(movie: dict[str, Any]) -> str:
 @dataclass
 class PostRelevanceJob:
     """Dữ liệu của một bài trong lô chấm độ liên quan đến phim."""
+
     content: str
     movie: dict[str, Any]
     keyword: str | None

@@ -32,7 +32,7 @@ from app.api.routes.utils.health import router as health_router
 from app.api.routes.utils.jobs import router as jobs_router
 from app.api.routes.utils.logs import router as logs_router
 from app.clients.utils.kafka import start_kafka_producer, stop_kafka_producer
-from app.core.auth import ApiKeyMiddleware
+from app.core.auth import ApiKeyMiddleware, ensure_auth_configured
 from app.core.config import settings
 from app.core.errors import register_exception_handlers
 from app.core.logging import get_logger
@@ -56,7 +56,7 @@ app.include_router(rag_router)
 # Thêm trước CORS => nằm bên trong CORS, nên cả phản hồi 401 cũng mang header CORS (nếu
 # không trình duyệt chỉ thấy "CORS error" thay vì 401).
 if not settings.api_auth_key:
-    logger.warning("api_auth_disabled", hint="set API_AUTH_KEY in .env to require X-API-Key")
+    logger.warning("api_auth_disabled", hint="ALLOW_NO_API_AUTH=true: API chạy không xác thực, chỉ dùng ở máy dev")
 app.add_middleware(ApiKeyMiddleware, api_key=settings.api_auth_key)
 app.add_middleware(
     CORSMiddleware,
@@ -101,6 +101,8 @@ _STARTUP_SCHEDULE_SEED_TIMEOUT_SECONDS = 10.0
 @app.on_event("startup")
 async def on_startup() -> None:
     """Khởi động các thành phần nền khi ứng dụng nhận yêu cầu."""
+    # Fail closed: thiếu API_AUTH_KEY thì không khởi động (trừ khi ALLOW_NO_API_AUTH=true).
+    ensure_auth_configured(settings.api_auth_key, settings.allow_no_api_auth)
     await start_kafka_producer()
 
     try:

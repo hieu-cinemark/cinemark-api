@@ -31,6 +31,7 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.sqlite import insert
 
 from app.ai.runtime import call_llm, parse_json_response
+from app.clients.databases.d1 import D1Unavailable, d1_strict
 from app.clients.databases.redis import REDIS_KEY_PREFIX, get_redis_client
 from app.clients.utils import crawl_queues as queues
 from app.core.config import settings
@@ -596,16 +597,31 @@ async def _sample_posts(name: str) -> list[str]:
     return [" ".join(str(row["content"]).split()) for row in rows]
 
 
-async def _decided_urls() -> set[str]:
+async def _decided_urls(*, strict: bool = True) -> set[str]:
+    """URL đã có quyết định và chưa cần xét lại.
+
+    Args:
+        strict: True (lượt AI duyệt): lỗi đọc D1 thì raise D1Unavailable thay vì coi như chưa quyết định gì (sẽ hỏi AI lại tất
+            cả). False (màn hình dashboard): lỗi đọc thì trả tập rỗng như trước.
+    """
     recheck = (datetime.now(tz=UTC) - timedelta(days=RECHECK_REJECTED_DAYS)).isoformat()
-    rows = await d1_exec(select(decisions.c.url, decisions.c.verdict, decisions.c.decided_at), quiet=True) or []
+    query = select(decisions.c.url, decisions.c.verdict, decisions.c.decided_at)
+
+    if strict:
+        with d1_strict():
+            rows = await d1_exec(query, quiet=True)
+
+        if rows is None:
+            raise D1Unavailable("source_pages_decisions_read_failed")
+    else:
+        rows = await d1_exec(query, quiet=True) or []
 
     return {row["url"] for row in rows if row["verdict"] != "reject" or str(row["decided_at"]) >= recheck}
 
 
 async def pending_suggestions() -> list[dict[str, Any]]:
     """Gợi ý mà AI chưa quyết định (cho dashboard)."""
-    decided = await _decided_urls()
+    decided = await _decided_urls(strict=False)
 
     return [s for s in await suggestions() if s["url"] not in decided]
 

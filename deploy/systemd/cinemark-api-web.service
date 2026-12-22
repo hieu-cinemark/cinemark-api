@@ -7,7 +7,7 @@ Wants=network-online.target
 [Service]
 Type=simple
 WorkingDirectory=/opt/cinemark-api
-ExecStart=/opt/cinemark-api/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000
+ExecStart=/opt/cinemark-api/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log
 EnvironmentFile=/opt/cinemark-api/.env
 Restart=on-failure
 RestartSec=5

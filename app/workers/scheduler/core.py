@@ -7,7 +7,10 @@ from datetime import datetime
 
 from app.clients.databases.redis import REDIS_KEY_PREFIX, get_redis_client
 from app.core.config import settings
+from app.core.logging import get_logger
 from app.services.accounts.config_db.schedules import list_crawl_schedules
+
+logger = get_logger(__name__)
 
 POLL_INTERVAL_SECONDS = 30
 # Một lượt bị lỡ vì vòng lặp bị kẹt hoặc máy đang ngủ vẫn được bắn nếu vòng lặp hồi phục trong khoảng này sau run_time.
@@ -35,16 +38,38 @@ def is_due(run_time: str, now: datetime) -> bool:
     return 0 <= late <= CATCH_UP_MINUTES
 
 
+def _on_task_done(task: asyncio.Task) -> None:
+    """Gỡ task khỏi tập giữ tham chiếu và log lỗi nếu task kết thúc bằng exception (không để lỗi mất lặng lẽ)."""
+    _background_tasks.discard(task)
+
+    if task.cancelled():
+        return
+    exc = task.exception()
+
+    if exc is not None:
+        logger.error("scheduler_task_failed", task=task.get_name(), error=exc)
+
+
 def spawn(coro) -> None:
+    """Chạy `coro` nền (bắn-rồi-quên); exception không bắt được trong coro sẽ được log bằng scheduler_task_failed."""
     task = asyncio.create_task(coro)
     _background_tasks.add(task)
-    task.add_done_callback(_background_tasks.discard)
+    task.add_done_callback(_on_task_done)
 
 
 async def claim(name: str, ttl_seconds: float, value: str = "1") -> bool:
     """Khoá Redis `scheduler:<name>` sống ttl_seconds: True khi lượt này giành được (restart không chạy lặp)."""
 
     return bool(await get_redis_client().set(f"{KEY_PREFIX}{name}", value, nx=True, ex=max(1, int(ttl_seconds))))
+
+
+async def release(name: str, value: str = "1") -> None:
+    """Nhả khoá `claim(name, ..., value)`: chỉ xoá khi khoá còn đúng `value` (khoá đã hết hạn và người khác giành thì để yên)."""
+    redis = get_redis_client()
+    key = f"{KEY_PREFIX}{name}"
+
+    if await redis.get(key) == value:
+        await redis.delete(key)
 
 
 def cycle_ttl(hours: float) -> int:

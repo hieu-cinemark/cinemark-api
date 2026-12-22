@@ -11,6 +11,7 @@ testpaths = ["tests"]
 # Bare `pytest` doesn't put the repo root on sys.path - tests that import
 # scripts/ (test_run_now.py, ...) need it.
 pythonpath = ["."]
+markers = ["real_d1_http: cho phép test gọi tầng HTTP của D1 (app.clients.databases.d1._get_http_client); mặc định bị chặn"]
 
 [tool.pyright]
 include = ["app", "scripts", "tests"]

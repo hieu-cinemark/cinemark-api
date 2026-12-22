@@ -20,6 +20,7 @@ MAX_CONTENT_CHARS = 12000
 
 class ArticleHead(HeadImages):
     """Thông tin đầu bài đã trích xuất từ nguồn tin."""
+
     def __init__(self):
         """Khởi tạo `ArticleHead`."""
         super().__init__()

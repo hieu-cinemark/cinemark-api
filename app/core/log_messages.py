@@ -5,7 +5,7 @@ Quy ước (giữ chung với spider-hub, social_crawler/core/log_messages.py):
     khi chỉ muốn đổi câu chữ.
   - Câu tiếng Việt cho người đọc nằm ở đây. Logger thêm nó vào mọi dòng (trường `msg` ở JSON; ngay sau mã sự kiện ở console).
   - Dữ liệu thay đổi (id, số lượng, lỗi) đặt vào trường key=value, không ghép vào câu.
-  - Thêm sự kiện mới: viết `logger.info("ten_su_kien", ...)` rồi thêm một dòng vào MESSAGES. tests/test_log_messages.py quét
+  - Thêm sự kiện mới: viết `logger.info("ten_su_kien", ...)` rồi thêm một dòng vào MESSAGES. tests/core/test_log_messages.py quét
     toàn bộ mã nguồn và FAIL nếu thiếu dòng, hoặc mã không phải snake_case.
 """
 
@@ -43,6 +43,7 @@ MESSAGES: dict[str, str] = {
     "news_article_enrich_failed": "Không lấy thêm được nội dung bài báo",
     "news_image_fetch_failed": "Không lấy được ảnh bài báo",
     "ops_job_failed": "Vận hành: một lượt chạy thất bại",
+    "ops_job_skipped_running": "Vận hành: lượt trước cùng tên chưa xong, bỏ qua lượt này",
     "press_web_page_failed": "Không lấy được trang Google Search kế tiếp, chỉ lật tiếp tin báo",
     "proxy_pool_created": "Đã tạo pool tài khoản + proxy",
     "proxy_pool_deleted": "Đã xoá pool, thành viên bị gỡ khỏi pool",
@@ -55,6 +56,7 @@ MESSAGES: dict[str, str] = {
     "proxy_settings_complete_failed": "Không ghi đủ khoá proxy_settings",
     "proxy_settings_completed": "Đã ghi đủ khoá vào proxy_settings",
     "proxy_settings_updated": "Đã cập nhật cài đặt proxy",
+    "scheduler_task_failed": "Scheduler: một việc nền kết thúc bằng lỗi",
     "scheduler_tick_failed": "Scheduler: một nhịp thất bại",
     "scheduler_tick_timeout": "Scheduler: một nhịp quá thời gian chờ",
     # AI
@@ -67,6 +69,7 @@ MESSAGES: dict[str, str] = {
     "ai_call_truncated_empty": "AI trả lời rỗng vì bị cắt (hết max_tokens)",
     "ai_job_failed": "Job AI thất bại",
     "ai_job_finished": "Job AI đã chạy xong",
+    "ai_job_lock_busy": "Job AI: tiến trình khác đang chạy, bỏ qua lượt này",
     "ai_provider_deleted": "Đã xoá nhà cung cấp AI",
     "ai_provider_load_failed": "Không đọc được cấu hình nhà cung cấp AI",
     "ai_provider_updated": "Đã cập nhật nhà cung cấp AI",

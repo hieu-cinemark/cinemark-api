@@ -18,6 +18,7 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from app.clients.databases.redis import REDIS_KEY_PREFIX, get_redis_client
 from app.clients.utils.kafka import publish_cookie_import_request, publish_restore_session_request
+from app.core.auth import websocket_subprotocol_key
 from app.core.errors import NoSavedSessionError, NotFoundError
 from app.core.logging import get_logger
 from app.schemas.scraper import ImportCookiesRequest, RestoreSessionRequest, TokenStatus, TriggerTokenRefreshResponse
@@ -113,8 +114,9 @@ def build_token_refresh_routes(router: APIRouter, platform: str) -> None:
 
     @router.websocket("/refresh-token/ws")
     async def refresh_token_ws(websocket: WebSocket) -> None:
-        """Làm mới `token_ws`."""
-        await websocket.accept()
+        """Làm mới `token_ws`. Client không gửi được header có thể truyền khoá qua subprotocol "x-api-key.<khoá>"."""
+        subprotocol = websocket_subprotocol_key(websocket.scope)[0]
+        await websocket.accept(subprotocol=subprotocol or None)
         await websocket.send_json(refresh_tracker.snapshot(platform))
         queue = refresh_tracker.subscribe(platform)
 

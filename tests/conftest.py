@@ -47,3 +47,19 @@ def _no_real_redis(monkeypatch):
         monkeypatch.setattr(_aioconn.AbstractConnection, "connect", _blocked, raising=False)
     except ImportError:
         pass
+
+
+@pytest.fixture(autouse=True)
+def _no_real_d1_http(request, monkeypatch):
+    """Không test nào được gọi HTTP API của Cloudflare D1 thật: `.env` máy dev có token thật nên một test quên mock từng có thể
+    đọc/ghi D1 production. Chặn ở `_get_http_client` (mọi query lẻ lẫn batch từ xa đều đi qua đó). Test đã mock client riêng (patch
+    `_get_http_client`/`_post_query`) vẫn ghi đè được fixture này; test thật sự cần client thật thì đánh dấu `@pytest.mark.real_d1_http`."""
+    if request.node.get_closest_marker("real_d1_http"):
+        return
+
+    from app.clients.databases import d1
+
+    async def _blocked(*args, **kwargs):
+        raise RuntimeError("Test gọi HTTP D1 thật - mock d1_query / d1_exec (hoặc đánh dấu @pytest.mark.real_d1_http).")
+
+    monkeypatch.setattr(d1, "_get_http_client", _blocked)

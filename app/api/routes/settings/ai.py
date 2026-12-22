@@ -237,17 +237,28 @@ async def list_ai_models(payload: AiModelsRequest) -> AiModelsOut:
     import httpx
 
     api_key = (payload.api_key or "").strip()
+    url = payload.base_url.strip().rstrip("/").removesuffix("/chat/completions")
 
     if not api_key and payload.key:
-        api_key = str((await ai_config_db.get_ai_provider(payload.key) or {}).get("api_key") or "")
+        saved = await ai_config_db.get_ai_provider(payload.key) or {}
+        api_key = str(saved.get("api_key") or "")
+
+        if api_key:
+            # Khoá đã lưu chỉ được gửi tới base_url đã lưu cùng nhà cung cấp, không bao giờ tới URL do người gọi tự đưa.
+            saved_url = str(saved.get("base_url") or "").strip().rstrip("/").removesuffix("/chat/completions")
+
+            if url and url != saved_url:
+                raise ValidationError(
+                    "The base URL differs from the saved provider's base URL - enter the API key to use a different URL",
+                    error_code="ai_models_base_url_mismatch",
+                )
+            url = saved_url
 
     if not api_key:
         raise ValidationError(
             "An API key is required (or choose a provider with a saved key) to list models",
             error_code="ai_models_key_required",
         )
-    url = payload.base_url.strip().rstrip("/")
-    url = url.removesuffix("/chat/completions")
 
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(15.0)) as client:

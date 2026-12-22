@@ -75,6 +75,7 @@ def is_organic(handle: str, tiers: dict[str, str]) -> bool:
 @dataclass
 class RollupRow:
     """Các giá trị tổng hợp cho một dòng thống kê bài viết."""
+
     movie_id: str
     platform: str
     organic: int

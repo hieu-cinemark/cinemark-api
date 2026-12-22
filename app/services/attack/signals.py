@@ -12,6 +12,7 @@ MAX_EVIDENCE = 10
 @dataclass
 class Signal:
     """Kết quả định lượng và dữ liệu giải thích của một tín hiệu."""
+
     key: str  # "spike" | "similar" | "accounts" | "spread" | "claims"
     fired: bool  # vượt ngưỡng
     strong: bool  # đủ mạnh để tự nâng trạng thái

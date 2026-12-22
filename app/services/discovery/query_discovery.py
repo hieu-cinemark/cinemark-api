@@ -27,6 +27,7 @@ from sqlalchemy import func, select
 
 from app.ai.domain.movie_context import cast_list, movie_context_block
 from app.ai.runtime import call_llm, parse_json_response
+from app.clients.databases.d1 import D1Unavailable, d1_strict
 from app.core.config import settings
 from app.core.constants import META_PLATFORMS as PLATFORMS
 from app.core.logging import get_logger
@@ -617,7 +618,11 @@ def _decided_keys(decisions: list[dict[str, Any]], recheck_before: str) -> set[t
 
 
 async def _load_decisions() -> list[dict[str, Any]]:
-    """Mọi quyết định đã ghi của nguồn "query" (cột cần cho việc loại câu đã xét)."""
+    """Mọi quyết định đã ghi của nguồn "query" (cột cần cho việc loại câu đã xét).
+
+    Raises:
+        D1Unavailable: không đọc được D1 - dừng lượt chạy, vì coi là "chưa có quyết định nào" sẽ hỏi AI lại mọi câu.
+    """
     decision_cols = decisions_table.c
     column_names = ("movie_id", "tag", "display", "status", "verdict", "confidence", "decided_at")
     selected_columns = []
@@ -625,7 +630,13 @@ async def _load_decisions() -> list[dict[str, Any]]:
     for column_name in column_names:
         selected_columns.append(decision_cols[column_name])
 
-    return await d1_exec(select(*selected_columns).where(decision_cols.source == "query"), quiet=True) or []
+    with d1_strict():
+        rows = await d1_exec(select(*selected_columns).where(decision_cols.source == "query"), quiet=True)
+
+    if rows is None:
+        raise D1Unavailable("query_discovery_decisions_read_failed")
+
+    return rows
 
 
 def _generate_for_ids(movies: list[dict[str, Any]], now: datetime, movie_id: str | None) -> set[str]:

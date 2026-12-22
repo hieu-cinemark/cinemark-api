@@ -72,6 +72,7 @@ def image_url(value: str, base: str) -> str | None:
 
 class HeadImages(HTMLParser):
     """Các thông tin ảnh tìm được trong phần đầu của trang tin."""
+
     def __init__(self):
         """Khởi tạo `HeadImages`."""
         super().__init__(convert_charrefs=True)
