@@ -778,7 +778,11 @@ def _final_relevance(
     # Tên phim là cụm từ thông dụng (settings.common_phrase_movie_slugs): bài chỉ chứa cụm từ theo nghĩa thường thì lưu ẩn.
     is_common_phrase_movie = movie.get("slug") in settings.common_phrase_movies
 
-    if ai_relevant and is_common_phrase_movie and not common_phrase_reason(draft.get("content"), movie):
+    if (
+        ai_relevant
+        and is_common_phrase_movie
+        and not common_phrase_reason(draft.get("content"), movie, settings.common_phrase_terms_for(movie.get("slug")))
+    ):
         ai_relevant, relevance_label, context = False, "uncertain", "common_phrase_no_context"
 
     return ai_relevant, relevance_label, context

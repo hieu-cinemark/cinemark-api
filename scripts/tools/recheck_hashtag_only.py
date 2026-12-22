@@ -607,7 +607,9 @@ def promote_decision(
     if not relevant or new_label != "related":
         return False, None
 
-    if slug in settings.common_phrase_movies and not common_phrase_reason(content, movie):
+    if slug in settings.common_phrase_movies and not common_phrase_reason(
+        content, movie, settings.common_phrase_terms_for(slug)
+    ):
         return False, None
 
     return True, context or kept_by or "promoted"

@@ -6,6 +6,8 @@ import re
 import unicodedata
 from functools import lru_cache
 
+from app.core.text import contains_compact, words_contain_compact  # noqa: F401  (re-export cho các luật liên quan)
+
 _STRIP_RE = re.compile(r"(?:#|@)\S+|https?://\S+|www\.\S+")
 
 _WORD_RE = re.compile(r"[^\W\d_]+", re.UNICODE)

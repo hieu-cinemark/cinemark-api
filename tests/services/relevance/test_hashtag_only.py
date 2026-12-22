@@ -19,7 +19,6 @@ HIDE_CAPTIONS = [
     "Tóc Tiên hú hồn trước mối tình thanh mai trúc mã của Thạch Thảo #MeowEntertainment #Tiktokgiaitri #MeMin",
     "Dữ dữ #minhhang #nhatkimanh #rimathanhvy #showbiznhatbao #memin",
     "Vòng quanh sô-cô-la @e1k58 kawaii nhất ptcnn~~ @Minh Hằng #🍫 #memin #viral #fyp #chinese",
-    "Mỡ nhờ được dòi nà mẹ 😆 #MinhHang #happynewyear2025",
     "Công chúa của mẹ Min Phuong Min #phươngmin #memin",
     "#gatosgraciosos #doblajegatuno #cat #humorgatos #gatos #memin #acido #humor #pet",
 ]
@@ -28,6 +27,8 @@ HIDE_CAPTIONS = [
 NO_MENTION_CAPTIONS = [
     "Nghe bảo đoàn phim đã nuôi 300 người trong 10 ngày để cook ra mấy cảnh này:",
     "Chuẩn bị xách chân chạy cinetour 🏃 Có thể là lắc đầu t ra được thoại phim luôn",
+    # "mẹ" + "#MinhHang" từng khớp từ khoá "Mẹ Mìn" vì ghép dính ("memin|hang"); giờ phải theo ranh giới từ (22/12/2026).
+    "Mỡ nhờ được dòi nà mẹ 😆 #MinhHang #happynewyear2025",
 ]
 
 # Có hashtag đặc trưng của phim (#phimMeMin, #meminmovie, #GiaoKeoVoiQuy): giữ dù phần chữ không nhắc phim.

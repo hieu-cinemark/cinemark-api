@@ -34,11 +34,13 @@ from app.services.relevance.release_window import (
 )
 from app.services.relevance.text_rules import (
     _VI_CHARS,
+    contains_compact,
     contains_phrase,
     extract_hashtags,
     normalize_title,
     number_variants,
     squash,
+    words_contain_compact,
 )
 
 
@@ -50,14 +52,14 @@ def mentions_other_film(
     None. Bỏ qua tên ngắn hoặc lồng nhau: tên một-hai chữ như "Anh Hùng"/"Loạn Thế" là
     cụm từ thường ngày, còn "Út Lan" với "Út Lan 2" sẽ khớp lẫn nhau."""
     text = normalize_title(content)
-    squashed = text.replace(" ", "")
+    tags = extract_hashtags(content)
     own = normalize_title(movie_title)
     kw = normalize_title((keyword or "").lstrip("#"))
 
-    if contains_phrase(text, own) or (own and own.replace(" ", "") in squashed):
+    if contains_phrase(text, own) or (own and contains_compact(text, squash(own), tags)):
         return None
 
-    if kw and (contains_phrase(text, kw) or kw.replace(" ", "") in squashed):
+    if kw and (contains_phrase(text, kw) or contains_compact(text, squash(kw), tags)):
         return None
 
     for title in other_titles:
@@ -66,7 +68,7 @@ def mentions_other_film(
         if len(other.split()) < 3 or not own or other in own or own in other:
             continue
 
-        if contains_phrase(text, other) or other.replace(" ", "") in squashed:
+        if contains_phrase(text, other) or contains_compact(text, squash(other), tags):
             return title
 
     return None
@@ -246,12 +248,13 @@ def film_context_reason(
 
     if not title:
         return fallback_hashtag
-    squashed_text = squash(text)
 
-    if not (contains_phrase(text, title) or squash(title) in squashed_text):
+    if not (contains_phrase(text, title) or contains_compact(text, squash(title), tags)):
         return fallback_hashtag
 
-    if any(squash(prefix + title) in squashed_text for prefix in ("phim ", "dien anh ", "movie ", "film ")):
+    if any(
+        contains_compact(text, squash(prefix + title), tags) for prefix in ("phim ", "dien anh ", "movie ", "film ")
+    ):
         return "phim_title"
     tokens = text.split()
 
@@ -276,7 +279,8 @@ def film_context_reason(
 # hoa mọi chữ ("Mường Khương Trên Con Đường Mới").
 _COMMON_PHRASE_FILM_WORD_RE = re.compile(
     r"\b(phim|rap|trailer|teaser|khoi chieu|dien anh|man anh|suat chieu|review|hau truong|poster|dao dien|dien vien|"
-    r"nhan vat|vai dien|ra rap|movie|cinema|kiem duyet|t18|t16|t13|showbiz)\b"
+    r"nhan vat|vai dien|ra rap|movie|cinema|kiem duyet|t18|t16|t13|showbiz|"
+    r"casting|khai may|cung may|thu vai|vao vai|nhap vai|hop vai|dong vai|vai chinh|vai nu|vai nam|ung vien|dan cast)\b"
 )
 
 
@@ -287,16 +291,96 @@ def _proper_title(content: str | None, title: str | None) -> bool:
     return bool(name) and (name in raw or name.upper() in raw)
 
 
-def common_phrase_reason(content: str | None, movie: dict | None) -> str | None:
-    """Lý do bài nói về đúng phim có tên là cụm từ thông dụng, hoặc None (bài dùng cụm từ theo nghĩa thường)."""
+# Từ chỉ địa danh / bất động sản đứng ngay trước tên phim ("huyện Đất Đỏ", "Bãi Đất Đỏ", "KCN Đất Đỏ") và từ rao bán đất: bài như vậy
+# dùng tên phim theo nghĩa địa danh. "dự án" nằm trong STRONG_FILM_PHRASES nên "dự án khu đô thị Bãi Đất Đỏ" lọt strong_near_title.
+_PLACE_PREFIX_WORDS = r"(?:huyen|thi tran|tt|xa|bai|kcn|vung|mien|khu|dan cu|trung tam|quan|duong|phuong|thon|ap)"
+_REAL_ESTATE_RE = re.compile(r"\b(?:ban dat|mat tien|tho cu|so do|bat dong san|bds|kdt|kcn|khu cong nghiep|apec)\b")
+# Lý do yếu: chỉ dựa vào từ vựng điện ảnh chung quanh tên, nên bài địa danh/bất động sản không được giữ bằng chúng.
+_WEAK_COMMON_PHRASE_REASONS = ("strong_near_title", "quoted_title", "proper_title_film_word", "title_hashtag_film_word")
+
+
+# Bài hát / cải lương / bài văn học sinh dùng tên phim làm tên tác phẩm ("Bài ca Đất Đỏ", "Tình Đất Đỏ Miền Đông"); ghi chú đạo diễn,
+# diễn viên, dự án trong phần mô tả khiến chúng lọt strong_near_title. Không dùng _MUSIC_PHRASES: có "rap" (= "rạp" bỏ dấu).
+_NON_FILM_WORK_PHRASES = (
+    "cai luong",
+    "sang tac",
+    "pho nhac",
+    "nhac loi",
+    "bai ca",
+    "provided to youtube",
+    "khoa hoc xa hoi",
+)
+
+
+def _place_usage(content: str | None, title: str | None) -> bool:
+    """Bài dùng tên phim theo nghĩa địa danh / bất động sản / tên bài hát-cải lương (chỉ để loại các lý do yếu).
+
+    Args:
+        content: Nội dung bài.
+        title: Tên phim.
+    """
+
+    folded = normalize_title(content)
+    name = normalize_title(title)
+
+    if not name:
+        return False
+
+    if any(contains_phrase(folded, phrase) for phrase in _NON_FILM_WORK_PHRASES):
+        return True
+
+    if re.search(r"\b" + _PLACE_PREFIX_WORDS + r"\s+" + re.escape(name) + r"\b", folded):
+        return True
+
+    return bool(_REAL_ESTATE_RE.search(folded))
+
+
+def common_phrase_reason(content: str | None, movie: dict | None, context_terms: Iterable[str] = ()) -> str | None:
+    """Lý do bài nói về đúng phim có tên là cụm từ thông dụng, hoặc None (bài dùng cụm từ theo nghĩa thường).
+
+    Args:
+        content: Nội dung bài.
+        movie: Phim đích (title, cast, director, keywords...).
+        context_terms: Cụm đặc trưng của phim (đã bỏ dấu, vd. "vo thi sau" cho "Đất Đỏ", settings.common_phrase_context_terms):
+            bài có hashtag đúng tên phim (#DatDo) hoặc tên phim trong ngoặc kép VÀ có một cụm này là bài của phim.
+    """
     movie = movie or {}
     reason = film_context_reason(content, movie, allow_title_hashtag=True, allow_names=True)
 
+    place_usage = _place_usage(content, movie.get("title"))
+
     if reason:
+        if place_usage and reason in _WEAK_COMMON_PHRASE_REASONS:
+            return None
+
         return reason
 
-    if _proper_title(content, movie.get("title")) and _COMMON_PHRASE_FILM_WORD_RE.search(normalize_title(content)):
+    # Các tín hiệu bên dưới đều yếu (từ vựng điện ảnh chung quanh tên): bài địa danh / bất động sản không được giữ bằng chúng.
+    if place_usage:
+        return None
+
+    has_film_word = bool(_COMMON_PHRASE_FILM_WORD_RE.search(normalize_title(content)))
+
+    if has_film_word and _proper_title(content, movie.get("title")):
         return "proper_title_film_word"
+
+    # 22/12/2026: hashtag đúng bằng tên phim (#DatDo) - tên ngắn nên film_context_reason không tin hashtag một mình
+    # (_distinctive_title) - đi kèm một từ về phim (casting, khai máy, vai, phim...) thì đủ.
+    title_tag = squash(normalize_title(movie.get("title")))
+    tags = extract_hashtags(content)
+
+    if has_film_word and title_tag and title_tag in tags:
+        return "title_hashtag_film_word"
+
+    folded = normalize_title(content)
+    has_context_term = any(contains_phrase(folded, term) or squash(term) in tags for term in context_terms if term)
+
+    if (
+        has_context_term
+        and title_tag
+        and (title_tag in tags or _quoted_title(content, normalize_title(movie.get("title"))))
+    ):
+        return "title_context_term"
 
     return None
 
@@ -427,9 +511,9 @@ def mentions_full_title(content: str | None, title: str | None) -> bool:
     # So theo từng từ trước: khi dính liền chữ, số phần phim dính vào số đứng sau ("chị chị em em 3 - 6/10" -> "...em36").
     if len(words) >= FULL_TITLE_MIN_WORDS and contains_phrase(spaced, " ".join(words)):
         return True
-    text = squash(spaced)
+    tags = extract_hashtags(content)
 
-    if any(re.search(re.escape(squash(variant)) + r"(?!\d)", text) for variant in full_title_variants(title)):
+    if any(contains_compact(spaced, squash(variant), tags) for variant in full_title_variants(title)):
         return True
 
     # Số đếm viết bằng chữ ("chị chị em em ba"): phải khớp nguyên cụm, không so viết liền ("#chichiemem #bayngotngao").
@@ -454,28 +538,29 @@ def mentions_keyword_or_title(content: str | None, keywords: Iterable[str | None
     Cổng đầu tiên của ingest, trước AI: ngày 2026-10-05 tìm kiếm Facebook trả về bài bàn về
     một phim truyền hình khác (không có chữ nào của "Người Được Chọn") và AI vẫn gán
     "related" 0,65-0,72. Không chứa từ khoá lẫn tên phim thì loại luôn, không tốn lời gọi AI."""
-    text = squash(normalize_title(content))
+    spaced = normalize_title(content)
+    text = squash(spaced)
 
     if not text:
         return False
+    # Tên tài khoản @ (@meminmovie) viết dính liền như hashtag: vẫn là dấu hiệu nhắc phim.
+    tags = extract_hashtags(content) | _mention_handles(content)
 
     for keyword in keywords:
         parts = [squash(normalize_title(part)) for part in (keyword or "").split("+")]
         parts = [part for part in parts if part]
 
-        if parts and all(part in text for part in parts):
+        if parts and all(contains_compact(spaced, part, tags) for part in parts):
             return True
     folded_title = squash(normalize_title(title))
 
     if not folded_title:
         return False
 
-    if folded_title in text:
+    if contains_compact(spaced, folded_title, tags):
         return True
 
     # Biến thể số đếm: chỉ khớp nguyên cụm từ / nguyên hashtag, riêng dạng chữ số của tên từ ba chữ so viết liền được.
-    spaced = normalize_title(content)
-    tags = extract_hashtags(content)
 
     for variant in number_variants(title):
         if _variant_matches(spaced, text, tags, normalize_title(variant)):
@@ -715,6 +800,24 @@ def _squash_keep_accents(text: str) -> str:
     return re.sub(r"[\W_]+", "", unicodedata.normalize("NFC", text).lower())
 
 
+def _contains_compact_accented(plain: str, name: str) -> bool:
+    """Như contains_compact nhưng GIỮ dấu tiếng Việt và không có hashtag (phần chữ đã bỏ hashtag): các từ liên tiếp của
+    `plain` ghép lại đúng bằng `name` viết liền, đầu và cuối đúng ranh giới từ ("đạt đỏ" không khớp "Đất Đỏ").
+
+    Args:
+        plain: Phần chữ của bài (plain_text_without_hashtags).
+        name: Tên phim / từ khoá cần tìm.
+    """
+
+    compact = _squash_keep_accents(name)
+
+    if not compact:
+        return False
+    words = [_squash_keep_accents(word) for word in re.findall(r"[^\W_]+", unicodedata.normalize("NFC", plain))]
+
+    return words_contain_compact([word for word in words if word], compact)
+
+
 def _plain_mentions_name(plain: str, name: str | None) -> bool:
     """Phần chữ có chứa `name` (tên phim hoặc từ khoá, nối bằng "+" thì cần đủ mọi phần). Khớp theo dạng viết liền: có dấu
     thì phải đúng dấu; phần chữ hoàn toàn không có dấu tiếng Việt (gõ không dấu) thì so theo dạng bỏ dấu."""
@@ -726,9 +829,9 @@ def _plain_mentions_name(plain: str, name: str | None) -> bool:
 
     for part in parts:
         if has_accents:
-            matched = _squash_keep_accents(part) in _squash_keep_accents(plain)
+            matched = _contains_compact_accented(plain, part)
         else:
-            matched = squash(normalize_title(part)) in squash(normalize_title(plain))
+            matched = contains_compact(normalize_title(plain), squash(normalize_title(part)))
 
         # Số đếm viết bằng chữ hay chữ số tương đương ("thứ ba" = "thứ 3"): khớp nguyên cụm từ; dạng chữ số của tên từ ba chữ
         # trở lên so viết liền được, dạng chữ không (viết liền dễ dính sang chữ kế bên: "em em ba" trong "em em bao").

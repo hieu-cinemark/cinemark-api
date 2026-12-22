@@ -9,7 +9,7 @@ import re
 import unicodedata
 
 from app.core.logging import get_logger
-from app.core.text import fold_vietnamese
+from app.core.text import contains_compact, fold_vietnamese
 
 logger = get_logger(__name__)
 
@@ -41,15 +41,24 @@ def post_mentions_movie(content: str | None, title: str | None) -> bool:
 
 def _fold_for_keyword_match(text: str) -> str:
     """Chuyển chữ thường, bỏ dấu tiếng Việt, bỏ khoảng trắng - chuyển từ
-    foldForKeywordMatch() trong src/lib/keyword-match.ts của cinemark-scraper để bài
-    ingest ở đây tính keyword_match giống với các bài khác trong cùng bảng, bất kể nền
-    tảng nào crawl.
+    foldForKeywordMatch() trong src/lib/keyword-match.ts của cinemark-scraper. Dạng này chỉ còn dùng để so TOKEN HASHTAG
+    nguyên vẹn (movie_hashtag_present); khớp từ khoá trong nội dung dùng _spaced_fold bên dưới để tôn trọng ranh giới từ.
 
     Args:
         text: Văn bản đầu vào.
     """
 
     return re.sub(r"\s+", "", fold_vietnamese(text))
+
+
+def _spaced_fold(text: str) -> str:
+    """Chữ thường, bỏ dấu tiếng Việt, mọi ký tự không phải chữ/số thành một dấu cách (các từ còn nguyên ranh giới).
+
+    Args:
+        text: Văn bản đầu vào.
+    """
+
+    return re.sub(r"[^a-z0-9]+", " ", fold_vietnamese(text).replace("đ", "d")).strip()
 
 
 def _keyword_match_parts(keyword: str) -> list[str]:
@@ -69,7 +78,8 @@ def _keyword_match_parts(keyword: str) -> list[str]:
 
 
 def contains_keyword(content: str | None, keyword: str | None) -> bool:
-    """Kiểm tra keyword_match theo chuỗi con chính xác. Để public (không chỉ là phương án
+    """Kiểm tra keyword_match: cụm từ khoá phải khớp theo RANH GIỚI TỪ (trước 22/12/2026 là chuỗi con trên văn bản đã bỏ
+    khoảng trắng nên "đạt doanh" khớp "Đất Đỏ"); hashtag viết liền (#datdo, #phimdatdo) vẫn khớp qua token hashtag. Để public (không chỉ là phương án
     dự phòng riêng của persist_post) để chỗ gọi - xem handle_post trong
     app/workers/ingest_consumer/main.py - có thể kiểm tra lối khớp rẻ/miễn phí này trước
     và chỉ tốn một lời gọi AI (xem app/ai/tasks/posts/post_relevance.py) cho những bài nó
@@ -77,16 +87,24 @@ def contains_keyword(content: str | None, keyword: str | None) -> bool:
 
     if not content or not keyword:
         return False
-    haystack = _fold_for_keyword_match(content)
+    haystack = _spaced_fold(content)
+    hashtags = {re.sub(r"[\W_]+", "", _fold_for_keyword_match(tag)) for tag in re.findall(r"#(\w+)", content)}
     parts = _keyword_match_parts(keyword)
 
     if not parts:
         return False
 
     for part in parts:
-        needle = _fold_for_keyword_match(part)
+        compact = re.sub(r"[\W_]+", "", _fold_for_keyword_match(part))
 
-        if not needle or needle not in haystack:
+        if not compact:
+            return False
+
+        # Từ khoá dạng hashtag (#PhimDatDo) chỉ khớp một hashtag trong bài, không khớp chữ thường - như trước 22/12/2026.
+        if part.strip().startswith("#"):
+            if not any(compact in tag for tag in hashtags):
+                return False
+        elif not contains_compact(haystack, compact, hashtags):
             return False
 
     return True

@@ -27,7 +27,12 @@ class RelevanceSettings(BaseModel):
     # 02/12/2026 - tên phim là cụm từ dùng hằng ngày ("trên con đường mới": chúc tốt nghiệp, đường giao thông, bài giảng): bài chỉ
     # được tính là của phim khi có tín hiệu phim (relevance_rules.common_phrase_reason) - nhẹ hơn strict: hashtag phim / tên diễn
     # viên vẫn đủ. Đo trên 2.016 bài của Trên Con Đường Mới: 2/238 bài rác lọt, ẩn thêm 52 bài phần lớn cũng là rác.
-    common_phrase_movie_slugs: str = "tren-con-duong-moi"
+    # 22/12/2026 thêm dat-do: "Đất Đỏ" là tên huyện (Bà Rịa - Vũng Tàu), "Bãi Đất Đỏ" (Phú Quốc), bất động sản, bài hát/cải lương.
+    common_phrase_movie_slugs: str = "tren-con-duong-moi,dat-do"
+    # Cụm đặc trưng riêng của phim thuộc common_phrase_movie_slugs (không dấu), dạng "slug=cụm 1|cụm 2;slug2=...". Bài có hashtag
+    # đúng tên phim (#DatDo) hoặc tên phim trong ngoặc kép + một cụm này thì tính là của phim: "Đất Đỏ" là phim về Võ Thị Sáu,
+    # bài #datdo #vothisau là clip casting/tin phim dù caption không nói chữ "phim".
+    common_phrase_context_terms: str = "dat-do=vo thi sau"
     ambiguous_title_movie_slugs: str = (
         "nguoi-duoc-chon,cong-tru-nhan-chia,nguoi-me-xau,hoang-hau-cuoi-cung,bo-sua-bay,yeu-sai-yeu-lai,"
         "con-mat-thu-ba,chuyen-di-nho-doi,me-min-giao-keo-voi-quy"
@@ -61,6 +66,17 @@ class RelevanceSettings(BaseModel):
         """Tập slug phim có tên là cụm từ thông dụng (common_phrase_movie_slugs đã tách)."""
 
         return frozenset(slug.strip() for slug in self.common_phrase_movie_slugs.split(",") if slug.strip())
+
+    def common_phrase_terms_for(self, slug: str | None) -> tuple[str, ...]:
+        """Cụm đặc trưng của phim trong common_phrase_context_terms (rỗng khi phim không được khai báo)."""
+
+        for entry in self.common_phrase_context_terms.split(";"):
+            name, _, terms = entry.partition("=")
+
+            if name.strip() == slug:
+                return tuple(term.strip() for term in terms.split("|") if term.strip())
+
+        return ()
 
     def is_strict_movie(self, slug: str | None, platform: str | None) -> bool:
         """Phim "chặt" (cần tín hiệu gắn đúng phim mới hiện): mọi nền tảng, hoặc chỉ YouTube (youtube_strict_movie_slugs).

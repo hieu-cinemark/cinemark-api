@@ -522,7 +522,15 @@
     },
     "common_phrase_movie_slugs": {
       "annotation": "<class 'str'>",
-      "default": "'tren-con-duong-moi'",
+      "default": "'tren-con-duong-moi,dat-do'",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "common_phrase_context_terms": {
+      "annotation": "<class 'str'>",
+      "default": "'dat-do=vo thi sau'",
       "default_factory": "None",
       "required": false,
       "alias": null,
@@ -1155,6 +1163,7 @@
   "members": {
     "ambiguous_title_movies": "property",
     "common_phrase_movies": "property",
+    "common_phrase_terms_for": "method",
     "copy": "method",
     "cors_origins_list": "property",
     "dict": "method",
