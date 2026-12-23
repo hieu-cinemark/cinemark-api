@@ -10,6 +10,7 @@ from app.core.logging import get_logger
 from app.core.time import now_vn
 from app.domain.rollup import helper
 from app.domain.rollup.constant import NIGHTLY_HOUR
+from app.services.accounts import public_proxy_check
 from app.services.ops import health_checks, ops_alerts
 from app.services.stats.reconcile import reconcile_recent_days
 from app.services.stats.rollup.comments import comment_rollup
@@ -67,12 +68,29 @@ async def ops_alerts_tick() -> None:
         spawn(_guarded("ops_alerts", ops_alerts.run_checks))
 
 
+# Chống gửi lặp cảnh báo proxy công khai: mỗi tập vấn đề tối đa một lần / 6 giờ; kiểm tra mỗi giờ.
+_PUBLIC_PROXY_ALERT_SECONDS = 6 * 3600
+
+
+async def _check_public_proxies() -> None:
+    problems = await public_proxy_check.current_problems()
+
+    if not problems:
+        return
+
+    if await claim(f"public_proxy_alert:{public_proxy_check.problem_signature(problems)}", _PUBLIC_PROXY_ALERT_SECONDS):
+        await public_proxy_check.alert(problems)
+
+
 async def health_checks_tick() -> None:
-    """Sức khoẻ tài khoản mỗi 6 giờ + sản lượng bất thường mỗi ngày (health_checks)."""
+    """Sức khoẻ tài khoản mỗi 6 giờ + proxy công khai mỗi giờ + sản lượng bất thường mỗi ngày (health_checks)."""
     now = datetime.now(UTC)
 
     if await claim(f"account_health:{now:%Y-%m-%d}:{now.hour // 6}", 7 * 3600):
         spawn(_guarded("account_health_check", health_checks.check_account_health))
+
+    if await claim(f"public_proxy_check:{now:%Y-%m-%d}:{now.hour}", 3600):
+        spawn(_guarded("public_proxy_check", _check_public_proxies))
 
     now_local = now_vn()
 

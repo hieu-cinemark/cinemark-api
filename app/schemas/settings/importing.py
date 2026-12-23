@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from typing import Any
 
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, field_validator
 
 from app.core.constants import ImportTarget
 from app.schemas.settings.accounts import _clean_pool_id
+from app.schemas.settings.proxy import ProxySettingWarning
 
 # Import tài khoản/proxy có AI hỗ trợ - xem app/ai/tasks/import_parser.py
 
@@ -40,3 +41,5 @@ class ImportCommitResponse(BaseModel):
     created: int
     failed: int
     without_pool: int
+    # Cảnh báo proxy công khai trong cài đặt sau khi nhập (chỉ khi nhập proxy); không bao giờ làm hỏng việc nhập.
+    warnings: list[ProxySettingWarning] = Field(default_factory=list)

@@ -209,10 +209,20 @@ class ProxySettings(BaseModel):
     youtube_transcript_concurrency: int = Field(default=2, ge=1, le=20)
 
 
+# Một cảnh báo về proxy công khai mà cài đặt đang trỏ tới (xem services/accounts/public_proxy_check.py). Không chứa thông tin đăng nhập.
+class ProxySettingWarning(BaseModel):
+    key: str
+    proxy_id: int
+    # missing | disabled | wrong_platform | shared_with_meta
+    code: str
+    message: str
+
+
 class ProxySettingsOut(BaseModel):
     values: ProxySettings
     defaults: ProxySettings
     updated_at: datetime | None = None
+    warnings: list[ProxySettingWarning] = Field(default_factory=list)
 
 
 # Cấu hình của nguồn proxy trả về cho trang cài đặt.

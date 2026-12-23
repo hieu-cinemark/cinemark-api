@@ -1522,6 +1522,36 @@
   "ImportCommitResponse": {
     "kind": "model",
     "schema": {
+      "$defs": {
+        "ProxySettingWarning": {
+          "properties": {
+            "key": {
+              "title": "Key",
+              "type": "string"
+            },
+            "proxy_id": {
+              "title": "Proxy Id",
+              "type": "integer"
+            },
+            "code": {
+              "title": "Code",
+              "type": "string"
+            },
+            "message": {
+              "title": "Message",
+              "type": "string"
+            }
+          },
+          "required": [
+            "key",
+            "proxy_id",
+            "code",
+            "message"
+          ],
+          "title": "ProxySettingWarning",
+          "type": "object"
+        }
+      },
       "properties": {
         "created": {
           "title": "Created",
@@ -1534,6 +1564,13 @@
         "without_pool": {
           "title": "Without Pool",
           "type": "integer"
+        },
+        "warnings": {
+          "items": {
+            "$ref": "#/$defs/ProxySettingWarning"
+          },
+          "title": "Warnings",
+          "type": "array"
         }
       },
       "required": [
@@ -2206,6 +2243,39 @@
         "api_url"
       ],
       "title": "ProxyProviderUpdate",
+      "type": "object"
+    },
+    "field_validators": [],
+    "model_validators": []
+  },
+  "ProxySettingWarning": {
+    "kind": "model",
+    "schema": {
+      "properties": {
+        "key": {
+          "title": "Key",
+          "type": "string"
+        },
+        "proxy_id": {
+          "title": "Proxy Id",
+          "type": "integer"
+        },
+        "code": {
+          "title": "Code",
+          "type": "string"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "proxy_id",
+        "code",
+        "message"
+      ],
+      "title": "ProxySettingWarning",
       "type": "object"
     },
     "field_validators": [],
@@ -3109,6 +3179,34 @@
     "kind": "model",
     "schema": {
       "$defs": {
+        "ProxySettingWarning": {
+          "properties": {
+            "key": {
+              "title": "Key",
+              "type": "string"
+            },
+            "proxy_id": {
+              "title": "Proxy Id",
+              "type": "integer"
+            },
+            "code": {
+              "title": "Code",
+              "type": "string"
+            },
+            "message": {
+              "title": "Message",
+              "type": "string"
+            }
+          },
+          "required": [
+            "key",
+            "proxy_id",
+            "code",
+            "message"
+          ],
+          "title": "ProxySettingWarning",
+          "type": "object"
+        },
         "ProxySettings": {
           "description": "Mọi cài đặt cào chỉnh được từ dashboard (bảng `proxy_settings`): circuit-breaker proxy, health check, API xoay\nIP, backoff khi hết proxy, TikTok synthetic, số làn/độ sâu cào... Spider-hub đọc lại trong vòng một phút nên\nkhông cần restart. Thêm khoá mới thì phải thêm cả mặc định ở `social_crawler/db/proxy_settings.py` của\nspider-hub.",
           "properties": {
@@ -4018,6 +4116,13 @@
           ],
           "default": null,
           "title": "Updated At"
+        },
+        "warnings": {
+          "items": {
+            "$ref": "#/$defs/ProxySettingWarning"
+          },
+          "title": "Warnings",
+          "type": "array"
         }
       },
       "required": [

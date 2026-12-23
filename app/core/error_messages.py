@@ -387,6 +387,10 @@ ERROR_CATALOG: dict[str, dict[str, str]] = {
         "vi": "Khoá nhà cung cấp phải gồm 1-64 ký tự a-z, 0-9, _.",
         "en": "provider key must be 1-64 chars of a-z, 0-9, _",
     },
+    "proxy_in_use_by_settings": {
+        "vi": "Proxy {proxy_id} đang được cài đặt proxy dùng ({keys}). Hãy đổi cài đặt sang proxy khác trước khi xoá.",
+        "en": "Proxy {proxy_id} is still referenced by proxy settings ({keys}) - point them elsewhere before deleting",
+    },
     "proxy_not_found": {
         "vi": "Không tìm thấy proxy {proxy_id}.",
         "en": "Proxy {proxy_id} not found",
@@ -422,6 +426,10 @@ ERROR_CATALOG: dict[str, dict[str, str]] = {
     "proxy_provider_tiktok_synthetic": {
         "vi": "Nhà cung cấp {key} đang là tiktok_synthetic_provider, hãy trỏ sang nơi khác trước.",
         "en": "Provider {key} is the tiktok_synthetic_provider - point it elsewhere first",
+    },
+    "proxy_settings_public_proxy_invalid": {
+        "vi": "Proxy công khai không hợp lệ: {problems}. Chọn proxy nền tảng public đang tồn tại và không dùng chung địa chỉ với proxy facebook/threads.",
+        "en": "Invalid public proxy: {problems}. Use an existing public-platform proxy that does not share its address with a facebook/threads proxy",
     },
     "warmup_queue_failed": {
         "vi": "Không xếp được lượt làm nóng phiên vào hàng đợi.",

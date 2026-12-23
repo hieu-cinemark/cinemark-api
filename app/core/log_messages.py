@@ -56,6 +56,8 @@ MESSAGES: dict[str, str] = {
     "proxy_settings_complete_failed": "Không ghi đủ khoá proxy_settings",
     "proxy_settings_completed": "Đã ghi đủ khoá vào proxy_settings",
     "proxy_settings_updated": "Đã cập nhật cài đặt proxy",
+    "public_proxy_check_failed": "Không kiểm tra được proxy công khai trong cài đặt, bỏ qua lượt này",
+    "public_proxy_settings_invalid": "Cài đặt proxy công khai trỏ tới proxy không dùng được",
     "scheduler_task_failed": "Scheduler: một việc nền kết thúc bằng lỗi",
     "scheduler_tick_failed": "Scheduler: một nhịp thất bại",
     "scheduler_tick_timeout": "Scheduler: một nhịp quá thời gian chờ",

@@ -18,7 +18,7 @@ from app.clients.databases.redis import REDIS_KEY_PREFIX, get_redis_client
 from app.clients.utils.kafka import publish_nurture_request, publish_tiktok_identity_reset
 from app.core.constants import MANUAL_NURTURE_PLATFORMS as _NURTURE_PLATFORMS
 from app.core.constants import META_PLATFORMS
-from app.core.errors import NotFoundError, UpstreamError, ValidationError
+from app.core.errors import ConflictError, NotFoundError, UpstreamError, ValidationError
 from app.core.logging import get_logger
 from app.repositories.d1.config import d1_accounts as accounts_db
 from app.repositories.d1.config import d1_ops as config_ops
@@ -46,10 +46,12 @@ from app.schemas.settings import (
     ProxyProviderUpdate,
     ProxySettings,
     ProxySettingsOut,
+    ProxySettingWarning,
     ProxyUpdate,
     TotpCodeResponse,
     parse_run_times,
 )
+from app.services.accounts import public_proxy_check
 from app.services.accounts.account_health import evaluate_account_health
 from app.services.accounts.config_db import proxy_settings as proxy_settings_db
 from app.services.accounts.platform_token import account_key as _account_key
@@ -419,16 +421,36 @@ async def delete_proxy(proxy_id: int) -> dict[str, bool]:
     Args:
         proxy_id: Mã định danh proxy.
     """
+    # Proxy còn được cài đặt proxy công khai trỏ tới thì từ chối (409) - xoá sẽ làm spider-hub giữ hàng đợi bình luận mà không ai biết.
+    keys = await public_proxy_check.settings_referencing(proxy_id)
+
+    if keys:
+        raise ConflictError(
+            f"Proxy {proxy_id} is still referenced by proxy settings: {', '.join(keys)}",
+            error_code="proxy_in_use_by_settings",
+            params={"proxy_id": proxy_id, "keys": ", ".join(keys)},
+        )
     await accounts_db.delete_proxy(proxy_id)
 
     return {"ok": True}
 
 
-def _proxy_settings_out(row: dict) -> ProxySettingsOut:
+async def _proxy_settings_out(row: dict) -> ProxySettingsOut:
     settings = row.get("settings") if isinstance(row.get("settings"), dict) else {}
     merged = proxy_settings_db.merge_proxy_settings(settings)
 
-    return ProxySettingsOut(values=ProxySettings(**merged), defaults=ProxySettings(), updated_at=row.get("updated_at"))
+    try:
+        problems = await public_proxy_check.current_problems(settings)
+    except Exception as exc:  # noqa: BLE001 - không đọc được danh sách proxy thì vẫn trả cài đặt, chỉ thiếu cảnh báo
+        logger.warning("public_proxy_check_failed", error=exc)
+        problems = []
+
+    return ProxySettingsOut(
+        values=ProxySettings(**merged),
+        defaults=ProxySettings(),
+        updated_at=row.get("updated_at"),
+        warnings=[ProxySettingWarning(**problem) for problem in problems],
+    )
 
 
 @router.get("/proxy", response_model=ProxySettingsOut)
@@ -437,7 +459,7 @@ async def get_proxy_settings() -> ProxySettingsOut:
     check, nhịp gọi API của nhà cung cấp, backoff khi xếp hàng lại, số lần thử danh tính
     synthetic của TikTok)."""
 
-    return _proxy_settings_out(await proxy_settings_db.get_proxy_settings())
+    return await _proxy_settings_out(await proxy_settings_db.get_proxy_settings())
 
 
 @router.put("/proxy", response_model=ProxySettingsOut)
@@ -457,10 +479,19 @@ async def set_proxy_settings(payload: ProxySettings) -> ProxySettingsOut:
             "exhausted_backoff_base_seconds must not exceed exhausted_backoff_max_seconds",
             error_code="backoff_range_invalid",
         )
+    # Proxy công khai phải tồn tại và không dùng chung địa chỉ với proxy facebook/threads (chỉ xét khoá vừa đổi).
+    problems = await public_proxy_check.problems_for_new_settings(payload.model_dump())
+
+    if problems:
+        raise ValidationError(
+            "Invalid public proxy: " + ", ".join(f"{p['key']}=#{p['proxy_id']} ({p['code']})" for p in problems),
+            error_code="proxy_settings_public_proxy_invalid",
+            params={"problems": ", ".join(f"{p['key']}=#{p['proxy_id']} ({p['code']})" for p in problems)},
+        )
     row = await d1_store.upsert_proxy_settings(payload.model_dump())
     logger.info("proxy_settings_updated", **payload.model_dump())
 
-    return _proxy_settings_out(row)
+    return await _proxy_settings_out(row)
 
 
 def _proxy_provider_out(row: dict) -> ProxyProviderOut:

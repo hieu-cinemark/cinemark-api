@@ -57,6 +57,7 @@ from app.schemas.settings.proxy import (
     ProxyProviderUpdate,
     ProxySettings,
     ProxySettingsOut,
+    ProxySettingWarning,
 )
 from app.schemas.settings.schedules import (
     _HHMM,
@@ -114,6 +115,7 @@ __all__ = [
     "ProxyOut",
     "ProxyProviderOut",
     "ProxyProviderUpdate",
+    "ProxySettingWarning",
     "ProxySettings",
     "ProxySettingsOut",
     "ProxyUpdate",

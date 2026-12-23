@@ -16,6 +16,7 @@ from app.schemas.settings import (
     ImportParseRequest,
     ImportParseResponse,
 )
+from app.services.accounts import public_proxy_check
 
 logger = get_logger(__name__)
 router = APIRouter(prefix="/settings", tags=["settings"])
@@ -95,4 +96,13 @@ async def import_commit(payload: ImportCommitRequest) -> ImportCommitResponse:
             logger.warning("import_commit_row_failed", target=payload.target, error=exc)
             failed += 1
 
-    return ImportCommitResponse(created=created, failed=failed, without_pool=without_pool)
+    warnings: list[dict] = []
+
+    if payload.target != "accounts":
+        # Nhập lại danh sách proxy có thể làm cài đặt proxy công khai trỏ vào id không còn: báo kèm, không làm hỏng việc nhập.
+        try:
+            warnings = await public_proxy_check.current_problems()
+        except Exception as exc:  # noqa: BLE001 - chỉ là cảnh báo kèm theo
+            logger.warning("public_proxy_check_failed", error=exc)
+
+    return ImportCommitResponse(created=created, failed=failed, without_pool=without_pool, warnings=warnings)
