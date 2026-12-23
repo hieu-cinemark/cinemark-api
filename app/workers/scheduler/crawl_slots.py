@@ -18,11 +18,12 @@ from app.clients.utils.kafka import publish_crawl_request, publish_nurture_reque
 from app.core.config import settings
 from app.core.constants import META_PLATFORMS
 from app.core.constants import SCHEDULED_NURTURE_PLATFORMS as NURTURE_PLATFORMS
+from app.core.locks import acquire_redis_lock
 from app.core.logging import get_logger
 from app.core.time import DAY_SECONDS, now_vn
+from app.repositories.d1.config.d1_ops import list_crawl_schedules, mark_crawl_schedule_triggered
 from app.repositories.d1.movies.keywords import get_enabled_keywords
 from app.schemas.settings import parse_run_times
-from app.services.accounts.config_db.schedules import list_crawl_schedules, mark_crawl_schedule_triggered
 from app.services.crawl.posts.keyword_yield import plan_crawl as plan_keyword_crawl
 from app.services.crawl.queue import crawl_lanes
 from app.services.hashtags.youtube_focus import prefer_hashtag_keywords
@@ -271,7 +272,7 @@ async def claim_crawl_slot(platform: str, today: str, slot: str) -> bool:
         if await client.exists(f"{CRAWL_FIRED_PREFIX}{key}"):
             return False
 
-        if not await client.set(f"{CRAWL_LEASE_PREFIX}{key}", "1", nx=True, ex=_LEASE_SECONDS):
+        if await acquire_redis_lock(f"{CRAWL_LEASE_PREFIX}{key}", _LEASE_SECONDS, value="1") is None:
             return False
     except Exception as exc:  # noqa: BLE001 - không có Redis thì các tập trong bộ nhớ vẫn chặn lặp trong tiến trình này
         logger.warning("scheduler_crawl_slot_redis_failed", error=exc)

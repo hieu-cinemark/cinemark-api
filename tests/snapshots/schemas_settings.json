@@ -2874,6 +2874,229 @@
           "minimum": 10,
           "title": "Youtube Proxy Rest Seconds",
           "type": "integer"
+        },
+        "facebook_request_interval_seconds": {
+          "default": 5.0,
+          "maximum": 600.0,
+          "minimum": 0.0,
+          "title": "Facebook Request Interval Seconds",
+          "type": "number"
+        },
+        "facebook_request_jitter_seconds": {
+          "default": 5.0,
+          "maximum": 600.0,
+          "minimum": 0.0,
+          "title": "Facebook Request Jitter Seconds",
+          "type": "number"
+        },
+        "facebook_long_pause_chance": {
+          "default": 0.05,
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Facebook Long Pause Chance",
+          "type": "number"
+        },
+        "facebook_long_pause_min_seconds": {
+          "default": 15.0,
+          "maximum": 3600.0,
+          "minimum": 0.0,
+          "title": "Facebook Long Pause Min Seconds",
+          "type": "number"
+        },
+        "facebook_long_pause_max_seconds": {
+          "default": 40.0,
+          "maximum": 3600.0,
+          "minimum": 0.0,
+          "title": "Facebook Long Pause Max Seconds",
+          "type": "number"
+        },
+        "facebook_no_new_pages": {
+          "default": 10,
+          "maximum": 1000,
+          "minimum": 1,
+          "title": "Facebook No New Pages",
+          "type": "integer"
+        },
+        "facebook_lanes": {
+          "default": 2,
+          "maximum": 32,
+          "minimum": 1,
+          "title": "Facebook Lanes",
+          "type": "integer"
+        },
+        "facebook_videos_pages": {
+          "default": 0,
+          "maximum": 100,
+          "minimum": 0,
+          "title": "Facebook Videos Pages",
+          "type": "integer"
+        },
+        "facebook_daily_sweep_days": {
+          "default": 0,
+          "maximum": 365,
+          "minimum": 0,
+          "title": "Facebook Daily Sweep Days",
+          "type": "integer"
+        },
+        "facebook_deep_window_days": {
+          "default": 7,
+          "maximum": 365,
+          "minimum": 1,
+          "title": "Facebook Deep Window Days",
+          "type": "integer"
+        },
+        "facebook_deep_windows_per_job": {
+          "default": 2,
+          "maximum": 50,
+          "minimum": 1,
+          "title": "Facebook Deep Windows Per Job",
+          "type": "integer"
+        },
+        "facebook_deep_floor_days": {
+          "default": 365,
+          "maximum": 3650,
+          "minimum": 1,
+          "title": "Facebook Deep Floor Days",
+          "type": "integer"
+        },
+        "facebook_deep_empty_windows_done": {
+          "default": 4,
+          "maximum": 100,
+          "minimum": 1,
+          "title": "Facebook Deep Empty Windows Done",
+          "type": "integer"
+        },
+        "page_feed_overlap_hours": {
+          "default": 6.0,
+          "maximum": 168.0,
+          "minimum": 0.0,
+          "title": "Page Feed Overlap Hours",
+          "type": "number"
+        },
+        "threads_request_interval_seconds": {
+          "default": 2.5,
+          "maximum": 600.0,
+          "minimum": 0.0,
+          "title": "Threads Request Interval Seconds",
+          "type": "number"
+        },
+        "threads_request_jitter_seconds": {
+          "default": 2.5,
+          "maximum": 600.0,
+          "minimum": 0.0,
+          "title": "Threads Request Jitter Seconds",
+          "type": "number"
+        },
+        "threads_long_pause_chance": {
+          "default": 0.05,
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Threads Long Pause Chance",
+          "type": "number"
+        },
+        "threads_long_pause_min_seconds": {
+          "default": 10.0,
+          "maximum": 3600.0,
+          "minimum": 0.0,
+          "title": "Threads Long Pause Min Seconds",
+          "type": "number"
+        },
+        "threads_long_pause_max_seconds": {
+          "default": 30.0,
+          "maximum": 3600.0,
+          "minimum": 0.0,
+          "title": "Threads Long Pause Max Seconds",
+          "type": "number"
+        },
+        "threads_max_pages": {
+          "default": 130,
+          "maximum": 1000,
+          "minimum": 1,
+          "title": "Threads Max Pages",
+          "type": "integer"
+        },
+        "threads_empty_new_pages": {
+          "default": 25,
+          "maximum": 1000,
+          "minimum": 1,
+          "title": "Threads Empty New Pages",
+          "type": "integer"
+        },
+        "threads_seen_only_pages": {
+          "default": 80,
+          "maximum": 1000,
+          "minimum": 1,
+          "title": "Threads Seen Only Pages",
+          "type": "integer"
+        },
+        "youtube_search_modes": {
+          "default": "relevance,today,week,month,year,shorts,videos,under4,4to20,over20,view_count,newest",
+          "maxLength": 300,
+          "title": "Youtube Search Modes",
+          "type": "string"
+        },
+        "youtube_seen_only_pages": {
+          "default": 5,
+          "maximum": 100,
+          "minimum": 1,
+          "title": "Youtube Seen Only Pages",
+          "type": "integer"
+        },
+        "youtube_max_consecutive_junk": {
+          "default": 10,
+          "maximum": 1000,
+          "minimum": 0,
+          "title": "Youtube Max Consecutive Junk",
+          "type": "integer"
+        },
+        "youtube_meta_concurrency": {
+          "default": 6,
+          "maximum": 50,
+          "minimum": 1,
+          "title": "Youtube Meta Concurrency",
+          "type": "integer"
+        },
+        "youtube_comments_max": {
+          "default": 1000,
+          "maximum": 100000,
+          "minimum": 1,
+          "title": "Youtube Comments Max",
+          "type": "integer"
+        },
+        "youtube_channel_max_videos": {
+          "default": 200,
+          "maximum": 10000,
+          "minimum": 1,
+          "title": "Youtube Channel Max Videos",
+          "type": "integer"
+        },
+        "youtube_block_rest_seconds": {
+          "default": 60.0,
+          "maximum": 3600.0,
+          "minimum": 1.0,
+          "title": "Youtube Block Rest Seconds",
+          "type": "number"
+        },
+        "youtube_seen_posts_ttl_seconds": {
+          "default": 86400,
+          "maximum": 2592000,
+          "minimum": 60,
+          "title": "Youtube Seen Posts Ttl Seconds",
+          "type": "integer"
+        },
+        "youtube_transcript_exit_rest_seconds": {
+          "default": 1800,
+          "maximum": 86400,
+          "minimum": 60,
+          "title": "Youtube Transcript Exit Rest Seconds",
+          "type": "integer"
+        },
+        "youtube_transcript_concurrency": {
+          "default": 2,
+          "maximum": 20,
+          "minimum": 1,
+          "title": "Youtube Transcript Concurrency",
+          "type": "integer"
         }
       },
       "title": "ProxySettings",
@@ -3546,6 +3769,229 @@
               "maximum": 86400,
               "minimum": 10,
               "title": "Youtube Proxy Rest Seconds",
+              "type": "integer"
+            },
+            "facebook_request_interval_seconds": {
+              "default": 5.0,
+              "maximum": 600.0,
+              "minimum": 0.0,
+              "title": "Facebook Request Interval Seconds",
+              "type": "number"
+            },
+            "facebook_request_jitter_seconds": {
+              "default": 5.0,
+              "maximum": 600.0,
+              "minimum": 0.0,
+              "title": "Facebook Request Jitter Seconds",
+              "type": "number"
+            },
+            "facebook_long_pause_chance": {
+              "default": 0.05,
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Facebook Long Pause Chance",
+              "type": "number"
+            },
+            "facebook_long_pause_min_seconds": {
+              "default": 15.0,
+              "maximum": 3600.0,
+              "minimum": 0.0,
+              "title": "Facebook Long Pause Min Seconds",
+              "type": "number"
+            },
+            "facebook_long_pause_max_seconds": {
+              "default": 40.0,
+              "maximum": 3600.0,
+              "minimum": 0.0,
+              "title": "Facebook Long Pause Max Seconds",
+              "type": "number"
+            },
+            "facebook_no_new_pages": {
+              "default": 10,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Facebook No New Pages",
+              "type": "integer"
+            },
+            "facebook_lanes": {
+              "default": 2,
+              "maximum": 32,
+              "minimum": 1,
+              "title": "Facebook Lanes",
+              "type": "integer"
+            },
+            "facebook_videos_pages": {
+              "default": 0,
+              "maximum": 100,
+              "minimum": 0,
+              "title": "Facebook Videos Pages",
+              "type": "integer"
+            },
+            "facebook_daily_sweep_days": {
+              "default": 0,
+              "maximum": 365,
+              "minimum": 0,
+              "title": "Facebook Daily Sweep Days",
+              "type": "integer"
+            },
+            "facebook_deep_window_days": {
+              "default": 7,
+              "maximum": 365,
+              "minimum": 1,
+              "title": "Facebook Deep Window Days",
+              "type": "integer"
+            },
+            "facebook_deep_windows_per_job": {
+              "default": 2,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Facebook Deep Windows Per Job",
+              "type": "integer"
+            },
+            "facebook_deep_floor_days": {
+              "default": 365,
+              "maximum": 3650,
+              "minimum": 1,
+              "title": "Facebook Deep Floor Days",
+              "type": "integer"
+            },
+            "facebook_deep_empty_windows_done": {
+              "default": 4,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Facebook Deep Empty Windows Done",
+              "type": "integer"
+            },
+            "page_feed_overlap_hours": {
+              "default": 6.0,
+              "maximum": 168.0,
+              "minimum": 0.0,
+              "title": "Page Feed Overlap Hours",
+              "type": "number"
+            },
+            "threads_request_interval_seconds": {
+              "default": 2.5,
+              "maximum": 600.0,
+              "minimum": 0.0,
+              "title": "Threads Request Interval Seconds",
+              "type": "number"
+            },
+            "threads_request_jitter_seconds": {
+              "default": 2.5,
+              "maximum": 600.0,
+              "minimum": 0.0,
+              "title": "Threads Request Jitter Seconds",
+              "type": "number"
+            },
+            "threads_long_pause_chance": {
+              "default": 0.05,
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Threads Long Pause Chance",
+              "type": "number"
+            },
+            "threads_long_pause_min_seconds": {
+              "default": 10.0,
+              "maximum": 3600.0,
+              "minimum": 0.0,
+              "title": "Threads Long Pause Min Seconds",
+              "type": "number"
+            },
+            "threads_long_pause_max_seconds": {
+              "default": 30.0,
+              "maximum": 3600.0,
+              "minimum": 0.0,
+              "title": "Threads Long Pause Max Seconds",
+              "type": "number"
+            },
+            "threads_max_pages": {
+              "default": 130,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Threads Max Pages",
+              "type": "integer"
+            },
+            "threads_empty_new_pages": {
+              "default": 25,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Threads Empty New Pages",
+              "type": "integer"
+            },
+            "threads_seen_only_pages": {
+              "default": 80,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Threads Seen Only Pages",
+              "type": "integer"
+            },
+            "youtube_search_modes": {
+              "default": "relevance,today,week,month,year,shorts,videos,under4,4to20,over20,view_count,newest",
+              "maxLength": 300,
+              "title": "Youtube Search Modes",
+              "type": "string"
+            },
+            "youtube_seen_only_pages": {
+              "default": 5,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Youtube Seen Only Pages",
+              "type": "integer"
+            },
+            "youtube_max_consecutive_junk": {
+              "default": 10,
+              "maximum": 1000,
+              "minimum": 0,
+              "title": "Youtube Max Consecutive Junk",
+              "type": "integer"
+            },
+            "youtube_meta_concurrency": {
+              "default": 6,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Youtube Meta Concurrency",
+              "type": "integer"
+            },
+            "youtube_comments_max": {
+              "default": 1000,
+              "maximum": 100000,
+              "minimum": 1,
+              "title": "Youtube Comments Max",
+              "type": "integer"
+            },
+            "youtube_channel_max_videos": {
+              "default": 200,
+              "maximum": 10000,
+              "minimum": 1,
+              "title": "Youtube Channel Max Videos",
+              "type": "integer"
+            },
+            "youtube_block_rest_seconds": {
+              "default": 60.0,
+              "maximum": 3600.0,
+              "minimum": 1.0,
+              "title": "Youtube Block Rest Seconds",
+              "type": "number"
+            },
+            "youtube_seen_posts_ttl_seconds": {
+              "default": 86400,
+              "maximum": 2592000,
+              "minimum": 60,
+              "title": "Youtube Seen Posts Ttl Seconds",
+              "type": "integer"
+            },
+            "youtube_transcript_exit_rest_seconds": {
+              "default": 1800,
+              "maximum": 86400,
+              "minimum": 60,
+              "title": "Youtube Transcript Exit Rest Seconds",
+              "type": "integer"
+            },
+            "youtube_transcript_concurrency": {
+              "default": 2,
+              "maximum": 20,
+              "minimum": 1,
+              "title": "Youtube Transcript Concurrency",
               "type": "integer"
             }
           },

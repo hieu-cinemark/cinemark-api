@@ -27,6 +27,7 @@ from app.clients.databases.redis import REDIS_KEY_PREFIX, get_redis_client
 from app.clients.utils.kafka import publish_raw_comment
 from app.core.config import settings
 from app.core.jsonutil import loads_or_none
+from app.core.locks import acquire_redis_lock
 from app.core.logging import get_logger
 from app.core.time import VN_TZ
 from app.repositories.d1.movies.keywords import get_enabled_keywords
@@ -409,7 +410,7 @@ async def weekly_enqueue_due(now_local: datetime) -> bool:
     if await redis.get(WEEK_KEY) == iso_week(now_local):
         return False
 
-    return bool(await redis.set(ENQUEUE_LOCK_KEY, "1", ex=15 * 60, nx=True))
+    return await acquire_redis_lock(ENQUEUE_LOCK_KEY, 15 * 60, value="1") is not None
 
 
 async def pending_jobs() -> list[dict[str, Any]]:

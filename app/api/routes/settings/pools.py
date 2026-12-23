@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Query
 
+from app.repositories.d1.config import d1_pools as pools_db
 from app.schemas.settings.pools import (
     ProxyPoolCreate,
     ProxyPoolDeleteOut,
@@ -12,7 +13,6 @@ from app.schemas.settings.pools import (
     ProxyPoolOut,
     ProxyPoolUpdate,
 )
-from app.services.accounts.config_db import d1_pools as pools_db
 
 router = APIRouter(tags=["settings"])
 

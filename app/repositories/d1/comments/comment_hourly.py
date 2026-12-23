@@ -20,7 +20,7 @@ from datetime import UTC, datetime
 from sqlalchemy import Text, and_, case, delete, func, select
 from sqlalchemy.dialects.sqlite import insert
 
-from app.core.time import vn_hour
+from app.core.time import vn_hour, vn_hour_sql
 from app.repositories.d1.posts.post_filters import relevant_post
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import comments as comments_table
@@ -31,7 +31,7 @@ from app.repositories.d1.tables import posts as posts_table
 def upsert_statement(start: datetime, end: datetime, run: str):
     """INSERT ... SELECT ... ON CONFLICT cho các giờ trong [start, end) (UTC) - tách riêng để test bằng SQLite."""
     c, p, h = comments_table.alias("c"), posts_table.alias("p"), movie_comment_hourly
-    hour = func.strftime("%Y-%m-%dT%H", c.c.posted_at, "+7 hours")
+    hour = vn_hour_sql(c.c.posted_at)
     negative = func.sum(
         case((and_(c.c.sentiment == "negative", func.coalesce(c.c.sentiment_source, "") != "rule"), 1), else_=0)
     )

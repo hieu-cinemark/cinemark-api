@@ -6,6 +6,7 @@ from fastapi import APIRouter
 from pydantic import ValidationError as PydanticValidationError
 
 from app.core.logging import get_logger
+from app.repositories.d1.config import d1_ops as config_ops
 from app.schemas.settings import (
     CleanupRunHistoryEntry,
     CleanupSettings,
@@ -16,8 +17,8 @@ from app.schemas.settings import (
     OmarApiSettingsOut,
     OmarApiSettingsUpdate,
 )
-from app.services.accounts.config_db import cleanup as cleanup_db
 from app.services.accounts.config_db import omar as omar_db
+from app.services.accounts.config_db.omar import omar_api_key
 from app.workers.scheduler import purge_in_progress, run_purge_now
 
 logger = get_logger(__name__)
@@ -53,8 +54,8 @@ async def get_cleanup_route() -> CleanupSettingsOut:
     """Các tham số đang có hiệu lực (giá trị lưu trên dashboard đè lên mặc định từ env),
     dòng của lần chạy gần nhất trong cleanup_run_history, và có lượt chạy nào đang diễn
     ra không (dashboard dùng thông tin này để khoá nút Run-now và hiện "Running…")."""
-    row = await cleanup_db.get_cleanup_settings()
-    history = await cleanup_db.list_cleanup_run_history(limit=1)
+    row = await config_ops.get_cleanup_settings()
+    history = await config_ops.list_cleanup_run_history(limit=1)
 
     return _cleanup_settings_out(row, last_run=history[0] if history else None)
 
@@ -70,9 +71,9 @@ async def set_cleanup_route(payload: CleanupSettingsUpdate) -> CleanupSettingsOu
     allowed = {"run_time", "enabled", "grace_hours"}
     set_fields = set(payload.model_fields_set) & allowed
     values_to_write = {key: getattr(payload, key) for key in set_fields}
-    row = await cleanup_db.upsert_cleanup_settings(values_to_write)
+    row = await config_ops.upsert_cleanup_settings(values_to_write)
     logger.info("cleanup_settings_updated", **values_to_write)
-    history = await cleanup_db.list_cleanup_run_history(limit=1)
+    history = await config_ops.list_cleanup_run_history(limit=1)
 
     return _cleanup_settings_out(row, last_run=history[0] if history else None)
 
@@ -97,7 +98,7 @@ async def cleanup_history_route(limit: int = 20) -> list[CleanupRunHistoryEntry]
     Args:
         limit: Số mục tối đa cần lấy hoặc xử lý (mặc định `20`).
     """
-    rows = await cleanup_db.list_cleanup_run_history(limit=limit)
+    rows = await config_ops.list_cleanup_run_history(limit=limit)
 
     return [CleanupRunHistoryEntry(**row) for row in rows]
 
@@ -106,7 +107,7 @@ async def cleanup_history_route(limit: int = 20) -> list[CleanupRunHistoryEntry]
 async def get_discovery_settings() -> DiscoverySettings:
     """AI có đang tự thêm hashtag / câu tìm kiếm / trang nguồn mới không (scheduler/discovery.discovery_enabled)."""
 
-    return DiscoverySettings(**await omar_db.get_discovery_settings())
+    return DiscoverySettings(**await config_ops.get_discovery_settings())
 
 
 @router.put("/discovery", response_model=DiscoverySettings)
@@ -116,7 +117,7 @@ async def set_discovery_settings(payload: DiscoverySettingsUpdate) -> DiscoveryS
     Args:
         payload: Dữ liệu được chuyển cho thao tác.
     """
-    return DiscoverySettings(**await omar_db.set_discovery_enabled(payload.enabled))
+    return DiscoverySettings(**await config_ops.set_discovery_enabled(payload.enabled))
 
 
 @router.get("/omar-api", response_model=OmarApiSettingsOut)
@@ -125,7 +126,7 @@ async def get_omar_api_settings() -> OmarApiSettingsOut:
     ngày và số request đồng thời. API key được đọc từ bảng omar_api_settings trên D1."""
     from app.core.config import settings as app_settings
 
-    row = await omar_db.get_omar_api_settings()
+    row = await config_ops.get_omar_api_settings()
 
     return OmarApiSettingsOut(
         api_key_set=bool(row and row.get("api_key")),
@@ -164,7 +165,7 @@ async def set_omar_api_settings(payload: OmarApiSettingsUpdate) -> OmarApiSettin
         app_settings.omar_api_base_url = payload.base_url.strip()
 
     result = await get_omar_api_settings()
-    key = ((await omar_db.get_omar_api_settings()) or {}).get("api_key") or ""
+    key = await omar_api_key()
 
     if payload.api_key is not None and key:
         usage = await fetch_usage(key)

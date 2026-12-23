@@ -167,6 +167,46 @@ class ProxySettings(BaseModel):
     fb_logged_out_block_strikes: int = Field(default=3, ge=1, le=20)
     fb_logged_out_cooldown_minutes: int = Field(default=60, ge=1, le=1440)
     youtube_proxy_rest_seconds: int = Field(default=600, ge=10, le=DAY_SECONDS)
+    # Núm cào chuyển từ biến môi trường sang dashboard (23/12/2026) - khớp bảng KNOBS của spider-hub (social_crawler/db/knobs.py).
+    # Facebook có đăng nhập: giãn cách request (spiders/facebook/auth/graphql_client.py)
+    facebook_request_interval_seconds: float = Field(default=5.0, ge=0.0, le=600.0)
+    facebook_request_jitter_seconds: float = Field(default=5.0, ge=0.0, le=600.0)
+    facebook_long_pause_chance: float = Field(default=0.05, ge=0.0, le=1.0)
+    facebook_long_pause_min_seconds: float = Field(default=15.0, ge=0.0, le=3600.0)
+    facebook_long_pause_max_seconds: float = Field(default=40.0, ge=0.0, le=3600.0)
+    # Facebook: độ sâu / số làn
+    facebook_no_new_pages: int = Field(default=10, ge=1, le=1000)
+    facebook_lanes: int = Field(default=2, ge=1, le=32)
+    facebook_videos_pages: int = Field(default=0, ge=0, le=100)
+    facebook_daily_sweep_days: int = Field(default=0, ge=0, le=365)
+    facebook_deep_window_days: int = Field(default=7, ge=1, le=365)
+    facebook_deep_windows_per_job: int = Field(default=2, ge=1, le=50)
+    facebook_deep_floor_days: int = Field(default=365, ge=1, le=3650)
+    facebook_deep_empty_windows_done: int = Field(default=4, ge=1, le=100)
+    page_feed_overlap_hours: float = Field(default=6.0, ge=0.0, le=168.0)
+    # Threads có đăng nhập: giãn cách request + độ sâu
+    threads_request_interval_seconds: float = Field(default=2.5, ge=0.0, le=600.0)
+    threads_request_jitter_seconds: float = Field(default=2.5, ge=0.0, le=600.0)
+    threads_long_pause_chance: float = Field(default=0.05, ge=0.0, le=1.0)
+    threads_long_pause_min_seconds: float = Field(default=10.0, ge=0.0, le=3600.0)
+    threads_long_pause_max_seconds: float = Field(default=30.0, ge=0.0, le=3600.0)
+    threads_max_pages: int = Field(default=130, ge=1, le=1000)
+    threads_empty_new_pages: int = Field(default=25, ge=1, le=1000)
+    threads_seen_only_pages: int = Field(default=80, ge=1, le=1000)
+    # YouTube: các chế độ tìm kiếm (danh sách cách nhau dấu phẩy) + giới hạn cào
+    youtube_search_modes: str = Field(
+        default="relevance,today,week,month,year,shorts,videos,under4,4to20,over20,view_count,newest",
+        max_length=300,
+    )
+    youtube_seen_only_pages: int = Field(default=5, ge=1, le=100)
+    youtube_max_consecutive_junk: int = Field(default=10, ge=0, le=1000)
+    youtube_meta_concurrency: int = Field(default=6, ge=1, le=50)
+    youtube_comments_max: int = Field(default=1000, ge=1, le=100000)
+    youtube_channel_max_videos: int = Field(default=200, ge=1, le=10000)
+    youtube_block_rest_seconds: float = Field(default=60.0, ge=1.0, le=3600.0)
+    youtube_seen_posts_ttl_seconds: int = Field(default=86400, ge=60, le=2592000)
+    youtube_transcript_exit_rest_seconds: int = Field(default=1800, ge=60, le=DAY_SECONDS)
+    youtube_transcript_concurrency: int = Field(default=2, ge=1, le=20)
 
 
 class ProxySettingsOut(BaseModel):

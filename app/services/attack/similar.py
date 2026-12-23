@@ -9,12 +9,12 @@ nhất) và độ giống trung bình. Cụm "mạnh": >= STRONG_ACCOUNTS tài k
 from __future__ import annotations
 
 import re
-import unicodedata
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import numpy as np
 
+from app.core.text import fold_vietnamese
 from app.core.time import vn_hour
 from app.services.attack.signals import Signal, mask_name
 
@@ -34,13 +34,7 @@ def normalize(text: str | None) -> str:
         text: Văn bản đầu vào.
     """
     value = re.sub(r"@\S+|https?://\S+", " ", text or "")
-    value = unicodedata.normalize("NFD", value).replace("đ", "d").replace("Đ", "d")
-    kept_chars = []
-
-    for char in value:
-        if unicodedata.category(char) != "Mn":
-            kept_chars.append(char)
-    value = "".join(kept_chars).lower()
+    value = fold_vietnamese(value)
 
     return " ".join(re.sub(r"[^\w\s]", " ", value).split())
 

@@ -5,6 +5,5 @@ các bảng tổng hợp theo ngày trong `rollup/`.
 
 | Thư mục | Nội dung |
 |---|---|
-| `rollup/posts/` | `post_rollup.py` (lịch), `post_rollup_core.py` (phần tính thuần) của bảng bài theo phim x nền tảng x ngày |
 | `rollup/comments/` | `comment_rollup.py`: lịch tính bảng bình luận theo phim x ngày |
 | `rollup/` (gốc) | `constant.py`, `helper.py` (dùng chung), `movie_series.py`, `prefix_sum.py` |

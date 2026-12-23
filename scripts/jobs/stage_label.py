@@ -1,6 +1,6 @@
 """Gán giai đoạn khán giả (audience_stage: hong / da_xem / khac) cho bình luận của một phim bằng model local
 models/visobert-stage (scripts/ml/stage_finetune.py), 2026-11-09. Thay nhãn của AI cũ đã ngừng từ 21/10 - khối "Từ hóng thành
-đã xem" của Social Topic đọc cột này qua movie_comment_daily.
+đã xem" của Social Topic đọc cột này qua movie_comment_daily_v2.
 
 - Bình luận chỉ có tag / icon (rule_sentiment) bỏ qua: ingest đã gán hong cho bình luận mới, bình luận cũ đã backfill một lần.
 - Bình luận đăng trước mốc có thể đã xem (00:00 VN ngày chiếu sớm; không có thì ngày khởi chiếu - 3 ngày; phim không có

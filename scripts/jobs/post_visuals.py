@@ -38,6 +38,7 @@ from sqlalchemy import delete, func, select
 from app.clients.databases.d1 import d1_query
 from app.clients.databases.lake import lake_configured, put_object
 from app.core.logging import get_logger
+from app.core.time import vn_day_sql
 from app.repositories.d1.posts.post_filters import relevant_post
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import movie_scenes, movies, post_visuals
@@ -76,7 +77,7 @@ async def recent_candidates(hours: float, limit: int) -> list[dict[str, Any]]:
             cover.is_not(None),
             # Ảnh chụp màn hình rạp / có mặt ở rạp chỉ có sau khi phim chiếu (kể cả suất sớm).
             m.c.released_at.is_not(None),
-            func.date(p.c.posted_at, "+7 hours") >= func.date(m.c.released_at, "-1 day"),
+            vn_day_sql(p.c.posted_at) >= func.date(m.c.released_at, "-1 day"),
             relevant_post(p),
         )
         .order_by(p.c.scraped_at.desc())

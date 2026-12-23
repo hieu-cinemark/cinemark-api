@@ -1,5 +1,5 @@
 """Bản D1 của platform_accounts, platform_proxies, proxy_providers, account_events (database cinemark-config-db). Cùng cách làm với
-d1_store.py: SQLAlchemy Core (dialect SQLite) -> d1_exec; hàm trả đúng dạng dữ liệu bản Postgres (bool, datetime, nhãn pool_status...).
+d1_store.py: SQLAlchemy Core (dialect SQLite) -> d1_exec; hàm trả dữ liệu dạng Python (bool, datetime, nhãn pool_status...).
 
 Thời gian lưu dạng TEXT ISO-8601 UTC độ rộng cố định (microsecond, +00:00) để so sánh chuỗi đúng thứ tự; spider-hub ghi cùng định dạng.
 Bảng do Drizzle/migration của cinemark tạo; spider-hub (social_crawler/db) chỉ đọc/ghi dữ liệu và giữ tên cột khớp.
@@ -129,7 +129,7 @@ async def list_accounts(platform: str | None = None, *, with_secrets: bool = Tru
     rows = [_account_row(r) for r in await _run(stmt)]
 
     if not with_secrets:
-        # Danh sách trên dashboard che hết bí mật: giá trị rỗng + cờ has_<cột> (cùng hợp đồng với bản Postgres).
+        # Danh sách trên dashboard che hết bí mật: giá trị rỗng + cờ has_<cột>.
         for row in rows:
             for name in _ACCOUNT_SECRETS:
                 row[f"has_{name}"] = bool(row[name])
@@ -387,7 +387,7 @@ async def update_proxy(proxy_id: int, fields: dict[str, Any]) -> dict[str, Any]:
 
     if not values:
         raise NotFoundError("No fields to update", error_code="no_fields_to_update")
-    # Sửa địa chỉ/đăng nhập hoặc bật lại: gỡ cờ degraded + cooldown + chuỗi lỗi do cấu hình cũ (cùng quy tắc bản Postgres).
+    # Sửa địa chỉ/đăng nhập hoặc bật lại: gỡ cờ degraded + cooldown + chuỗi lỗi do cấu hình cũ.
     if any(c in values for c in ("proxy_url", "username", "password")) or fields.get("enabled") is True:
         values |= {"status": "active", "consecutive_failures": 0, "cooldown_until": None}
     rows = await _run(

@@ -1,6 +1,6 @@
 """Tổng của một khoảng ngày bất kỳ trong O(1) bằng prefix sum, trên chuỗi theo ngày của một phim.
 
-Cách dùng (27/11/2026): đọc MỘT lần các dòng theo ngày của phim từ bảng tổng hợp (movie_post_daily, movie_comment_daily) - cache
+Cách dùng (27/11/2026): đọc MỘT lần các dòng theo ngày của phim từ bảng tổng hợp (movie_post_daily, movie_comment_daily_v2) - cache
 theo phim, không theo khoảng ngày - rồi mọi khoảng ngày người dùng chọn chỉ là P[đến] - P[từ - 1]. Đổi bộ lọc ngày bao nhiêu lần
 cũng không đọc lại D1.
 

@@ -1,6 +1,6 @@
-"""Cấu hình AI: ai_settings (bật/tắt, prompt, provider đang dùng), ai_providers (base_url, key, model, reasoning_effort) và lịch sử đo độ chính xác.
+"""Cấu hình AI có logic: cache ai_settings trong tiến trình và ghép trường khi lưu ai_providers.
 
-Dữ liệu ở D1 (xem d1_store.py)."""
+Hàm chỉ chuyển tiếp (list/get/delete provider, lịch sử đo độ chính xác) nằm thẳng ở app/repositories/d1/config/d1_store.py."""
 
 from __future__ import annotations
 
@@ -54,23 +54,9 @@ async def upsert_ai_settings(*, enabled: bool, prompts: dict[str, str]) -> dict[
     return row
 
 
-# Thông tin đăng nhập AI provider
+# Thông tin đăng nhập AI provider (list/get/delete/accuracy gọi thẳng d1_store)
 # Mỗi LLM provider một dòng (key = "bee", ...): base_url/api_key/model dùng để dựng client tương thích OpenAI của provider
 # đó (xem app/ai/providers/client.py). Nằm ở DB (không phải env) để xoay key hoặc thêm provider từ dashboard mà không deploy.
-
-
-async def list_ai_providers() -> list[dict[str, Any]]:
-    """Liệt kê `ai_providers`."""
-    return await d1_store.list_ai_providers()
-
-
-async def get_ai_provider(key: str) -> dict[str, Any] | None:
-    """Lấy `ai_provider`.
-
-    Returns:
-        Bản ghi đã xử lý hoặc `None` khi không tạo được kết quả.
-    """
-    return await d1_store.get_ai_provider(key)
 
 
 async def upsert_ai_provider(
@@ -87,27 +73,3 @@ async def upsert_ai_provider(
         fields["api_key"] = api_key
 
     return await d1_store.upsert_ai_provider(key, fields)
-
-
-async def delete_ai_provider(key: str) -> bool:
-    """Xoá `ai_provider`."""
-    return await d1_store.delete_ai_provider(key)
-
-
-# Lịch sử đo độ chính xác (ai_accuracy_runs)
-# Mỗi lần chấm độ chính xác của máy so với nhãn người là một dòng; report Social Topic gắn lần mới nhất vào
-# dashboard_data["accuracy"] để người đọc biết nên tin các con số tới đâu.
-
-
-async def insert_accuracy_run(*, labeled_at: str, sample_size: int, metrics: dict[str, Any], note: str | None) -> None:
-    """Chèn `accuracy_run`."""
-    await d1_store.insert_accuracy_run(labeled_at=labeled_at, sample_size=sample_size, metrics=metrics, note=note)
-
-
-async def get_latest_accuracy_run() -> dict[str, Any] | None:
-    """Lấy `latest_accuracy_run`.
-
-    Returns:
-        Bản ghi đã xử lý hoặc `None` khi không tạo được kết quả.
-    """
-    return await d1_store.get_latest_accuracy_run()

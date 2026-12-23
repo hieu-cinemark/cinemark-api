@@ -668,7 +668,7 @@ async def test_trend_posts_mark_movie_pin(monkeypatch):
 
     monkeypatch.setattr(trend_posts, "d1_query", fake_d1_query, raising=False)
     monkeypatch.setattr(trend_posts, "d1_exec", fake_d1_exec)
-    monkeypatch.setattr(trend_posts, "_load_tiers", fake_tiers)
+    monkeypatch.setattr(trend_posts, "load_author_tiers", fake_tiers)
     movie = {"id": "m1", "title": "Bố Sửa Bay", "cast_json": json.dumps(["A", " ", 3])}
     dry = await trend_posts.mark_movie(movie, dry_run=True)
     real = await trend_posts.mark_movie(movie)

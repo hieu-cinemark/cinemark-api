@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from app.clients.databases.redis import get_redis_client
+from app.core.locks import is_running, leave, try_enter
 from app.core.logging import get_logger
 from app.core.time import now_vn
 from app.services.relevance.cleanup import resolve_cleanup_settings, run_purge
@@ -12,27 +13,25 @@ logger = get_logger(__name__)
 
 _PURGE_KEY = "cinemark_api:cleanup:irrelevant_posts:last_run"
 # Chỉ báo "running" của dashboard đọc cờ trong tiến trình này; cleanup.run_purge tự giữ khoá liên tiến trình.
-_purge_running = False
+_PURGE_FLIGHT = "cleanup:irrelevant_purge"
 
 
 async def _run_purge(triggered_by: str) -> None:
     """Chạy `purge`."""
-    global _purge_running
 
     try:
         await run_purge(triggered_by=triggered_by)
     except Exception as exc:  # noqa: BLE001 - lượt dọn bài lỗi chỉ báo lỗi (Telegram), không làm sập scheduler
         logger.error("irrelevant_purge_failed", error=exc, telegram=True)
     finally:
-        _purge_running = False
+        leave(_PURGE_FLIGHT)
 
 
 def _start(triggered_by: str) -> bool:
-    global _purge_running
+    """Bắt đầu lượt dọn nền; False khi một lượt khác đang chạy trong tiến trình này."""
 
-    if _purge_running:
+    if not try_enter(_PURGE_FLIGHT):
         return False
-    _purge_running = True
     spawn(_run_purge(triggered_by))
 
     return True
@@ -40,7 +39,7 @@ def _start(triggered_by: str) -> bool:
 
 async def cleanup_tick() -> None:
     """Kiểm tra lịch dọn dữ liệu và chạy lượt đến hạn."""
-    if _purge_running:
+    if is_running(_PURGE_FLIGHT):
         return
     # Tham số lưu trên dashboard ưu tiên hơn mặc định từ env (resolve_cleanup_settings).
     cfg = await resolve_cleanup_settings()
@@ -65,4 +64,4 @@ async def run_purge_now() -> bool:
 
 
 def purge_in_progress() -> bool:
-    return _purge_running
+    return is_running(_PURGE_FLIGHT)

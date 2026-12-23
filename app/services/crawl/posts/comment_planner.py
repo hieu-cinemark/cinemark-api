@@ -177,7 +177,7 @@ def enough_comments(rows: list[dict[str, Any]], min_count: int) -> list[dict[str
 
 
 def velocity(row: dict[str, Any], now: datetime) -> float:
-    """Tương tác mỗi giờ kể từ lúc đăng (comment tính gấp 3 như ENGAGEMENT_SCORE_SQL; tối thiểu 1 giờ để bài vừa
+    """Tương tác mỗi giờ kể từ lúc đăng (comment tính gấp 3 như engagement_score; tối thiểu 1 giờ để bài vừa
     đăng không thành vô hạn).
 
     Args:

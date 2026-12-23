@@ -12,4 +12,4 @@ Quy ước phụ thuộc: `api` -> `services` -> `repositories` / `clients` / `a
 | `core/config/` | Cấu hình từ biến môi trường / `.env` (`from app.core.config import settings`) |
 | `schemas/settings/` | Kiểu dữ liệu (pydantic) của các cài đặt chỉnh từ dashboard, ví dụ `ProxySettings` |
 | `api/routes/settings/` | Route của trang Settings trên dashboard (tài khoản, proxy, AI, nhập hàng loạt, vận hành) |
-| `services/accounts/config_db/` | Nơi đọc/ghi cài đặt lưu trong D1 (bảng `proxy_settings`, `omar_api_settings`...) |
+| `services/accounts/config_db/` | Hàm có logic riêng trên cài đặt lưu trong D1 (cache AI, `proxy_settings`, Omar); truy vấn thô ở `repositories/d1/config/` |

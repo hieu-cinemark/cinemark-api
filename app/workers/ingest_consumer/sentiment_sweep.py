@@ -30,7 +30,8 @@ from sqlalchemy import func, select, update
 from app.ai.domain.aspects import clamp_stage, watched_from
 from app.ai.tasks.comments.sentiment import BATCH_SIZE, CommentLabel, classify_comments
 from app.clients.databases.d1 import d1_query
-from app.clients.databases.redis import REDIS_KEY_PREFIX, get_redis_client
+from app.clients.databases.redis import REDIS_KEY_PREFIX
+from app.core.locks import acquire_redis_lock, release_redis_lock
 from app.core.logging import get_logger
 from app.repositories.d1.posts.post_filters import MIN_CONTENT_LENGTH, relevant_post
 from app.repositories.d1.sql import d1_exec
@@ -270,20 +271,25 @@ async def classify_pending_posts(
     return {**stats, "failed_ids": failed_ids}
 
 
-async def _acquire_lock() -> bool:
-    """Giữ quyền sử dụng `lock`."""
+async def _acquire_lock() -> tuple[bool, str | None]:
+    """Giữ quyền sử dụng `lock`: (giành được, token để nhả). Không có Redis thì vẫn chạy (không khoá, token None)."""
     try:
-        return bool(await get_redis_client().set(_LOCK_KEY, "1", nx=True, ex=_LOCK_TTL_SECONDS))
+        token = await acquire_redis_lock(_LOCK_KEY, _LOCK_TTL_SECONDS)
     except Exception as exc:  # noqa: BLE001 - không có Redis thì chạy không khoá (bình thường chỉ có một consumer)
         logger.warning("comment_sentiment_lock_unavailable", error=exc)
 
-        return True
+        return True, None
+
+    return token is not None, token
 
 
-async def _release_lock() -> None:
-    """Giải phóng `lock`."""
+async def _release_lock(token: str | None) -> None:
+    """Giải phóng `lock` (token None = lượt chạy không khoá)."""
+    if token is None:
+        return
+
     try:
-        await get_redis_client().delete(_LOCK_KEY)
+        await release_redis_lock(_LOCK_KEY, token)
     except Exception as exc:  # noqa: BLE001 - đằng nào TTL cũng làm nó hết hạn
         logger.debug("comment_sentiment_lock_release_failed", error=exc)
 
@@ -298,7 +304,9 @@ async def sweep_forever() -> None:
         full_batch = False
 
         try:
-            if await _acquire_lock():
+            acquired, lock_token = await _acquire_lock()
+
+            if acquired:
                 try:
                     exclude = {cid for cid, n in attempts.items() if n >= MAX_ATTEMPTS}
                     result = await classify_pending(
@@ -323,7 +331,7 @@ async def sweep_forever() -> None:
                         if post_result["selected"]:
                             logger.info("post_sentiment_sweep_finished", **post_result)
                 finally:
-                    await _release_lock()
+                    await _release_lock(lock_token)
                 failed_ids = result.pop("failed_ids")
                 # Chỉ tính lỗi cho comment khi AI đã gắn nhãn được các comment khác trong cùng vòng -
                 # một vòng mà lô nào cũng lỗi nghĩa là AI sập/bị giới hạn, và không được loại bỏ mọi

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 
+from app.core import locks
 from app.workers.scheduler import ai_jobs, core, ops
 
 
@@ -49,7 +50,7 @@ def test_ops_job_skipped_while_previous_run_is_active():
     asyncio.run(main())
 
     assert calls == ["run", "run"]
-    assert "unit_test_job" not in ops._running_jobs
+    assert not locks.is_running("unit_test_job")
 
 
 def test_ai_job_skipped_when_redis_lock_is_held(monkeypatch):
@@ -62,11 +63,11 @@ def test_ai_job_skipped_when_redis_lock_is_held(monkeypatch):
         ran.append(1)
 
     monkeypatch.setattr(ai_jobs, "claim", claim)
-    ai_jobs._running.clear()
+    locks._running.clear()
     asyncio.run(ai_jobs._run("unit_test_ai", job))
 
     assert ran == []
-    assert "unit_test_ai" not in ai_jobs._running
+    assert not locks.is_running("ai_job:unit_test_ai")
 
 
 def test_ai_job_releases_redis_lock_when_finished(monkeypatch):
@@ -85,7 +86,7 @@ def test_ai_job_releases_redis_lock_when_finished(monkeypatch):
 
     monkeypatch.setattr(ai_jobs, "claim", claim)
     monkeypatch.setattr(ai_jobs, "release", release)
-    ai_jobs._running.clear()
+    locks._running.clear()
 
     async def main() -> None:
         await ai_jobs._run("unit_test_ai", job)
@@ -94,4 +95,4 @@ def test_ai_job_releases_redis_lock_when_finished(monkeypatch):
     asyncio.run(main())
 
     assert released == claimed
-    assert "unit_test_ai" not in ai_jobs._running
+    assert not locks.is_running("ai_job:unit_test_ai")

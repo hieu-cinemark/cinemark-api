@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 
+from app.core import locks
 from app.workers.scheduler import media_faces as sched
 
 
@@ -30,7 +31,7 @@ def env(monkeypatch):
     monkeypatch.setattr(sched, "claim", fake_claim)
     monkeypatch.setattr(sched.settings, "media_faces_enabled", True)
     monkeypatch.setattr(sched.google_drive, "configured", lambda: True)
-    sched._running.clear()
+    locks._running.clear()
     sched._finished_at.clear()
     sched._backlog.clear()
     state["spawned"] = spawned

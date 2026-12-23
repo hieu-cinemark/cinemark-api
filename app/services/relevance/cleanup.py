@@ -33,9 +33,14 @@ from typing import Any
 from sqlalchemy import bindparam, delete, exists, func, literal_column, or_, select, text, union, update
 
 from app.clients.databases.lake import lake_configured, put_object
-from app.clients.databases.redis import get_redis_client
 from app.core.config import settings
+from app.core.locks import acquire_redis_lock, release_redis_lock
 from app.core.logging import get_logger
+from app.repositories.d1.config.d1_ops import (
+    get_cleanup_settings,
+    record_cleanup_run_finish,
+    record_cleanup_run_start,
+)
 from app.repositories.d1.posts.transcripts import post_transcripts
 from app.repositories.d1.sql import compile_sql, json_values
 from app.repositories.d1.tables import comments as comments_table
@@ -48,11 +53,6 @@ from app.repositories.d1.tables import (
     post_visuals,
 )
 from app.repositories.d1.tables import posts as posts_table
-from app.services.accounts.config_db.cleanup import (
-    get_cleanup_settings,
-    record_cleanup_run_finish,
-    record_cleanup_run_start,
-)
 from app.services.relevance.relevance_rules import film_context_reason
 from app.services.stats.reconcile import subtract_deleted
 
@@ -545,10 +545,9 @@ async def run_purge(
     chạy tay đều làm: lấy khoá liên tiến trình, lấy grace_hours của dashboard, ghi lượt
     chạy vào cleanup_run_history. Trả về bản tổng kết, hoặc None khi đang có lượt khác
     giữ khoá. Lỗi được ghi vào dòng lịch sử rồi raise lại."""
-    redis = get_redis_client()
-    token = uuid.uuid4().hex
+    token = await acquire_redis_lock(_LOCK_KEY, _LOCK_TTL_SECONDS)
 
-    if not await redis.set(_LOCK_KEY, token, nx=True, ex=_LOCK_TTL_SECONDS):
+    if token is None:
         logger.warning("irrelevant_purge_already_running", triggered_by=triggered_by)
 
         return None
@@ -572,5 +571,4 @@ async def run_purge(
                 logger.error("irrelevant_purge_history_write_failed", error=history_exc)
         raise
     finally:
-        if await redis.get(_LOCK_KEY) == token:
-            await redis.delete(_LOCK_KEY)
+        await release_redis_lock(_LOCK_KEY, token)

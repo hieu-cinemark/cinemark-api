@@ -7,6 +7,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.api.routes.connectors import movies as movies_routes
+from app.core import locks
 from app.core.errors import register_exception_handlers
 from app.services.reports import report_queue as queue
 
@@ -31,6 +32,10 @@ class FakeRedis:
 
     async def delete(self, key):
         self.strings.pop(key, None)
+
+    async def eval(self, script, count, key, value):
+        if self.strings.get(key) == value:
+            self.strings.pop(key)
 
     async def hset(self, key, mapping=None):
         self.hashes.setdefault(key, {}).update(mapping or {})
@@ -129,6 +134,7 @@ class FakePipeline:
 def redis(monkeypatch):
     fake = FakeRedis()
     monkeypatch.setattr(queue, "get_redis_client", lambda: fake)
+    monkeypatch.setattr(locks, "get_redis_client", lambda: fake)
 
     return fake
 

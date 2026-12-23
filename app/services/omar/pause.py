@@ -17,7 +17,7 @@ from app.clients.connectors.omar import (
 from app.clients.databases.redis import REDIS_KEY_PREFIX, get_redis_client
 from app.core.config import settings
 from app.core.logging import get_logger
-from app.services.accounts.config_db.omar import get_omar_api_settings
+from app.services.accounts.config_db.omar import omar_api_key
 
 logger = get_logger(__name__)
 
@@ -97,8 +97,7 @@ async def pause_over(pause: dict[str, Any]) -> bool:
         return True
 
     if pause.get("reason") == "key":
-        row = await get_omar_api_settings()
-        current = key_fingerprint(((row or {}).get("api_key") or "").strip())
+        current = key_fingerprint(await omar_api_key())
 
         return bool(current) and current != pause.get("key")
 

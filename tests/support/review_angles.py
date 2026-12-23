@@ -6,6 +6,7 @@ import re
 
 import pytest
 
+from app.core import locks
 from app.repositories.d1 import sql as d1_sql
 from app.services.review_angles import review_angles
 
@@ -25,6 +26,10 @@ class FakeRedis:
 
     async def delete(self, key):
         self.data.pop(key, None)
+
+    async def eval(self, script, count, key, value):
+        if self.data.get(key) == value:
+            self.data.pop(key)
 
     async def exists(self, key):
         return int(key in self.data)
@@ -100,6 +105,7 @@ def review_angles_world(monkeypatch):
         }, "{}"
 
     monkeypatch.setattr(review_angles, "get_redis_client", lambda: redis)
+    monkeypatch.setattr(locks, "get_redis_client", lambda: redis)
     monkeypatch.setattr(d1_sql, "d1_query", fake_d1)
     monkeypatch.setattr(review_angles.lake, "get_object", get_object)
     monkeypatch.setattr(review_angles.lake, "put_object", put_object)

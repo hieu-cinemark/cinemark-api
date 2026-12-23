@@ -166,7 +166,7 @@ def test_saving_facebook_schedule_discards_old_nurture_flags(monkeypatch):
             "updated_at": "2026-11-04T12:30:00Z",
         }
     )
-    monkeypatch.setattr(routes.schedules_db, "upsert_crawl_schedule", save)
+    monkeypatch.setattr(routes.config_ops, "upsert_crawl_schedule", save)
     asyncio.run(
         routes.set_crawl_schedule(
             "facebook",

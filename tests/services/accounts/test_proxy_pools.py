@@ -9,11 +9,10 @@ from pydantic import ValidationError as PydanticValidationError
 from app.api.routes.settings import general as account_routes
 from app.api.routes.settings import pools as pool_routes
 from app.core.errors import ConflictError, NotFoundError, UpstreamError, ValidationError
-from app.repositories.d1.config import d1_store
+from app.repositories.d1.config import d1_accounts, d1_store
 from app.repositories.d1.sql import compile_sql
 from app.schemas.settings import AccountCreate, AccountUpdate, ProxyCreate, ProxyUpdate
 from app.schemas.settings.pools import ProxyPoolCreate, ProxyPoolMembers, ProxyPoolUpdate
-from app.services.accounts.config_db import d1_accounts
 from tests.support.d1_schema import create_config_schema
 
 
@@ -256,7 +255,7 @@ def test_create_pool_rolls_back_when_member_update_fails(d1, monkeypatch):
 
 
 def test_create_pool_duplicate_name_race_becomes_conflict(d1, monkeypatch):
-    from app.services.accounts.config_db import d1_pools
+    from app.repositories.d1.config import d1_pools
 
     original = d1_pools._ensure_name_free
     state = {"calls": 0}

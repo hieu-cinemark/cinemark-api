@@ -15,6 +15,9 @@ from sqlalchemy import func
 VN_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
 DAY_SECONDS = 86_400
 DAY_MS = 86_400_000
+# Độ lệch giờ VN so với UTC dạng modifier của SQLite/D1 (D1 lưu và chạy theo UTC).
+VN_PLUS_HOURS = "+7 hours"
+VN_MINUS_HOURS = "-7 hours"
 
 
 def now_vn() -> datetime:
@@ -81,12 +84,28 @@ def vn_day_range_utc(from_day: str, to_day: str | None = None) -> tuple[str, str
 
 
 def vn_day_sql(expr: Any) -> Any:
-    """Biểu thức SQL (SQLite/D1) trả ngày VN 'YYYY-MM-DD' của một cột timestamp UTC: substr(datetime(expr, '+7 hours'), 1, 10).
+    """Biểu thức SQL (SQLite/D1) trả ngày VN 'YYYY-MM-DD' của một cột timestamp UTC: substr(datetime(expr, VN_PLUS_HOURS), 1, 10).
 
     Chỉ dùng cho SELECT / GROUP BY. Lọc theo khoảng thì so cột với mốc UTC của vn_day_range_utc, đừng bọc cột trong WHERE.
     """
 
-    return func.substr(func.datetime(expr, "+7 hours"), 1, 10)
+    return func.substr(func.datetime(expr, VN_PLUS_HOURS), 1, 10)
+
+
+def vn_today_sql(offset_days: int = 0) -> Any:
+    """Biểu thức SQL (SQLite/D1) trả ngày VN hôm nay 'YYYY-MM-DD' (D1 chạy giờ UTC nên cộng 7 giờ trước khi lấy ngày).
+    `offset_days` lệch theo ngày: -1 là hôm qua, -7 là bảy ngày trước."""
+
+    if offset_days == 0:
+        return func.date("now", VN_PLUS_HOURS)
+
+    return func.date("now", VN_PLUS_HOURS, f"{offset_days} days")
+
+
+def vn_hour_sql(expr: Any) -> Any:
+    """Biểu thức SQL (SQLite/D1) trả giờ VN 'YYYY-MM-DDTHH' của một cột timestamp UTC - cùng dạng cột hour của bảng bình luận theo giờ."""
+
+    return func.strftime("%Y-%m-%dT%H", expr, VN_PLUS_HOURS)
 
 
 def vn_hour(moment: datetime) -> str:

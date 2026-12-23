@@ -30,11 +30,11 @@ def _setup(monkeypatch, *, usage=None, key="key-a"):
     async def fake_usage(*_args, **_kwargs):
         return usage
 
-    async def fake_settings():
-        return {"api_key": key}
+    async def fake_key():
+        return key
 
     monkeypatch.setattr(pause_mod, "fetch_usage", fake_usage)
-    monkeypatch.setattr(pause_mod, "get_omar_api_settings", fake_settings)
+    monkeypatch.setattr(pause_mod, "omar_api_key", fake_key)
     return redis
 
 

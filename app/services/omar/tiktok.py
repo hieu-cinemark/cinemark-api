@@ -38,7 +38,7 @@ from app.core.time import VN_TZ
 from app.repositories.d1.movies.keywords import get_enabled_keywords
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import movies
-from app.services.accounts.config_db.omar import get_omar_api_settings, omar_limits, omar_requests_cap
+from app.services.accounts.config_db.omar import omar_api_key, omar_limits, omar_requests_cap
 from app.services.omar import comments
 
 logger = get_logger(__name__)
@@ -712,8 +712,7 @@ async def run_omar_round(live: dict[str, Any] | None = None) -> dict[str, Any]:
     Ngân sách: CHẠY LIÊN TỤC - toàn bộ hạn mức ngày tự đặt còn lại (omar_daily_requests, trừ settings.omar_daily_reserve) dùng
     ngay trong lượt, hết thì chờ reset / key mới (key đọc lại từ D1 mỗi lượt).
     Nhịp gọi cũng theo giới hạn mỗi phút của gói - nâng gói Omar thì tự chạy nhanh/nhiều hơn."""
-    api_settings = await get_omar_api_settings()
-    api_key = ((api_settings or {}).get("api_key") or "").strip()
+    api_key = await omar_api_key()
 
     if live is not None:
         stats: dict[str, Any] = live

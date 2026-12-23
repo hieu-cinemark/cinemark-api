@@ -19,7 +19,6 @@ import argparse
 import asyncio
 import gzip
 import json
-import unicodedata
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -29,6 +28,7 @@ from sqlalchemy import delete, func, literal_column, select
 
 from app.clients.databases.lake import lake_configured, put_object
 from app.core.logging import get_logger
+from app.core.text import fold_vietnamese
 from app.core.time import vn_day_key
 from app.repositories.d1.sql import json_values
 from app.repositories.d1.tables import comments as comments_table
@@ -68,16 +68,6 @@ OLD_PART_RULES = (
 )
 
 
-def fold(text: str | None) -> str:
-    """Chữ thường, bỏ dấu (đ -> d) - để bắt cả 'Lời Nguyền' lẫn 'loi nguyen'.
-
-    Args:
-        text: Văn bản đầu vào.
-    """
-    value = unicodedata.normalize("NFD", (text or "").replace("đ", "d").replace("Đ", "d"))
-    return "".join(ch for ch in value if unicodedata.category(ch) != "Mn").lower()
-
-
 def is_old_part(content: str | None, posted_at: str | None, rule: OldPartRule) -> bool:
     """Phần cũ: có ngày đăng, đăng trước mốc, và không nhắc dấu hiệu phần mới.
 
@@ -95,7 +85,7 @@ def is_old_part(content: str | None, posted_at: str | None, rule: OldPartRule) -
 
     if posted_day >= rule.cutoff:
         return False
-    text = fold(content)
+    text = fold_vietnamese(content)
     return not any(marker in text for marker in rule.markers)
 
 

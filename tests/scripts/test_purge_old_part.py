@@ -1,14 +1,15 @@
 """Luật chọn bài phần cũ của scripts/tools/purge_old_part_posts.py: trước mốc + không nhắc dấu hiệu phần mới."""
 
-from scripts.tools.purge_old_part_posts import OLD_PART_RULES, OldPartRule, fold, is_old_part
+from app.core.text import fold_vietnamese
+from scripts.tools.purge_old_part_posts import OLD_PART_RULES, OldPartRule, is_old_part
 
 KIEN = next(r for r in OLD_PART_RULES if r.name.startswith("Thám Tử Kiên"))
 SHAUN = next(r for r in OLD_PART_RULES if r.name.startswith("Shaun"))
 
 
 def test_fold_removes_accents_and_case():
-    assert fold("Lời Nguyền HOÀNG Kim Đạo") == "loi nguyen hoang kim dao"
-    assert fold(None) == ""
+    assert fold_vietnamese("Lời Nguyền HOÀNG Kim Đạo") == "loi nguyen hoang kim dao"
+    assert fold_vietnamese(None) == ""
 
 
 def test_old_part_is_before_cutoff_and_not_mentioning_the_new_part():

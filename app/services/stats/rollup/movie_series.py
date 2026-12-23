@@ -1,6 +1,6 @@
 """Tổng số liệu của một phim trong một khoảng ngày bất kỳ, đọc từ bảng tổng hợp theo ngày + prefix sum (prefix_sum.py).
 
-Mỗi phim đọc D1 hai câu nhỏ (bài: movie_post_daily, bình luận: movie_comment_daily - vài trăm dòng), cache theo PHIM ở Redis
+Mỗi phim đọc D1 hai câu nhỏ (bài: movie_post_daily, bình luận: movie_comment_daily_v2 - vài trăm dòng), cache theo PHIM ở Redis
 (stats_cache.cached_rows, tươi 60 giây); mọi khoảng ngày sau đó tính trong bộ nhớ. Trước đây mỗi khoảng ngày là một lần GROUP BY
 trên bảng posts / comments (hàng trăm nghìn dòng).
 
@@ -16,7 +16,7 @@ from typing import Any
 
 from app.core.time import add_days
 from app.domain.rollup.helper import day_label
-from app.repositories.d1.posts import post_rollup as repo
+from app.repositories.d1.posts import post_daily as repo
 from app.services.stats.cache import cached_rows
 from app.services.stats.rollup.prefix_sum import DailySeries
 

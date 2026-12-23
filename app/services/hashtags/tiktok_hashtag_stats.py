@@ -18,7 +18,7 @@ from app.core.logging import get_logger
 from app.core.time import VN_TZ
 from app.repositories.d1.hashtags import hashtag_stats
 from app.repositories.d1.movies.keywords import get_enabled_keywords
-from app.services.accounts.config_db.omar import get_omar_api_settings
+from app.services.accounts.config_db.omar import omar_api_key
 from app.services.omar.budget import Pacer
 from app.services.omar.fetch import search_hashtags
 from app.services.omar.pause import get_pause, log_stop
@@ -46,12 +46,6 @@ def split_matches(query: str, results: list[dict[str, Any]]) -> tuple[dict[str, 
     return exact, related
 
 
-async def _api_key() -> str:
-    row = await get_omar_api_settings()
-
-    return ((row or {}).get("api_key") or "").strip()
-
-
 async def search(query: str) -> dict[str, Any] | None:
     """Tìm hashtag liên quan cho tab Omar: {query, exact, related}; None khi chưa có key Omar.
 
@@ -60,7 +54,7 @@ async def search(query: str) -> dict[str, Any] | None:
     Args:
         query: Chuỗi truy vấn.
     """
-    api_key = await _api_key()
+    api_key = await omar_api_key()
 
     if not api_key:
         return None
@@ -97,7 +91,7 @@ async def snapshot_all(now: datetime | None = None) -> dict[str, int]:
     Args:
         now: Thời điểm dùng làm mốc để tính toán (mặc định `None`).
     """
-    api_key = await _api_key()
+    api_key = await omar_api_key()
     stats = {"hashtags": 0, "saved": 0, "missing": 0, "failed": 0}
 
     if not api_key:

@@ -1,5 +1,5 @@
 """Bản D1 của bảng cấu hình (d1_store): chạy SQL do SQLAlchemy dựng trên SQLite trong bộ nhớ thay cho D1, kiểm tra DDL, upsert,
-RETURNING và kiểu dữ liệu trả về giống bản Postgres (bool, dict, datetime)."""
+RETURNING và kiểu dữ liệu trả về dạng Python (bool, dict, datetime)."""
 
 import asyncio
 import sqlite3
@@ -62,27 +62,27 @@ def test_ai_providers_keep_secret_when_not_sent(d1):
     )
     assert again["api_key"] == "sk-1" and again["base_url"] == "https://b" and again["reasoning_effort"] == "low"
 
-    assert [p["key"] for p in run(ai_config.list_ai_providers())] == ["bee"]
-    assert run(ai_config.get_ai_provider("khong-co")) is None
-    assert run(ai_config.delete_ai_provider("bee")) is True
-    assert run(ai_config.delete_ai_provider("bee")) is False
+    assert [p["key"] for p in run(d1_store.list_ai_providers())] == ["bee"]
+    assert run(d1_store.get_ai_provider("khong-co")) is None
+    assert run(d1_store.delete_ai_provider("bee")) is True
+    assert run(d1_store.delete_ai_provider("bee")) is False
 
 
 def test_proxy_settings_round_trip(d1):
     assert run(proxy_config.get_proxy_settings()) == {"settings": {}, "updated_at": None}
-    saved = run(proxy_config.upsert_proxy_settings({"fb_daily_request_cap": 200, "ghi_chu": "tiếng Việt"}))
+    saved = run(d1_store.upsert_proxy_settings({"fb_daily_request_cap": 200, "ghi_chu": "tiếng Việt"}))
     assert saved["settings"] == {"fb_daily_request_cap": 200, "ghi_chu": "tiếng Việt"}
     loaded = run(proxy_config.get_proxy_settings())
     assert loaded["settings"]["fb_daily_request_cap"] == 200 and isinstance(loaded["updated_at"], datetime)
-    run(proxy_config.upsert_proxy_settings({"fb_daily_request_cap": 300}))
+    run(d1_store.upsert_proxy_settings({"fb_daily_request_cap": 300}))
     assert run(proxy_config.get_proxy_settings())["settings"] == {"fb_daily_request_cap": 300}
 
 
 def test_accuracy_runs_latest_wins(d1):
-    assert run(ai_config.get_latest_accuracy_run()) is None
-    run(ai_config.insert_accuracy_run(labeled_at="2026-11-01", sample_size=100, metrics={"acc": 0.8}, note=None))
-    run(ai_config.insert_accuracy_run(labeled_at="2026-11-10", sample_size=200, metrics={"acc": 0.9}, note="lần 2"))
-    latest = run(ai_config.get_latest_accuracy_run())
+    assert run(d1_store.get_latest_accuracy_run()) is None
+    run(d1_store.insert_accuracy_run(labeled_at="2026-11-01", sample_size=100, metrics={"acc": 0.8}, note=None))
+    run(d1_store.insert_accuracy_run(labeled_at="2026-11-10", sample_size=200, metrics={"acc": 0.9}, note="lần 2"))
+    latest = run(d1_store.get_latest_accuracy_run())
     assert latest["sample_size"] == 200 and latest["metrics"] == {"acc": 0.9} and latest["note"] == "lần 2"
     assert latest["labeled_at"].isoformat() == "2026-11-10"
 

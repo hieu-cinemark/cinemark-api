@@ -3,7 +3,7 @@
 from app.services.relevance.release_window import franchise_shared_names, part_phrases, short_title_names
 from app.services.relevance.relevance_rules import cast_name_mentioned, mention_check, mentions_full_title
 from app.services.relevance.text_rules import number_variants
-from scripts.tools.recheck_hashtag_only import build_restore_plan, decide, restore_decision
+from scripts.tools.relabel import build_restore_plan, decide, restore_decision
 
 # A. Số đếm: "Thứ Ba" = "thứ 3"
 MAT = {"id": "m_mat", "title": "Con Mắt Thứ Ba", "released_at": "2026-12-03", "keywords": []}

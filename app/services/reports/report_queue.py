@@ -31,6 +31,7 @@ from redis.exceptions import WatchError
 
 from app.ai.tasks.report import begin_provider_error_capture, get_last_provider_error
 from app.clients.databases.redis import REDIS_KEY_PREFIX, get_redis_client
+from app.core.locks import acquire_redis_lock, release_redis_lock
 from app.core.logging import get_logger
 from app.services.reports.social_topic import ReportResult, generate_report_for_movie, get_movie_for_report
 
@@ -187,10 +188,9 @@ async def enqueue_report_job(movie_id: str) -> dict[str, Any]:
         movie_id: Mã định danh phim.
     """
 
-    redis = get_redis_client()
-    got_lock = await redis.set(_lock_key(movie_id), "1", nx=True, ex=ENQUEUE_LOCK_SECONDS)
+    lock_token = await acquire_redis_lock(_lock_key(movie_id), ENQUEUE_LOCK_SECONDS)
 
-    if not got_lock:
+    if lock_token is None:
         # Một request khác đang xếp đúng phim này: không xếp thêm, trả trạng thái hiện có (hoặc "queued" nếu chưa kịp ghi).
         existing = await get_report_job(movie_id)
 
@@ -233,7 +233,7 @@ async def enqueue_report_job(movie_id: str) -> dict[str, Any]:
     try:
         wrote = await _transaction([job_key(movie_id)], plan)
     finally:
-        await redis.delete(_lock_key(movie_id))
+        await release_redis_lock(_lock_key(movie_id), lock_token)
 
     if not wrote:
         return outcome["existing"]

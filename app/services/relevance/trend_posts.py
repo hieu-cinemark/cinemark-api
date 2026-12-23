@@ -15,7 +15,6 @@ TikTok, vì caption TikTok ngắn và review/bài của đoàn phim thường ch
 from __future__ import annotations
 
 import re
-import unicodedata
 from collections import defaultdict
 from datetime import UTC, datetime
 from typing import Any
@@ -24,10 +23,11 @@ from sqlalchemy import func, select, update
 
 from app.core.constants import PROTECTED_TIERS
 from app.core.jsonutil import loads_or_none
+from app.core.text import fold_vietnamese
 from app.core.time import vn_day
-from app.domain.rollup.post_rollup_core import rollup_handle
+from app.domain.channels import extract_handle
+from app.repositories.d1.posts.author_tiers import load_author_tiers
 from app.repositories.d1.posts.post_filters import relevant_post
-from app.repositories.d1.posts.post_rollup import _load_tiers
 from app.repositories.d1.sql import d1_exec, json_values
 from app.repositories.d1.tables import movie_measure_settings, movies
 from app.repositories.d1.tables import posts as posts_table
@@ -37,22 +37,6 @@ MIN_REPEAT_AUTHORS = 3
 MIN_TITLE_KEY = 5
 UPDATE_CHUNK = 90  # D1 tối đa 100 tham số mỗi câu
 _HASHTAG = re.compile(r"#\S+")
-
-
-def plain(text: str | None) -> str:
-    """Chữ thường, bỏ dấu. Trả về chuỗi đã chuẩn hoá.
-
-    Args:
-        text: Văn bản đầu vào.
-    """
-    folded = unicodedata.normalize("NFD", (text or "").lower().replace("đ", "d"))
-    result = []
-
-    for char in folded:
-        if unicodedata.category(char) != "Mn":
-            result.append(char)
-
-    return "".join(result)
 
 
 def _compact(text: str) -> str:
@@ -72,7 +56,7 @@ def title_keys(title: str) -> list[str]:
     Args:
         title: Tiêu đề của mục đang xử lý.
     """
-    folded = plain(title)
+    folded = fold_vietnamese(title)
     parts = [folded, *re.split(r"[:()\[\]\-–—|/]", folded)]
     keys = set()
 
@@ -90,7 +74,7 @@ def title_keys(title: str) -> list[str]:
 
 def caption_key(content: str | None) -> str:
     """Caption bỏ hashtag, icon và dấu câu, để so hai bài có cùng câu không."""
-    words = re.sub(r"[^a-z0-9 ]", " ", _HASHTAG.sub(" ", plain(content)))
+    words = re.sub(r"[^a-z0-9 ]", " ", _HASHTAG.sub(" ", fold_vietnamese(content)))
 
     return " ".join(words.split())
 
@@ -115,7 +99,7 @@ def _protected(post: dict[str, Any], keys: list[str]) -> bool:
 
     if post.get("tier") in PROTECTED_TIERS:
         return True
-    author = _compact(plain(post.get("author")))
+    author = _compact(fold_vietnamese(post.get("author")))
 
     for key in keys:
         if key in author:
@@ -192,18 +176,40 @@ async def showing_movies(now: datetime) -> list[dict[str, Any]]:
     return rows or []
 
 
+_YOUTUBE_HANDLE = re.compile(r"youtube\.com/@([^/?#]+)")
+
+
+def author_handle(platform: str, author: str | None, url: str | None) -> str:
+    """Handle tra hạng tác giả - như extractHandle của Worker. channels.extract_handle chưa có nhánh YouTube (handle '@ten' bỏ
+    dấu @) nên thêm ở đây cho khớp."""
+
+    if platform == "youtube":
+        from_author = re.sub(r"^@+", "", (author or "").lower())
+
+        if from_author:
+            return from_author
+        match = _YOUTUBE_HANDLE.search(url or "")
+
+        if match:
+            return match.group(1).lower()
+
+        return ""
+
+    return extract_handle(platform, author, url)
+
+
 async def _attach_tiers(posts: list[dict[str, Any]]) -> None:
     """Gắn post["tier"] (tầng tác giả theo handle rollup) cho từng bài, tại chỗ. Đọc tầng lỗi thì raise RuntimeError."""
     handles = {}
 
     for post in posts:
-        handles[post["id"]] = rollup_handle(post["platform"], post.get("author"), post.get("url"))
+        handles[post["id"]] = author_handle(post["platform"], post.get("author"), post.get("url"))
     handle_set = set()
 
     for handle in handles.values():
         if handle:
             handle_set.add(handle)
-    tiers = await _load_tiers(sorted(handle_set))  # theo lô 90 handle
+    tiers = await load_author_tiers(sorted(handle_set))  # theo lô 90 handle
 
     if tiers is None:
         raise RuntimeError("trend_posts_tier_read_failed")

@@ -10,6 +10,7 @@ from app.clients.databases.d1 import d1_strict
 from app.clients.databases.redis import REDIS_KEY_PREFIX, get_redis_client
 from app.core.config import settings
 from app.core.errors import ConflictError, NotFoundError, UpstreamError, ValidationError
+from app.core.locks import acquire_redis_lock, release_redis_lock
 from app.core.logging import get_logger
 from app.core.time import VN_TZ
 from app.repositories.d1.reports import press_reviews
@@ -23,7 +24,6 @@ INTERVAL = timedelta(days=3)
 MIN_NEWS_ON_TOPIC = 5
 EXTRA_NEWS_PAGES = 3
 PREFIX = REDIS_KEY_PREFIX + "post_release_news:v2:"
-UNLOCK = "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end"
 
 
 def now() -> datetime:
@@ -87,10 +87,10 @@ async def refresh_news(movie_id: str, *, force: bool = False) -> dict:
     snapshot mới."""
     movie = await movie_for_news(movie_id)
     cache = get_redis_client()
-    owner = uuid.uuid4().hex
     lock = PREFIX + movie_id + ":lock"
+    owner = await acquire_redis_lock(lock, 600)
 
-    if not await cache.set(lock, owner, nx=True, ex=600):
+    if owner is None:
         old = await cached(movie_id)
 
         if old:
@@ -170,7 +170,7 @@ async def refresh_news(movie_id: str, *, force: bool = False) -> dict:
             return old
         raise
     finally:
-        await cache.eval(UNLOCK, 1, lock, owner)
+        await release_redis_lock(lock, owner)
 
 
 async def _keep_this_movie(title: str, news_query: str, data: dict, press: dict, since: str | None = None) -> None:

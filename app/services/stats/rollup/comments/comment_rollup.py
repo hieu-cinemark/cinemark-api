@@ -11,12 +11,13 @@ from __future__ import annotations
 
 import asyncio
 
+from app.core.locks import single_flight
 from app.core.logging import get_logger
 from app.domain.rollup.constant import PAUSE_SECONDS
 from app.repositories.d1.comments.comment_rollup import rebuild_day
 
 logger = get_logger(__name__)
-_lock = asyncio.Lock()
+_FLIGHT = "comment_rollup:rebuild_days"
 
 
 async def rebuild_days(days: list[str]) -> dict[str, int]:
@@ -26,10 +27,11 @@ async def rebuild_days(days: list[str]) -> dict[str, int]:
         days: Số ngày áp dụng.
     """
 
-    if _lock.locked():
-        return {"skipped": 1}
-    async with _lock:
-        done = failed = 0
+    async with single_flight(_FLIGHT) as acquired:
+        if not acquired:
+            return {"skipped": 1}
+        done = 0
+        failed = 0
 
         for i, day in enumerate(days):
             if i:

@@ -145,7 +145,7 @@ def test_before_campaign():
 
 def test_casting_post_long_before_release_is_kept():
     """Bài casting đăng trước ngày chiếu hơn 1 năm nhưng có hashtag riêng của phim: không ẩn before_campaign."""
-    from scripts.tools.recheck_hashtag_only import decide
+    from scripts.tools.relabel import decide
 
     movie = {
         "title": "Hoàng Hậu Cuối Cùng",

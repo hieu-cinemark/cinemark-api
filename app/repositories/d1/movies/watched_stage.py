@@ -9,6 +9,7 @@ watchedThresholdSql của cinemark (apps/api/src/services/rollup/commentDaily.ts
 from __future__ import annotations
 
 from app.ai.domain.aspects import WATCHED_EARLY_DAYS
+from app.core.time import VN_MINUS_HOURS
 
 
 def watched_from_sql(movie_alias: str = "m", settings_alias: str = "s") -> str:
@@ -18,7 +19,7 @@ def watched_from_sql(movie_alias: str = "m", settings_alias: str = "s") -> str:
     return (
         "strftime('%Y-%m-%dT%H:%M:%S', COALESCE("
         f"substr(NULLIF({settings_alias}.premiere_date, ''), 1, 10), date({movie_alias}.released_at, '-{WATCHED_EARLY_DAYS} days')"
-        "), '-7 hours')"
+        f"), '{VN_MINUS_HOURS}')"
     )
 
 

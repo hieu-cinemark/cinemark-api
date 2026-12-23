@@ -7,11 +7,11 @@ from __future__ import annotations
 
 import json
 import re
-import unicodedata
 from datetime import date
 from typing import Any
 
 from app.clients.connectors import tmdb
+from app.core.text import fold_vietnamese
 
 SOURCE = "tmdb"
 VN_REGION = "VN"
@@ -70,28 +70,12 @@ AGE_RATINGS = {
 }
 
 
-def fold_text(text: str | None) -> str:
-    """Chữ thường, bỏ dấu tiếng Việt (đ -> d), giữ nguyên các ký tự còn lại."""
-
-    if not text:
-        return ""
-    replaced = str(text).replace("đ", "d").replace("Đ", "D")
-    decomposed = unicodedata.normalize("NFKD", replaced)
-    chars = []
-
-    for char in decomposed:
-        if not unicodedata.combining(char):
-            chars.append(char)
-
-    return "".join(chars).lower()
-
-
 # Phần trong ngoặc nói lên PHẦN / bản của phim (có số hoặc các từ này) thì phải giữ, nếu không "X (Phần 2)" trùng "X".
 _PART_WORDS = ("phan", "part", "season", "chapter")
 
 
 def _keep_bracket(match: re.Match[str]) -> str:
-    inner = fold_text(match.group(1))
+    inner = fold_vietnamese(match.group(1))
 
     if re.search(r"\d", inner):
         return " " + match.group(1) + " "
@@ -109,7 +93,7 @@ def title_key(title: str | None) -> str:
     Slug ("me-min") cho ra cùng khoá với tên ("Mẹ Mìn")."""
 
     without_brackets = re.sub(r"\(([^)]*)\)", _keep_bracket, str(title or ""))
-    folded = fold_text(without_brackets)
+    folded = fold_vietnamese(without_brackets)
 
     return re.sub(r"[^a-z0-9]+", "", folded)
 

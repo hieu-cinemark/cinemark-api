@@ -7,7 +7,7 @@ from app.clients.databases.redis import get_redis_client
 from app.core.config import settings
 from app.core.logging import get_logger
 from app.core.time import now_vn
-from app.services.accounts.config_db.omar import get_discovery_settings
+from app.repositories.d1.config.d1_ops import get_discovery_settings
 from app.services.crawl.sources import threads_channels
 from app.services.crawl.sources.source_pages import review_suggestions as review_source_pages
 from app.services.discovery.query_discovery import run_query_discovery

@@ -8,6 +8,7 @@ from fastapi import APIRouter
 
 from app.core.errors import NotFoundError, UpstreamError, ValidationError
 from app.core.logging import get_logger
+from app.repositories.d1.config import d1_store as ai_store
 from app.schemas.settings import (
     AiActiveProviderUpdate,
     AiModelsOut,
@@ -54,7 +55,7 @@ async def _ai_settings_out(row: dict) -> AiSettingsOut:
         chat_enabled = bool(row.get("enabled"))
 
     active = await active_provider_key()
-    provider = await ai_config_db.get_ai_provider(active) if active else None
+    provider = await ai_store.get_ai_provider(active) if active else None
     defaults = default_system_prompts()
     stored = value if isinstance(value := row.get("prompts"), dict) else {}
     prompts = []
@@ -147,7 +148,7 @@ async def set_active_ai_provider(payload: AiActiveProviderUpdate) -> AiSettingsO
     from app.ai.runtime import invalidate_ai_runtime_cache
     from app.services.ops.ai_runtime_sync import sync_ai_runtime
 
-    row = await ai_config_db.get_ai_provider(payload.provider)
+    row = await ai_store.get_ai_provider(payload.provider)
 
     if not row or not row.get("base_url") or not row.get("api_key") or not row.get("model"):
         raise ValidationError(
@@ -171,7 +172,7 @@ async def list_ai_providers() -> list[AiProviderOut]:
 
     active = await active_provider_key()
 
-    return [_ai_provider_out(row, active) for row in await ai_config_db.list_ai_providers()]
+    return [_ai_provider_out(row, active) for row in await ai_store.list_ai_providers()]
 
 
 @router.put("/ai/providers/{key}", response_model=AiProviderOut)
@@ -220,7 +221,7 @@ async def delete_ai_provider(key: str) -> None:
             error_code="ai_provider_in_use",
         )
 
-    if not await ai_config_db.delete_ai_provider(key):
+    if not await ai_store.delete_ai_provider(key):
         raise NotFoundError(f"Provider {key} not found", error_code="ai_provider_not_found", params={"key": key})
     invalidate_provider_cache()
     await sync_ai_runtime()
@@ -240,7 +241,7 @@ async def list_ai_models(payload: AiModelsRequest) -> AiModelsOut:
     url = payload.base_url.strip().rstrip("/").removesuffix("/chat/completions")
 
     if not api_key and payload.key:
-        saved = await ai_config_db.get_ai_provider(payload.key) or {}
+        saved = await ai_store.get_ai_provider(payload.key) or {}
         api_key = str(saved.get("api_key") or "")
 
         if api_key:

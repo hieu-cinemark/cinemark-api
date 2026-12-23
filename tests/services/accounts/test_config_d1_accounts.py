@@ -7,9 +7,8 @@ from datetime import datetime
 import pytest
 
 from app.core.errors import ConflictError, NotFoundError
-from app.repositories.d1.config import d1_store
+from app.repositories.d1.config import d1_accounts, d1_store
 from app.repositories.d1.sql import compile_sql
-from app.services.accounts.config_db import d1_accounts
 from app.services.accounts.config_db import proxy_settings as proxy_config
 from tests.support.d1_schema import create_config_schema
 
@@ -121,7 +120,7 @@ def test_count_crawl_ready_accounts(d1):
 
 
 def test_proxies_join_provider_and_reset_on_edit(d1):
-    run(proxy_config.upsert_proxy_provider("webtui", api_url="https://reset", token="tok"))
+    run(d1_accounts.upsert_proxy_provider("webtui", api_url="https://reset", token="tok"))
     proxy = run(
         d1_accounts.create_proxy(
             {"platform": "facebook", "proxy_url": "1.2.3.4:80", "provider_key": "webtui", "login_use_proxy": True}
@@ -146,21 +145,21 @@ def test_proxies_join_provider_and_reset_on_edit(d1):
 
 
 def test_proxy_providers_keep_token_count_and_delete_guards(d1):
-    run(proxy_config.upsert_proxy_provider("a", api_url="https://a", token="secret"))
-    kept = run(proxy_config.upsert_proxy_provider("a", api_url="https://a2", token=None))
+    run(d1_accounts.upsert_proxy_provider("a", api_url="https://a", token="secret"))
+    kept = run(d1_accounts.upsert_proxy_provider("a", api_url="https://a2", token=None))
     assert kept["token"] == "secret" and kept["api_url"] == "https://a2"
-    run(proxy_config.upsert_proxy_provider("b", api_url="https://b", token="t"))
+    run(d1_accounts.upsert_proxy_provider("b", api_url="https://b", token="t"))
 
     proxy = run(d1_accounts.create_proxy({"platform": "facebook", "proxy_url": "9.9.9.9:1", "provider_key": "a"}))
-    listed = {p["key"]: p for p in run(proxy_config.list_proxy_providers())}
+    listed = {p["key"]: p for p in run(d1_accounts.list_proxy_providers())}
     assert listed["a"]["proxy_count"] == 1 and listed["b"]["proxy_count"] == 0
 
     with pytest.raises(ConflictError, match="still used"):
         run(proxy_config.delete_proxy_provider("a"))
-    run(proxy_config.upsert_proxy_settings({"tiktok_synthetic_provider": "b"}))
+    run(d1_store.upsert_proxy_settings({"tiktok_synthetic_provider": "b"}))
     with pytest.raises(ConflictError, match="tiktok_synthetic_provider"):
         run(proxy_config.delete_proxy_provider("b"))
-    run(proxy_config.upsert_proxy_settings({}))
+    run(d1_store.upsert_proxy_settings({}))
     run(proxy_config.delete_proxy_provider("b"))
     with pytest.raises(NotFoundError):
         run(proxy_config.delete_proxy_provider("b"))

@@ -22,7 +22,7 @@ def _client(monkeypatch, stored_prompts: dict | None = None) -> tuple[TestClient
         "get_ai_settings",
         AsyncMock(return_value={"enabled": True, "prompts": stored_prompts or {}}),
     )
-    monkeypatch.setattr(settings_ai.ai_config_db, "get_ai_provider", AsyncMock(return_value=None))
+    monkeypatch.setattr(settings_ai.ai_store, "get_ai_provider", AsyncMock(return_value=None))
     monkeypatch.setattr("app.ai.providers.client.active_provider_key", AsyncMock(return_value=""))
     monkeypatch.setattr("app.ai.runtime.invalidate_ai_runtime_cache", lambda: None)
     chat_store: dict = {}

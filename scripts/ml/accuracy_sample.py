@@ -133,7 +133,7 @@ async def score(path: Path, save: bool, note: str | None, labeled_at: str) -> No
     metrics = compute_metrics(pairs)
     logger.info("accuracy_metrics", **metrics)
     if save:
-        from app.services.accounts.config_db.ai_config import insert_accuracy_run
+        from app.repositories.d1.config.d1_store import insert_accuracy_run
 
         await insert_accuracy_run(labeled_at=labeled_at, sample_size=metrics["n"], metrics=metrics, note=note)
         logger.info("accuracy_run_saved", table="ai_accuracy_runs")

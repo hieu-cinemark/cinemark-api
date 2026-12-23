@@ -13,6 +13,7 @@ from typing import Any
 
 from sqlalchemy import select, update
 
+from app.core import locks
 from app.core.logging import get_logger
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import priority_channels
@@ -22,20 +23,20 @@ logger = get_logger(__name__)
 BATCH = 5
 KEEP_DAYS = 30
 
-_running = False
+_FLIGHT = "priority_channels:process_pending"
 
 
 def is_running() -> bool:
-    return _running
+    """Đang có lượt crawl kênh ưu tiên ở tiến trình này."""
+
+    return locks.is_running(_FLIGHT)
 
 
 async def process_pending() -> dict[str, int]:
     """Crawl các kênh ưu tiên chưa crawl (cũ nhất trước, tối đa BATCH), ghi crawled_at + kết quả."""
-    global _running
 
-    if _running:
+    if not locks.try_enter(_FLIGHT):
         return {"skipped": 1}
-    _running = True
 
     try:
         pc = priority_channels.c
@@ -81,4 +82,4 @@ async def process_pending() -> dict[str, int]:
 
         return {"failed": 1}
     finally:
-        _running = False
+        locks.leave(_FLIGHT)

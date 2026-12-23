@@ -8,6 +8,7 @@ import uuid
 
 from app.clients.databases.redis import get_redis_client
 from app.core.config import settings
+from app.core.locks import is_running, leave, try_enter
 from app.core.logging import get_logger
 from app.services.authors import author_classify, channel_niches
 from app.services.review_angles import review_angles
@@ -18,13 +19,14 @@ logger = get_logger(__name__)
 AI_JOB_EVERY = {"author_classify": 120, "review_angles": 200, "review_angles_focus": 60, "channel_niches": 3600}
 # Khoá Redis chống hai tiến trình (hai scheduler, web + scheduler) chạy cùng một job; tự hết hạn nếu tiến trình chết giữa chừng.
 AI_JOB_LOCK_SECONDS = 1800
-_running: set[str] = set()
 _last_run: dict[str, float] = {}
 
 
 async def _run(name: str, coro_factory) -> None:
     """Chạy job `name` nền nếu chưa chạy ở tiến trình này và giành được khoá Redis (không tiến trình nào khác đang chạy nó)."""
-    if name in _running:
+    flight = f"ai_job:{name}"
+
+    if is_running(flight):
         return
     _last_run[name] = time.monotonic()
     lock_name = f"ai_job_lock:{name}"
@@ -33,7 +35,7 @@ async def _run(name: str, coro_factory) -> None:
     if not await claim(lock_name, AI_JOB_LOCK_SECONDS, token):
         logger.debug("ai_job_lock_busy", job=name)
         return
-    _running.add(name)
+    try_enter(flight)
 
     async def runner() -> None:
         try:
@@ -42,7 +44,7 @@ async def _run(name: str, coro_factory) -> None:
         except Exception as exc:  # noqa: BLE001 - lượt sau thử lại
             logger.warning("ai_job_failed", job=name, error=exc)
         finally:
-            _running.discard(name)
+            leave(flight)
 
             try:
                 await release(lock_name, token)

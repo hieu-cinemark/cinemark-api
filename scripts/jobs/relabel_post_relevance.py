@@ -1,4 +1,4 @@
-"""Gán lại nhãn độ liên quan (luật trước, ca khó mới gọi model quyết định của Bee - openai/gpt-6-luna-decisions) cho các bài đã vào D1 mà AI chưa kết luận (relevance_confidence IS NULL): lúc
+"""Gán lại nhãn độ liên quan (luật trước, ca khó mới gọi model của Bee) cho các bài đã vào D1 mà AI chưa kết luận (relevance_confidence IS NULL): lúc
 AI tắt, lỗi/504, vượt hạn mức ngày, hoặc khi ingest chạy với AI_INGEST_RELEVANCE=false (ingest không chờ AI).
 Cùng bộ gom lô (app/ai/tasks/posts/post_relevance.py) và cùng logic chốt nhãn (relevance_rules.resolve_relevance) như
 ingest consumer - khác duy nhất: bài AI gán "not_related" được ẨN (relevance_label='not_related', keyword_match=0)
@@ -34,7 +34,13 @@ from app.repositories.d1.posts.post_matching import contains_keyword
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import keywords as keywords_table
 from app.repositories.d1.tables import posts as posts_table
-from app.services.relevance.relevance_rules import mentions_film_manual, resolve_relevance
+from app.services.relevance.decide import final_relevance
+from app.services.relevance.relevance_rules import (
+    BEFORE_CAMPAIGN_REASON,
+    HASHTAG_ONLY_REASON,
+    NO_MENTION_REASON,
+    mentions_film_manual,
+)
 from app.services.relevance.text_rules import foreign_language_reason, no_diacritics_reason
 from app.workers.ingest_consumer.main import tracked_movies, tracked_titles
 from app.workers.ingest_consumer.sentiment_sweep import MAX_ATTEMPTS, classify_pending_posts
@@ -66,74 +72,94 @@ async def _select(since: str, movie_id: str | None, limit: int, exclude: set[str
     return [row for row in rows if row["id"] not in exclude][:limit]
 
 
+def _decide(
+    row: dict[str, Any],
+    movie: dict[str, Any],
+    titles: list[str],
+    label: str | None,
+    confidence: float | None,
+    has_keyword: bool,
+) -> tuple[bool | None, str | None, str | None]:
+    """Nhãn cuối của bài theo CÙNG hàm với ingest (final_relevance): mention_check, before_campaign, luật phim, cụm từ thông dụng."""
+
+    # Cùng định nghĩa "chặt" với ingest (kể cả phim chỉ chặt trên YouTube) - trước 26/11/2026 job này bỏ qua danh sách YouTube.
+    return final_relevance(
+        {"content": row["content"], "posted_at": row.get("posted_at")},
+        movie,
+        label,
+        confidence,
+        platform=row["platform"],
+        strict=settings.is_strict_movie(movie.get("slug"), row["platform"]),
+        has_keyword=has_keyword,
+        keyword_text=row["keyword"],
+        other_titles=titles,
+    )
+
+
+async def _write_label(
+    post_id: str, label: str | None, confidence: float | None, keyword_match: int, dry_run: bool
+) -> None:
+    """Ghi nhãn cho bài còn chờ (relevance_confidence IS NULL), trừ khi chạy thử."""
+
+    if dry_run:
+        return
+
+    await d1_exec(
+        update(posts_table)
+        .where(posts_table.c.id == post_id, posts_table.c.relevance_confidence.is_(None))
+        .values(
+            relevance_label=label,
+            relevance_confidence=confidence,
+            relevance_labeled_at=datetime.now(tz=UTC).isoformat(),
+            keyword_match=keyword_match,
+        )
+    )
+
+
 async def _relabel(
     row: dict[str, Any], movies: dict[str, dict[str, Any]], titles: list[str], dry_run: bool
 ) -> str | None:
     """Nhãn cuối cùng đã ghi, hoặc None khi AI không kết luận (để lại cho vòng sau)."""
     movie = movies.get(row["movie_id"])
+
     if movie is None:
         return None
+
     has_keyword = contains_keyword(row["content"], row["keyword"])
-    # Cùng định nghĩa "chặt" với ingest (kể cả phim chỉ chặt trên YouTube) - trước 26/11/2026 job này bỏ qua danh sách YouTube.
-    strict = settings.is_strict_movie(movie.get("slug"), row["platform"])
-    full_title_rule = movie.get("slug") not in settings.ambiguous_title_movies
-    # Luật trước: tín hiệu phim rõ thì kết luận luôn (confidence 1.0 = luật), không gọi AI - chỉ ca khó tới Bee.
-    rule_relevant, _, context = resolve_relevance(
-        None,
-        row["content"],
-        movie,
-        has_keyword=has_keyword,
-        strict=strict,
-        full_title_rule=full_title_rule,
-        posted_at=row.get("posted_at"),
-        platform=row["platform"],
-    )
+
+    # Luật trước: tín hiệu phim rõ (hoặc luật ẩn before_campaign / hashtag_only / no_mention) thì kết luận luôn
+    # (confidence 1.0 = luật), không gọi AI - chỉ ca khó tới Bee.
+    rule_relevant, rule_label, context = _decide(row, movie, titles, None, None, has_keyword)
+
     if rule_relevant is True:
-        if not dry_run:
-            await d1_exec(
-                update(posts_table)
-                .where(posts_table.c.id == row["id"], posts_table.c.relevance_confidence.is_(None))
-                .values(
-                    relevance_label="related",
-                    relevance_confidence=1.0,
-                    relevance_labeled_at=datetime.now(tz=UTC).isoformat(),
-                    keyword_match=1,
-                )
-            )
+        await _write_label(row["id"], "related", 1.0, 1, dry_run)
+
         return f"rule:{context}"
+
+    if context in (BEFORE_CAMPAIGN_REASON, HASHTAG_ONLY_REASON, NO_MENTION_REASON):
+        await _write_label(row["id"], rule_label, 1.0, 0, dry_run)
+
+        return f"rule:{context}"
+
     verdict = await classify_post_relevance(
         content=row["content"], movie=movie, keyword=row["keyword"], platform=row["platform"], other_titles=titles
     )
+
     if verdict is None:
         return None
+
     if verdict["label"] == "not_related":
         ai_relevant: bool | None = False
         label: str | None = "not_related"
     else:
-        ai_relevant, label, _ = resolve_relevance(
-            verdict["label"],
-            row["content"],
-            movie,
-            has_keyword=has_keyword,
-            strict=strict,
-            full_title_rule=full_title_rule,
-            posted_at=row.get("posted_at"),
-            platform=row["platform"],
-        )
+        ai_relevant, label, _ = _decide(row, movie, titles, verdict["label"], verdict["confidence"], has_keyword)
     keyword_match = int(ai_relevant if ai_relevant is not None else has_keyword)
-    if not dry_run:
-        await d1_exec(
-            update(posts_table)
-            .where(posts_table.c.id == row["id"], posts_table.c.relevance_confidence.is_(None))
-            .values(
-                relevance_label=label,
-                relevance_confidence=verdict["confidence"],
-                relevance_labeled_at=datetime.now(tz=UTC).isoformat(),
-                keyword_match=keyword_match,
-            )
-        )
-    else:
+
+    if dry_run:
         logger.info("relabel_dry_run", post_id=row["id"], label=label, ai=verdict["label"], reason=verdict["reason"])
+    else:
+        await _write_label(row["id"], label, verdict["confidence"], keyword_match, dry_run)
+
     return label or "none"
 
 

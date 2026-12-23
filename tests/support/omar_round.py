@@ -59,7 +59,7 @@ def setup_omar_round(monkeypatch, *, api_key="key", keywords=None, usage=None, p
         stats["published"] = stats.get("published", 0) + len(videos)
 
     pause = AsyncMock()
-    monkeypatch.setattr(ot, "get_omar_api_settings", AsyncMock(return_value={"api_key": api_key}))
+    monkeypatch.setattr(ot, "omar_api_key", AsyncMock(return_value=api_key))
     monkeypatch.setattr(ot, "get_enabled_keywords", AsyncMock(return_value=keywords))
     monkeypatch.setattr(ot, "get_redis_client", lambda: redis)
     monkeypatch.setattr(ot.httpx, "AsyncClient", FakeClient)

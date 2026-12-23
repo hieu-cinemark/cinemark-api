@@ -25,12 +25,6 @@ MIN_CONTENT_LENGTH = 10
 # chung công thức này để thứ tự hiển thị khớp với thứ tự crawl.
 COMMENT_WEIGHT = 3
 
-ENGAGEMENT_SCORE_SQL = (
-    f"(p.like_count + {COMMENT_WEIGHT} * p.reply_count + p.repost_count + p.quote_count + p.reshare_count)"
-)
-
-# Bỏ khoảng trắng / dấu câu để "#Anh Hùng" và "#AnhHung" đều khớp tên phim "Anh Hùng".
-
 # "Bài này được tính là nói về phim của nó" cho các query report/danh sách top/quét
 # comment. relevance_label chỉ được ghi khi bộ phân loại thực sự chạy: bài được nhận
 # qua lối tắt chuỗi con lúc ingest (nội dung chứa từ khoá, ví dụ mọi bài tìm được qua
@@ -49,6 +43,6 @@ def relevant_post(p):
 
 
 def engagement_score(p):
-    """ENGAGEMENT_SCORE_SQL cho query SQLAlchemy."""
+    """Điểm tương tác của bài: like + COMMENT_WEIGHT * reply + repost + quote + reshare (p: bảng posts hoặc alias của nó)."""
 
     return p.c.like_count + COMMENT_WEIGHT * p.c.reply_count + p.c.repost_count + p.c.quote_count + p.c.reshare_count

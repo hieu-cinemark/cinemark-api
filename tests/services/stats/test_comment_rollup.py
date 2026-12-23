@@ -66,7 +66,8 @@ def db(monkeypatch):
 def test_rebuild_day_counts_one_vn_day_of_relevant_comments(db):
     assert asyncio.run(cr.rebuild_day("2026-10-29"))
     rows = db.execute(
-        "SELECT platform, stage, sentiment, meaningful, n FROM movie_comment_daily WHERE day='2026-10-29' ORDER BY 1, 2, 3"
+        "SELECT platform, stage, sentiment, meaningful, SUM(n) FROM movie_comment_daily_v2 WHERE day='2026-10-29' "
+        "GROUP BY 1, 2, 3, 4 ORDER BY 1, 2, 3"
     ).fetchall()
     # c1 (00:00 VN 29/10) thuộc ngày 29, c6 (00:00 VN 30/10) không; c5 thuộc bài không liên quan.
     assert rows == [
@@ -84,7 +85,7 @@ def test_rebuild_day_replaces_stale_rows(db):
     db.execute("UPDATE comments SET sentiment = 'positive' WHERE id = 'c2'")
     asyncio.run(cr.rebuild_day("2026-10-29"))
     rows = db.execute(
-        "SELECT stage, sentiment, n FROM movie_comment_daily WHERE platform='tiktok' ORDER BY 1, 2"
+        "SELECT stage, sentiment, SUM(n) FROM movie_comment_daily_v2 WHERE platform='tiktok' GROUP BY 1, 2 ORDER BY 1, 2"
     ).fetchall()
     assert rows == [("", "neutral", 1), ("", "positive", 1), ("da_xem", "positive", 1)]
 
@@ -183,9 +184,8 @@ def test_v2_and_total_exclude_trend_posts(db):
     )
     assert totals.get("tiktokpositive") == 1  # chỉ c1; t1 của bài trend không vào 'total'
     assert db.execute("SELECT grp FROM movie_comment_group_daily WHERE grp='trend'").fetchall() == [("trend",)]
-    # Bảng cũ không đổi: vẫn đếm bình luận của bài trend.
-    old = db.execute("SELECT SUM(n) FROM movie_comment_daily WHERE platform='tiktok'").fetchone()[0]
-    assert old == 4  # c1, c2, c4 + t1
+    # Bảng v1 đã ngừng ghi (23/12/2026): rebuild_day không còn đụng tới nó.
+    assert db.execute("SELECT COUNT(*) FROM movie_comment_daily").fetchone()[0] == 0
     assert sum(r[6] for r in _v2(db, "platform='tiktok'")) == 3
 
 
@@ -208,7 +208,7 @@ def test_rollup_clamps_da_xem_before_watched_threshold(db):
     assert asyncio.run(cr.rebuild_day("2026-10-28")) and asyncio.run(cr.rebuild_day("2026-10-29"))
     # m1 trước mốc: x1 da_xem -> khac (c1 đúng mốc giữ da_xem); m3 mốc = 28/10 17:00: x2 -> khac, x3 đúng mốc giữ; m4: khac.
     v1 = db.execute(
-        "SELECT movie_id, stage, SUM(n) FROM movie_comment_daily WHERE movie_id IN ('m1','m3','m4') AND stage IN ('da_xem','khac','hong') "
+        "SELECT movie_id, stage, SUM(n) FROM movie_comment_daily_v2 WHERE movie_id IN ('m1','m3','m4') AND stage IN ('da_xem','khac','hong') "
         "GROUP BY 1, 2 ORDER BY 1, 2"
     ).fetchall()
     assert v1 == [

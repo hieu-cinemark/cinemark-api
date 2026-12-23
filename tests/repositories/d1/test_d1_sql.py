@@ -19,14 +19,14 @@ def test_compile_sql_handles_ddl():
 
 
 def test_relevant_post_and_engagement_score_match_raw_sql():
-    """Các câu SQL thuần còn lại vẫn dùng RELEVANT_POST_SQL / ENGAGEMENT_SCORE_SQL: hai bản phải cho cùng kết quả."""
+    """Các câu SQL thuần còn lại vẫn dùng RELEVANT_POST_SQL: bản SQLAlchemy phải cho cùng kết quả; điểm tương tác khớp công thức."""
     import itertools
     import sqlite3
 
     from sqlalchemy.dialects import sqlite
 
     from app.repositories.d1.posts.post_filters import (
-        ENGAGEMENT_SCORE_SQL,
+        COMMENT_WEIGHT,
         RELEVANT_POST_SQL,
         engagement_score,
         relevant_post,
@@ -45,10 +45,11 @@ def test_relevant_post_and_engagement_score_match_raw_sql():
     labels, matches = ("related", "not_related", "uncertain", None), (0, 1, None)
     for i, (label, match) in enumerate(itertools.product(labels, matches)):
         db.execute("INSERT INTO posts VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (i, label, match, i, i % 3, 1, 0, 2))
+    raw_score = f"(p.like_count + {COMMENT_WEIGHT} * p.reply_count + p.repost_count + p.quote_count + p.reshare_count)"
     query = "SELECT id, {r}, {s} FROM posts p ORDER BY id"
     assert (
         db.execute(query.format(r=relevant, s=score)).fetchall()
-        == db.execute(query.format(r=RELEVANT_POST_SQL, s=ENGAGEMENT_SCORE_SQL)).fetchall()
+        == db.execute(query.format(r=RELEVANT_POST_SQL, s=raw_score)).fetchall()
     )
 
 

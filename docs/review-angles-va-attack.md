@@ -254,7 +254,7 @@ khoản, dồn trong mấy giờ, trên bao nhiêu bài. 300 người chê "kị
 | Bài thuộc phim, nền tảng, nguồn | D1 `posts` (chỉ bài liên quan: `relevant_post(p)`), `trend_post` = 0 |
 | Embedding | SQLite `data/comment_embeddings.sqlite`, bảng `comment_embeddings(comment_id, movie_id, embedding BLOB float16 384 chiều)`, ghi bởi `scripts/jobs/embed_comments.py` |
 | Mốc sự kiện | `movie_measure_settings.premiere_date`, `movies.released_at`, lịch đo; thêm mốc tay (mục 2.9) |
-| Đếm theo ngày | `movie_comment_daily` (`app/repositories/d1/comments/comment_rollup.py`) |
+| Đếm theo ngày | `movie_comment_daily_v2` (`app/repositories/d1/comments/comment_rollup.py`) |
 
 ### 2.3 Bước 0: Embedding chạy tự động trên VPS (làm trước)
 

@@ -22,7 +22,7 @@ from langgraph.runtime import Runtime
 
 from app.ai.graphs.agentic import AgenticRequest, run_agentic
 from app.ai.graphs.prompts import TOOL_CHOICE_REQUIRED
-from app.clients.connectors.free_llm import create_llm_client
+from app.ai.providers.client import chat_model_for, resolve_active_provider
 from app.clients.mcp import cinemark_tools
 
 # Tên tool tìm phim mà bước kiểm tra LLM bắt buộc gọi.
@@ -97,7 +97,8 @@ async def run_llm(args: argparse.Namespace) -> None:
     async with cinemark_tools() as tools:
         movie_tool = load_tool(tools, LLM_TOOL_NAME)
 
-        llm = create_llm_client()
+        cfg, model = await resolve_active_provider()
+        llm = chat_model_for(cfg, model, None)
         llm_with_tools = llm.bind_tools([movie_tool], tool_choice=TOOL_CHOICE_REQUIRED)
         messages = [
             SystemMessage(content=LLM_SYSTEM_PROMPT),

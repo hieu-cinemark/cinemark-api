@@ -8,14 +8,14 @@ from app.ai.tasks.import_parser import parse_import
 from app.api.routes.settings.cookies import record_cookie_saved, refuse_bad_cookie, with_user_agent
 from app.core.errors import ValidationError
 from app.core.logging import get_logger
+from app.repositories.d1.config.d1_accounts import create_account, create_proxy
+from app.repositories.d1.config.d1_pools import ensure_pool_matches
 from app.schemas.settings import (
     ImportCommitRequest,
     ImportCommitResponse,
     ImportParseRequest,
     ImportParseResponse,
 )
-from app.services.accounts.config_db.d1_accounts import create_account, create_proxy
-from app.services.accounts.config_db.d1_pools import ensure_pool_matches
 
 logger = get_logger(__name__)
 router = APIRouter(prefix="/settings", tags=["settings"])

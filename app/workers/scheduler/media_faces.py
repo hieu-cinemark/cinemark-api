@@ -6,6 +6,7 @@ import time
 
 from app.clients.connectors import google_drive
 from app.core.config import settings
+from app.core.locks import leave, try_enter
 from app.core.logging import get_logger
 from app.core.time import DAY_SECONDS, now_vn
 from app.services.media_faces import job
@@ -17,7 +18,6 @@ TICK_EVERY = 600
 
 # Còn backlog (lượt trước có file) thì chỉ nghỉ ngắn rồi chạy tiếp.
 BACKLOG_PAUSE = 5
-_running: set[str] = set()
 
 # Thời điểm lượt trước XONG, và lượt đó còn làm được việc hay không.
 _finished_at: dict[str, float] = {}
@@ -27,10 +27,10 @@ _backlog: dict[str, bool] = {}
 def _run(name: str, coro_factory) -> None:
     """Chạy nền, không chồng lượt."""
 
-    if name in _running:
-        return
+    flight = f"media_faces:{name}"
 
-    _running.add(name)
+    if not try_enter(flight):
+        return
 
     async def runner() -> None:
         _backlog[name] = False
@@ -46,7 +46,7 @@ def _run(name: str, coro_factory) -> None:
             _backlog[name] = False
         finally:
             _finished_at[name] = time.monotonic()
-            _running.discard(name)
+            leave(flight)
 
     spawn(runner())
 

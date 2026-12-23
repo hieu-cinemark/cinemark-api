@@ -21,8 +21,8 @@ from app.clients.utils.kafka import publish_cookie_import_request, publish_resto
 from app.core.auth import websocket_subprotocol_key
 from app.core.errors import NoSavedSessionError, NotFoundError
 from app.core.logging import get_logger
+from app.repositories.d1.config.d1_accounts import get_account
 from app.schemas.scraper import ImportCookiesRequest, RestoreSessionRequest, TokenStatus, TriggerTokenRefreshResponse
-from app.services.accounts.config_db.d1_accounts import get_account
 from app.services.accounts.platform_token import account_key as _account_key
 from app.services.accounts.platform_token import get_token_status
 from app.services.crawl.queue import refresh_tracker

@@ -4,12 +4,12 @@ from __future__ import annotations
 
 from typing import Any
 
-from sqlalchemy import func
 from sqlalchemy.sql import ClauseElement
 
 from app.clients.databases.redis import REDIS_KEY_PREFIX, get_redis_client
 from app.clients.utils.telegram import send_telegram_message
 from app.core.logging import get_logger
+from app.core.time import vn_today_sql
 from app.repositories.d1.sql import compile_sql
 from app.repositories.d1.tables import stats_keyword_daily, stats_platform_daily
 
@@ -72,6 +72,6 @@ platform_daily = stats_platform_daily
 keyword_daily = stats_keyword_daily
 
 # Hôm nay / hôm qua theo giờ VN (D1 chạy giờ UTC nên cộng 7 giờ trước khi lấy ngày).
-SQL_TODAY = func.date("now", "+7 hours")
+SQL_TODAY = vn_today_sql()
 
-SQL_YESTERDAY = func.date("now", "+7 hours", "-1 day")
+SQL_YESTERDAY = vn_today_sql(-1)

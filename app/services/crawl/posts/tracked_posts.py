@@ -36,6 +36,7 @@ from app.clients.connectors.omar import OmarStop, map_video, omar_get
 from app.clients.databases.redis import get_redis_client
 from app.clients.utils import crawl_queues as queues
 from app.clients.utils.kafka import publish_action_request, publish_raw_post
+from app.core import locks
 from app.core.config import settings
 from app.core.logging import get_logger
 from app.core.time import today_vn
@@ -46,7 +47,7 @@ from app.repositories.d1.tables import (
     tracked_posts as tracked,  # bài theo dõi nhập từ sheet booking (cinemark tạo bảng)
 )
 from app.repositories.redis.task_queue import list_pending
-from app.services.accounts.config_db.omar import get_omar_api_settings
+from app.services.accounts.config_db.omar import omar_api_key
 from app.services.accounts.config_db.proxy_settings import crawl_setting
 from app.services.omar.budget import Pacer
 
@@ -75,11 +76,13 @@ FB_PAGE_FEED_MIN_PAGES = 20
 FB_PAGE_FEED_DEFAULT_DAYS = 30
 FB_PAGE_FEED_MAX_DAYS = 180
 
-_running = False
+_FLIGHT = "tracked_posts:run_daily"
 
 
 def is_running() -> bool:
-    return _running
+    """Đang có lượt cào lại bài theo dõi ở tiến trình này."""
+
+    return locks.is_running(_FLIGHT)
 
 
 async def _active_rows() -> list[dict[str, Any]]:
@@ -145,7 +148,7 @@ async def _keyword_id(movie_id: str, platform: str, title: str) -> str | None:
 
 async def _refresh_tiktok(rows: list[dict[str, Any]], stats: dict[str, Any]) -> None:
     """Làm mới `tiktok`."""
-    api_key = (((await get_omar_api_settings()) or {}).get("api_key") or "").strip()
+    api_key = await omar_api_key()
 
     if not api_key:
         stats["tiktok_skipped"] = "no_api_key"
@@ -377,8 +380,9 @@ async def _queue_facebook(rows: list[dict[str, Any]], stats: dict[str, Any]) -> 
 
 async def run_daily() -> dict[str, Any]:
     """Một lượt cào lại mọi bài đang theo dõi (gọi mỗi ngày từ scheduler)."""
-    global _running
-    _running = True
+
+    if not locks.try_enter(_FLIGHT):
+        return {"skipped": 1}
     stats: dict[str, Any] = {}
 
     try:
@@ -411,7 +415,7 @@ async def run_daily() -> dict[str, Any]:
 
         return stats
     finally:
-        _running = False
+        locks.leave(_FLIGHT)
 
 
 # Ingest: ép gán bài theo dõi vào phim

@@ -4,7 +4,7 @@ Các client thực hiện kết nối và chuyển dữ liệu giữa cinemark-a
 
 | Thư mục | Nội dung |
 |---|---|
-| `connectors/` | TMDB, Trakt, OMDb, Google, YouTube, Omar và FreeLLM |
+| `connectors/` | TMDB, Trakt, OMDb, Google, YouTube, Omar |
 | `databases/` | D1 qua HTTP, Redis và R2 qua S3 |
 | `mcp/` | Kết nối Cinemark MCP và chuyển schema tool sang LangChain |
 | `utils/` | Kafka, hàng đợi thu thập, Telegram và HTTP dùng chung |

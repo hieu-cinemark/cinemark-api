@@ -10,7 +10,7 @@ from app.clients.connectors.omar import hashtag_info, hashtag_search_results, ne
 from app.clients.utils.kafka import publish_raw_post
 from app.core.config import settings
 from app.core.logging import get_logger
-from app.services.accounts.config_db.omar import get_omar_api_settings
+from app.services.accounts.config_db.omar import omar_api_key
 from app.services.omar.budget import Pacer
 from app.services.omar.seen import claim_unseen, forget_seen
 
@@ -53,8 +53,7 @@ async def fetch_page(
 async def hashtag_exists(hashtag: str) -> bool | None:
     """Hashtag có video trên TikTok không (trang 1 của hashtag_videos). None khi không biết (chưa có key, Omar lỗi khác).
     Omar trả 424 cho hashtag không tồn tại (đo biến thể kiểu #ChiChiEmEm32026 luôn 424, #chichiemem3 có video)."""
-    row = await get_omar_api_settings()
-    api_key = ((row or {}).get("api_key") or "").strip()
+    api_key = await omar_api_key()
 
     if not api_key:
         return None

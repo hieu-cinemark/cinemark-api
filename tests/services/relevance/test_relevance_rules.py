@@ -529,7 +529,7 @@ def test_uncertain_keeps_fairy_tale_and_youtube_strict(content: str, platform: s
 
 
 def test_promote_decision_promotes_real_posts_and_skips_noise() -> None:
-    from scripts.tools.recheck_hashtag_only import promote_decision
+    from scripts.tools.relabel import promote_decision
 
     ok, reason = promote_decision(
         {"platform": "tiktok", "content": "Coi xong nổi da gà #phimMeMin #fyp", "posted_at": "2026-11-30"},

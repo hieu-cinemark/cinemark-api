@@ -1,7 +1,7 @@
-"""Phần dùng chung của các bảng tổng hợp theo ngày (bình luận, bài): ngày giờ Việt Nam và lịch tính lại.
+"""Phần dùng chung của các bảng tổng hợp theo ngày (bình luận, prefix sum): ngày giờ Việt Nam và lịch tính lại.
 
-Ngày "VN" là ngày theo giờ Việt Nam (UTC+7), dạng 'YYYY-MM-DD'. Các hàm theo mili giây (day_start, day_label, utc_iso, parse_ms)
-giữ đúng cách tính của Worker (Date.parse / toISOString) để bảng tổng hợp bài ra cùng số với bản TS - xem post_rollup_core.py.
+Ngày "VN" là ngày theo giờ Việt Nam (UTC+7), dạng 'YYYY-MM-DD'. Các hàm theo mili giây (day_start, day_label)
+giữ đúng cách tính của Worker để prefix sum khớp bảng tổng hợp bài do Worker ghi.
 """
 
 from __future__ import annotations
@@ -9,14 +9,11 @@ from __future__ import annotations
 import math
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
-from typing import Any
 
 from app.core.time import VN_TZ, now_vn
 from app.domain.rollup.constant import NIGHTLY_DAYS, RECENT_DAYS
 
-MINUTE_MS = 60_000
-HOUR_MS = 60 * MINUTE_MS
-_VN_OFFSET_MS = 7 * HOUR_MS
+_VN_OFFSET_MS = 7 * 60 * 60_000
 _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 
 RebuildDays = Callable[[list[str]], Awaitable[dict[str, int]]]
@@ -32,31 +29,6 @@ def day_label(ms: int) -> str:
     """Ngày VN của một thời điểm mili giây."""
 
     return (_EPOCH + timedelta(milliseconds=ms + _VN_OFFSET_MS)).date().isoformat()
-
-
-def utc_iso(ms: int) -> str:
-    """Như Date.toISOString(): '2026-11-26T17:00:00.000Z'."""
-    moment = _EPOCH + timedelta(milliseconds=ms)
-
-    return moment.strftime("%Y-%m-%dT%H:%M:%S.") + f"{moment.microsecond // 1000:03d}Z"
-
-
-def parse_ms(value: Any) -> int | None:
-    """Như Date.parse của JS cho các dạng thời gian trong DB ('...+00:00', '...Z', '...000Z'); không có múi giờ thì coi là UTC
-    (Worker chạy ở UTC). None khi không đọc được."""
-
-    if not value or not isinstance(value, str):
-        return None
-
-    try:
-        parsed = datetime.fromisoformat(value.strip())
-    except ValueError:
-        return None
-
-    if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=UTC)
-
-    return math.floor(parsed.timestamp() * 1000)
 
 
 def vn_days(count: int, now: datetime | None = None) -> list[str]:

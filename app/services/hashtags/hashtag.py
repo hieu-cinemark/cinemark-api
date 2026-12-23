@@ -20,7 +20,7 @@ from app.repositories.d1.movies.keywords import get_enabled_keywords
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import movies
 from app.repositories.stats.stats_tables import keyword_daily
-from app.services.accounts.config_db.omar import get_omar_api_settings
+from app.services.accounts.config_db.omar import omar_api_key
 from app.services.omar.budget import Pacer
 from app.services.omar.fetch import fetch_page, publish_videos
 from app.services.omar.seen import count_cooccur
@@ -46,7 +46,7 @@ async def _crawl_hashtag_now(keyword: dict[str, Any]) -> None:
         keyword: Từ khoá cần xử lý.
     """
     kw_id = keyword["id"]
-    api_key = ((await get_omar_api_settings() or {}).get("api_key") or "").strip()
+    api_key = await omar_api_key()
 
     if not api_key:
         return

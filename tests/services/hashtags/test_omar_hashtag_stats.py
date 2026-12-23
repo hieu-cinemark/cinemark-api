@@ -104,7 +104,7 @@ def test_exact_match_ignores_case_and_the_rest_is_sorted_by_videos():
 
 
 def _fake_omar(monkeypatch, *, key="k", tracked=("#traigiamhanhphuc",)):
-    monkeypatch.setattr(stats, "get_omar_api_settings", AsyncMock(return_value={"api_key": key}))
+    monkeypatch.setattr(stats, "omar_api_key", AsyncMock(return_value=key))
     monkeypatch.setattr(
         stats,
         "get_enabled_keywords",

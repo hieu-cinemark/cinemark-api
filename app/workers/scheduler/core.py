@@ -8,7 +8,7 @@ from datetime import datetime
 from app.clients.databases.redis import REDIS_KEY_PREFIX, get_redis_client
 from app.core.config import settings
 from app.core.logging import get_logger
-from app.services.accounts.config_db.schedules import list_crawl_schedules
+from app.repositories.d1.config.d1_ops import list_crawl_schedules
 
 logger = get_logger(__name__)
 

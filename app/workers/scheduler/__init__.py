@@ -103,7 +103,6 @@ TICKS: list[tuple[str, Callable[[], Awaitable[None]], bool]] = [
     ("report_jobs", ops.report_jobs_tick, False),
     ("news", _news_tick, False),
     ("stats_reconcile", ops.stats_reconcile_tick, False),
-    ("post_rollup", ops.post_rollup_tick, False),
     ("deep_crawl", _deep_crawl_tick, False),
     ("media_faces", _media_faces_tick, False),
     ("comment_hourly", attack.comment_hourly_tick, False),

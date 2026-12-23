@@ -9,7 +9,6 @@ from langchain_core.messages import AIMessage, ToolMessage
 
 from app.ai.graphs import agentic
 from app.ai.providers import client as providers
-from app.clients.connectors import free_llm
 from app.repositories.d1.config import d1_store
 from app.repositories.d1.sql import compile_sql
 from tests.support.d1_schema import create_config_schema
@@ -65,7 +64,7 @@ async def test_run_applies_updated_agentic_config_without_using_active_provider(
         side_effect=[request_tool, AIMessage(content="<think>ẩn</think>Phân tích lần hai")]
     )
     client = Mock(side_effect=[first_model, second_model])
-    monkeypatch.setattr(free_llm, "ChatOpenAI", client)
+    monkeypatch.setattr("langchain_openai.ChatOpenAI", client)
 
     await agentic.save_agentic_settings(
         "heat", agentic.AgenticSettings(enabled=True, provider_key="agentic-provider", model="film-v1")
@@ -163,7 +162,7 @@ def test_chat_model_for_uses_provider_timeout(monkeypatch):
 
     monkeypatch.setattr(settings, "ai_request_timeout_seconds", 123.0)
     client = Mock()
-    monkeypatch.setattr(free_llm, "ChatOpenAI", client)
+    monkeypatch.setattr("langchain_openai.ChatOpenAI", client)
     cfg = providers.ProviderConfig(key="p", base_url="https://x.example/v1/chat/completions", api_key="k", model="m")
 
     providers.chat_model_for(cfg, "film-v1", 256)

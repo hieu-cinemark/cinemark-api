@@ -20,6 +20,10 @@ from app.core.constants import MANUAL_NURTURE_PLATFORMS as _NURTURE_PLATFORMS
 from app.core.constants import META_PLATFORMS
 from app.core.errors import NotFoundError, UpstreamError, ValidationError
 from app.core.logging import get_logger
+from app.repositories.d1.config import d1_accounts as accounts_db
+from app.repositories.d1.config import d1_ops as config_ops
+from app.repositories.d1.config import d1_pools as pools_db
+from app.repositories.d1.config import d1_store
 from app.schemas.settings import (
     ACCOUNT_SECRET_FIELDS,
     AccountCreate,
@@ -47,10 +51,7 @@ from app.schemas.settings import (
     parse_run_times,
 )
 from app.services.accounts.account_health import evaluate_account_health
-from app.services.accounts.config_db import d1_accounts as accounts_db
-from app.services.accounts.config_db import d1_pools as pools_db
 from app.services.accounts.config_db import proxy_settings as proxy_settings_db
-from app.services.accounts.config_db import schedules as schedules_db
 from app.services.accounts.platform_token import account_key as _account_key
 from app.services.accounts.user_agent import merge_user_agent, split_user_agent
 
@@ -456,7 +457,7 @@ async def set_proxy_settings(payload: ProxySettings) -> ProxySettingsOut:
             "exhausted_backoff_base_seconds must not exceed exhausted_backoff_max_seconds",
             error_code="backoff_range_invalid",
         )
-    row = await proxy_settings_db.upsert_proxy_settings(payload.model_dump())
+    row = await d1_store.upsert_proxy_settings(payload.model_dump())
     logger.info("proxy_settings_updated", **payload.model_dump())
 
     return _proxy_settings_out(row)
@@ -480,7 +481,7 @@ async def list_proxy_providers() -> list[ProxyProviderOut]:
     spider-hub đọc key của nhà cung cấp. Không bao giờ trả về key, chỉ cho biết đã
     lưu key hay chưa."""
 
-    return [_proxy_provider_out(row) for row in await proxy_settings_db.list_proxy_providers()]
+    return [_proxy_provider_out(row) for row in await accounts_db.list_proxy_providers()]
 
 
 @router.put("/proxy/providers/{key}", response_model=ProxyProviderOut)
@@ -494,7 +495,7 @@ async def set_proxy_provider(key: str, payload: ProxyProviderUpdate) -> ProxyPro
     if not re.fullmatch(r"[a-z0-9_]{1,64}", key):
         raise ValidationError("provider key must be 1-64 chars of a-z, 0-9, _", error_code="provider_key_invalid")
     token = payload.token.strip() if payload.token and payload.token.strip() else None
-    row = await proxy_settings_db.upsert_proxy_provider(key, api_url=payload.api_url.strip(), token=token)
+    row = await accounts_db.upsert_proxy_provider(key, api_url=payload.api_url.strip(), token=token)
     logger.info("proxy_provider_updated", key=key, api_url=payload.api_url.strip(), token_changed=token is not None)
 
     return _proxy_provider_out(row)
@@ -514,7 +515,7 @@ async def delete_proxy_provider(key: str) -> dict[str, bool]:
 @router.get("/filter-keywords", response_model=list[FilterKeywordOut])
 async def list_filter_keywords(category: str | None = Query(default=None)) -> list[FilterKeywordOut]:
     """Liệt kê `filter_keywords`."""
-    rows = await schedules_db.list_filter_keywords(category)
+    rows = await config_ops.list_filter_keywords(category)
 
     return [FilterKeywordOut(**row) for row in rows]
 
@@ -526,7 +527,7 @@ async def create_filter_keyword(payload: FilterKeywordCreate) -> FilterKeywordOu
     Args:
         payload: Dữ liệu được chuyển cho thao tác.
     """
-    row = await schedules_db.create_filter_keyword(payload.model_dump())
+    row = await config_ops.create_filter_keyword(payload.model_dump())
 
     return FilterKeywordOut(**row)
 
@@ -539,7 +540,7 @@ async def update_filter_keyword(keyword_id: int, payload: FilterKeywordUpdate) -
         keyword_id: Mã định danh từ khoá.
         payload: Dữ liệu được chuyển cho thao tác.
     """
-    row = await schedules_db.update_filter_keyword(keyword_id, payload.model_dump(exclude_unset=True))
+    row = await config_ops.update_filter_keyword(keyword_id, payload.model_dump(exclude_unset=True))
 
     return FilterKeywordOut(**row)
 
@@ -551,7 +552,7 @@ async def delete_filter_keyword(keyword_id: int) -> dict[str, bool]:
     Args:
         keyword_id: Mã định danh từ khoá.
     """
-    await schedules_db.delete_filter_keyword(keyword_id)
+    await config_ops.delete_filter_keyword(keyword_id)
 
     return {"ok": True}
 
@@ -559,7 +560,7 @@ async def delete_filter_keyword(keyword_id: int) -> dict[str, bool]:
 @router.get("/crawl-schedule", response_model=list[CrawlScheduleOut])
 async def list_crawl_schedule() -> list[CrawlScheduleOut]:
     """Liệt kê `crawl_schedule`."""
-    rows = await schedules_db.list_crawl_schedules()
+    rows = await config_ops.list_crawl_schedules()
 
     return [_crawl_schedule_out(row) for row in rows]
 
@@ -585,7 +586,7 @@ async def set_crawl_schedule(platform: str, payload: CrawlScheduleUpdate) -> Cra
         platform: Nền tảng có dữ liệu cần xử lý.
         payload: Dữ liệu được chuyển cho thao tác.
     """
-    row = await schedules_db.upsert_crawl_schedule(
+    row = await config_ops.upsert_crawl_schedule(
         platform,
         run_time=",".join(payload.run_times or []),
         enabled=payload.enabled,
@@ -599,7 +600,7 @@ async def set_crawl_schedule(platform: str, payload: CrawlScheduleUpdate) -> Cra
 @router.get("/comment-schedule", response_model=list[CommentScheduleOut])
 async def list_comment_schedule() -> list[CommentScheduleOut]:
     """Liệt kê `comment_schedule`."""
-    rows = await schedules_db.list_comment_crawl_schedules()
+    rows = await config_ops.list_comment_crawl_schedules()
 
     return [CommentScheduleOut(**row) for row in rows]
 
@@ -613,7 +614,7 @@ async def set_comment_schedule(platform: str, payload: CommentScheduleUpdate) ->
         platform: Nền tảng có dữ liệu cần xử lý.
         payload: Dữ liệu được chuyển cho thao tác.
     """
-    row = await schedules_db.upsert_comment_crawl_schedule(
+    row = await config_ops.upsert_comment_crawl_schedule(
         platform, run_time=payload.run_time, enabled=payload.enabled, top_n=payload.top_n
     )
 

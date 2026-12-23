@@ -6,11 +6,11 @@ Từ 23/11/2026 toàn bộ bảng cấu hình nằm ở D1 `cinemark-config-db`;
 
 | Nhóm | Bảng | cinemark-api | spider-hub |
 |---|---|---|---|
-| AI + cào | `ai_settings`, `ai_providers`, `ai_accuracy_runs`, `proxy_settings` | `config_db/d1_store.py` | `db/config.py`, `db/proxy_settings.py` (đọc) |
-| Vận hành | `filter_keywords`, `crawl_schedules`, `comment_crawl_schedules`, `cleanup_settings`, `cleanup_run_history`, `discovery_settings`, `omar_api_settings` | `config_db/d1_ops.py` | không đọc |
-| Tài khoản/proxy | `platform_accounts`, `platform_proxies`, `proxy_providers`, `account_events` | `config_db/d1_accounts.py` | `db/d1_pool.py` (đọc + ghi, qua `accounts.py`, `proxies.py`, `account_events.py`, `proxy_settings.py`, `runtime/proxy_lease.py`) |
+| AI + cào | `ai_settings`, `ai_providers`, `ai_accuracy_runs`, `proxy_settings` | `repositories/d1/config/d1_store.py` | `db/config.py`, `db/proxy_settings.py` (đọc) |
+| Vận hành | `filter_keywords`, `crawl_schedules`, `comment_crawl_schedules`, `cleanup_settings`, `cleanup_run_history`, `discovery_settings`, `omar_api_settings` | `repositories/d1/config/d1_ops.py` | không đọc |
+| Tài khoản/proxy | `platform_accounts`, `platform_proxies`, `proxy_providers`, `account_events` | `repositories/d1/config/d1_accounts.py` | `db/d1_pool.py` (đọc + ghi, qua `accounts.py`, `proxies.py`, `account_events.py`, `proxy_settings.py`, `runtime/proxy_lease.py`) |
 
-- cinemark-api dựng query bằng SQLAlchemy Core (dialect SQLite) rồi gửi qua `d1_exec(..., database="config")`. Các file `config_db/schedules.py`, `ai_config.py`, `cleanup.py`, `omar.py`, `proxy_settings.py` là lớp mỏng giữ tên hàm cũ cho nơi gọi.
+- cinemark-api dựng query bằng SQLAlchemy Core (dialect SQLite) rồi gửi qua `d1_exec(..., database="config")`. `app/services/accounts/config_db/` chỉ còn `ai_config.py`, `omar.py`, `proxy_settings.py` - các hàm có logic riêng (cache, trộn mặc định, kẹp giá trị); việc chỉ chuyển tiếp thì nơi gọi import thẳng `repositories/d1/config/*`.
 - Bảng do Drizzle + migration của cinemark tạo (từ 07/12/2026 cinemark-api không còn `ensure_tables` / CREATE). cinemark-api và spider-hub chỉ
   đọc/ghi dữ liệu; database trống thì áp migration của cinemark trước.
 - spider-hub không dùng SQLAlchemy: `db/d1.py` là client httpx đồng bộ, `db/d1_pool.py` viết SQL SQLite trực tiếp (thời gian tính ở Python).

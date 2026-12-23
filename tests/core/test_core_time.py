@@ -106,3 +106,26 @@ def test_vn_day_sql_groups_by_vn_day():
     query = "SELECT substr(datetime(?, '+7 hours'), 1, 10)"
     assert conn.execute(query, ("2026-12-17T16:59:59.123+00:00",)).fetchone()[0] == "2026-12-17"
     assert conn.execute(query, ("2026-12-17T17:00:00+00:00",)).fetchone()[0] == "2026-12-18"
+
+
+def test_vn_sql_helpers_compile_with_plus_seven_hours():
+    import sqlite3
+
+    from sqlalchemy import column
+    from sqlalchemy.dialects import sqlite
+
+    from app.core.time import vn_hour_sql, vn_today_sql
+
+    def render(expr) -> str:
+        return str(expr.compile(dialect=sqlite.dialect(), compile_kwargs={"literal_binds": True}))
+
+    assert render(vn_today_sql()) == "date('now', '+7 hours')"
+    assert render(vn_today_sql(-1)) == "date('now', '+7 hours', '-1 days')"
+    assert render(vn_hour_sql(column("posted_at"))) == "strftime('%Y-%m-%dT%H', posted_at, '+7 hours')"
+
+    # 17:30 UTC ngày 06/12 đã là ngày 07/12 theo giờ VN.
+    db = sqlite3.connect(":memory:")
+    row = db.execute(
+        f"SELECT {render(vn_hour_sql(column('t')))} FROM (SELECT '2026-12-06T17:30:00+00:00' AS t)"
+    ).fetchone()
+    assert row[0] == "2026-12-07T00"

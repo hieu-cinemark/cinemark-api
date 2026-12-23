@@ -30,8 +30,8 @@ def _setup(monkeypatch, *, pages, api_key="key"):
         calls.append(cursor)
         return pages[cursor]
 
-    async def fake_settings():
-        return {"api_key": api_key}
+    async def fake_key():
+        return api_key
 
     async def noop_cooccur(*_a, **_k):
         return None
@@ -40,7 +40,7 @@ def _setup(monkeypatch, *, pages, api_key="key"):
         return None
 
     monkeypatch.setattr(oh, "get_redis_client", lambda: redis)
-    monkeypatch.setattr(oh, "get_omar_api_settings", fake_settings)
+    monkeypatch.setattr(oh, "omar_api_key", fake_key)
     monkeypatch.setattr(oh, "fetch_page", fetch_page)
     monkeypatch.setattr(oh, "count_cooccur", noop_cooccur)
     monkeypatch.setattr(oh, "publish_videos", noop_publish)

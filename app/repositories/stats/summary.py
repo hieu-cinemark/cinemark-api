@@ -32,6 +32,7 @@ from sqlalchemy import (
 )
 
 from app.core.logging import get_logger
+from app.core.time import vn_today_sql
 
 # Bảng nguồn của phần tổng hợp - import với tên khác để không trùng với tham số
 # `posts` / `comments` của subtract_deleted (biến trùng tên bảng làm dùng nhầm, lỗi bị
@@ -116,9 +117,7 @@ async def get_comment_counts_by_platform() -> list[dict[str, Any]]:
 async def _timeseries(metric: str, days: int) -> list[dict[str, Any]]:
     t = platform_daily.c
     rows = await run_stats_query(
-        select(t.day, t.platform, t[metric].label("count"))
-        .where(t.day >= func.date("now", "+7 hours", f"-{days} days"))
-        .order_by(t.day)
+        select(t.day, t.platform, t[metric].label("count")).where(t.day >= vn_today_sql(-days)).order_by(t.day)
     )
 
     return rows or []

@@ -14,9 +14,9 @@ from sqlalchemy import delete
 
 from app.ai.providers.client import active_provider_key
 from app.core.logging import get_logger
+from app.repositories.d1.config.d1_store import list_ai_providers
 from app.repositories.d1.sql import d1_exec, d1_insert_many
 from app.repositories.d1.tables import ai_runtime
-from app.services.accounts.config_db.ai_config import list_ai_providers
 
 logger = get_logger(__name__)
 

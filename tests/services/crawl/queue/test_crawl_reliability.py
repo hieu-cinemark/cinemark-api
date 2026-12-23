@@ -12,6 +12,7 @@ import pytest
 from app.clients.databases import d1
 from app.clients.databases.redis import REDIS_KEY_PREFIX
 from app.clients.utils import kafka
+from app.core import locks
 from app.repositories.d1 import sql as d1_sql
 from app.repositories.redis import crawl_jobs
 from app.services.crawl.posts import comment_planner as cp
@@ -66,6 +67,7 @@ def slots(monkeypatch):
     published = []
     results = {}
     monkeypatch.setattr(scheduler, "get_redis_client", lambda: redis)
+    monkeypatch.setattr(locks, "get_redis_client", lambda: redis)
     monkeypatch.setattr(scheduler, "crawl_fired", set())
     monkeypatch.setattr(scheduler, "crawl_running", set())
 

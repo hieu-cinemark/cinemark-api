@@ -29,13 +29,15 @@ def _extract_ts_strings(source: str, symbol: str) -> list[str]:
 
 
 def test_platforms_match_contracts() -> None:
-    text = (_contracts_dir() / "types" / "social.ts").read_text(encoding="utf-8")
-    ts_platforms = _extract_ts_strings(text, "SOCIAL_PLATFORMS")
+    text = (_contracts_dir() / "lib" / "constants.ts").read_text(encoding="utf-8")
+    match = re.search(r"export const PLATFORM\s*=\s*\{([^}]+)\}", text, re.DOTALL)
+    assert match, "Không tìm thấy đối tượng PLATFORM trong contracts"
+    ts_platforms = re.findall(r"'([^']+)'", match.group(1))
     assert set(ts_platforms) == set(ALL_PLATFORMS)
 
 
 def test_author_tiers_match_contracts() -> None:
-    text = (_contracts_dir() / "lib" / "authorTiers.ts").read_text(encoding="utf-8")
+    text = (_contracts_dir() / "lib" / "social" / "authorTiers.ts").read_text(encoding="utf-8")
     classifiable = set(_extract_ts_strings(text, "CLASSIFIABLE_AUTHOR_TIERS"))
     assert set(AUTHOR_TIERS) <= classifiable
     assert classifiable == set(AUTHOR_TIERS) | {"fan", "talent"}
@@ -45,7 +47,7 @@ def test_author_tiers_match_contracts() -> None:
 
 
 def test_time_constants_match_contracts() -> None:
-    text = (_contracts_dir() / "lib" / "timeConstants.ts").read_text(encoding="utf-8")
+    text = (_contracts_dir() / "lib" / "time" / "timeConstants.ts").read_text(encoding="utf-8")
     sec_match = re.search(r"export const DAY_SECONDS\s*=\s*([\d_]+)\s*;", text)
     ms_match = re.search(r"export const DAY_MS\s*=\s*([\d_]+)\s*;", text)
     assert sec_match and ms_match

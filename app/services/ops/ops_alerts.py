@@ -249,7 +249,7 @@ async def _fire(alert: Alert) -> bool:
 
 
 async def _omar_alerts(now: datetime) -> list[Alert]:
-    from app.services.accounts.config_db.omar import get_omar_api_settings
+    from app.services.accounts.config_db.omar import omar_api_key
     from app.services.omar import tiktok as omar_tiktok
 
     alerts: list[Alert] = []
@@ -257,7 +257,7 @@ async def _omar_alerts(now: datetime) -> list[Alert]:
 
     if error:
         alerts.append(error)
-    api_key = ((await get_omar_api_settings() or {}).get("api_key") or "").strip()
+    api_key = await omar_api_key()
 
     if api_key:
         alerts += omar_quota_alerts(await omar_tiktok.fetch_usage(api_key), now)

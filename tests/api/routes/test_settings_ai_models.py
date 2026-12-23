@@ -42,7 +42,7 @@ def _setup(monkeypatch) -> None:
     _FakeClient.calls = []
     monkeypatch.setattr(httpx, "AsyncClient", _FakeClient)
     monkeypatch.setattr(
-        settings_ai.ai_config_db,
+        settings_ai.ai_store,
         "get_ai_provider",
         AsyncMock(return_value={"base_url": SAVED_URL + "/chat/completions", "api_key": "saved-secret"}),
     )

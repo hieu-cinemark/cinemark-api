@@ -3,8 +3,8 @@
 import pytest
 from pydantic import ValidationError
 
+from app.repositories.d1.config import d1_accounts
 from app.schemas.settings import ProxyCreate, ProxyUpdate
-from app.services.accounts.config_db import d1_accounts
 
 
 def test_create_defaults_to_unknown_and_is_persisted_column():

@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock
 import pytest
 from sqlalchemy.schema import CreateTable
 
+from app.core import locks
 from app.core.errors import ConflictError, UpstreamError, ValidationError
 from app.repositories.d1 import sql as d1_sql
 from app.repositories.d1.reports import press_reviews
@@ -61,6 +62,7 @@ def setup(monkeypatch):
 
     monkeypatch.setattr(news, "now", lambda: clock["now"])
     monkeypatch.setattr(news, "get_redis_client", lambda: cache)
+    monkeypatch.setattr(locks, "get_redis_client", lambda: cache)
     monkeypatch.setattr(d1_sql, "d1_query", query)
     search = AsyncMock(
         return_value={

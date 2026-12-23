@@ -74,7 +74,3 @@ class AiSettings(BaseModel):
     # Kết nối trợ lý với MCP của Cinemark Worker.
     cinemark_mcp_url: str = "http://127.0.0.1:8787/api/mcp"
     cinemark_mcp_token: SecretStr | None = None
-    # Nhà cung cấp FreeLLM cho các luồng AI dùng tool.
-    freellm_api_url: str = "http://localhost:3001/v1"
-    freellm_api_key: SecretStr | None = None
-    freellm_model: str = "auto"

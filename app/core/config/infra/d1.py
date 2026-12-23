@@ -24,7 +24,7 @@ class D1Settings(BaseModel):
     cloudflare_d1_app_database_id: str | None = None
     cloudflare_d1_config_database_id: str | None = None
 
-    # "local" trỏ d1_query() của app.repositories.d1.store vào một file SQLite local thay vì HTTP
+    # "local" trỏ d1_query() của app.clients.databases.d1 (d1_query) vào một file SQLite local thay vì HTTP
     # query API của Cloudflare - không tốn quota đọc dòng hằng ngày của D1 khi dev/test ở
     # local. Trước đây mặc định trỏ tới bản sao do repo anh em cinemark-be duy trì
     # (scripts/pull-local-db.js) - repo đó không còn trong workspace này, nên bản sao giờ
@@ -34,10 +34,6 @@ class D1Settings(BaseModel):
     # mỗi lần đều tốn quota đọc D1 thật).
     db_mode: str = "remote"  # "remote" | "local" — remote là Cloudflare D1
     local_db_path: str = str(_REPO_ROOT / ".local-db" / "scraper.sqlite")
-
-    # Bảng tổng hợp bài theo ngày (app/services/stats/rollup/posts/post_rollup.py, chuyển từ Worker 27/11/2026): "off" | "shadow" (ghi
-    # bảng _shadow để đối chiếu với bảng của Worker) | "live" (ghi bảng thật - chỉ bật khi settings.post_rollup_writer trong D1 là python).
-    post_rollup_mode: str = "off"
 
     # Số request D1 (REST API) đồng thời mỗi tiến trình - xem app/clients/databases/d1.py.
     d1_max_concurrency: int = 8

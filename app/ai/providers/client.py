@@ -34,6 +34,10 @@ logger = get_logger(__name__)
 
 JSON_FENCE_RE = re.compile(r"^```(?:json)?\s*|\s*```$", re.IGNORECASE | re.MULTILINE)
 
+# Thời gian chờ tối đa (giây) và số lần thử lại mặc định của client LangChain (build_chat_model).
+LLM_TIMEOUT_SECONDS = 60.0
+LLM_MAX_RETRIES = 2
+
 _PROMPT_LOG_CHARS = 2000
 _CONTENT_LOG_CHARS = 4000
 _MAX_RATE_LIMIT_RETRIES = 3
@@ -194,7 +198,7 @@ async def load_provider(key: str | None = None) -> ProviderConfig | None:
     cfg: ProviderConfig | None = None
 
     try:
-        from app.services.accounts.config_db.ai_config import get_ai_provider
+        from app.repositories.d1.config.d1_store import get_ai_provider
 
         row = await get_ai_provider(key)
 
@@ -229,9 +233,31 @@ def client_for(cfg: ProviderConfig) -> OpenAI:
     return client
 
 
+def build_chat_model(
+    *,
+    base_url: str,
+    api_key: str,
+    model: str,
+    temperature: float | None = None,
+    max_tokens: int | None = None,
+    timeout: float = LLM_TIMEOUT_SECONDS,
+) -> ChatOpenAI:
+    """Dựng ChatOpenAI (LangChain) với timeout (mặc định 60 giây) và số lần thử lại thống nhất."""
+    from langchain_openai import ChatOpenAI
+
+    return ChatOpenAI(
+        base_url=base_url,
+        api_key=api_key,
+        model=model,
+        temperature=temperature,
+        max_tokens=max_tokens,
+        timeout=timeout,
+        max_retries=LLM_MAX_RETRIES,
+    )
+
+
 def chat_model_for(cfg: ProviderConfig, model: str, max_tokens: int | None) -> ChatOpenAI:
     """Mô hình LangChain của cùng nhà cung cấp: cùng base_url, api_key và timeout (`ai_request_timeout_seconds`) với `client_for`."""
-    from app.clients.connectors.free_llm import build_chat_model
 
     return build_chat_model(
         base_url=cfg.openai_base_url,

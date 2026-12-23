@@ -5,15 +5,14 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 from app.core.config import settings
+from app.core.locks import is_running, leave, try_enter
 from app.core.logging import get_logger
 from app.core.time import now_vn
 from app.domain.rollup import helper
 from app.domain.rollup.constant import NIGHTLY_HOUR
-from app.repositories.d1.config.d1_store import get_config_value
 from app.services.ops import health_checks, ops_alerts
 from app.services.stats.reconcile import reconcile_recent_days
 from app.services.stats.rollup.comments import comment_rollup
-from app.services.stats.rollup.posts import post_rollup
 from app.workers.scheduler.core import POLL_INTERVAL_SECONDS, claim, spawn
 
 logger = get_logger(__name__)
@@ -30,23 +29,22 @@ REPORT_SCHEDULE_CHECK_SECONDS = 600
 # Khoá runner của hàng đợi report: ngắn hơn POLL_INTERVAL_SECONDS để mỗi vòng lặp đều lấy được, nhưng hai scheduler chạy
 # song song không cùng lấy job một lúc.
 REPORT_JOBS_CLAIM_SECONDS = 25
-_report_schedule_running = False
-# Tên các job nền đang chạy ở tiến trình này: lượt mới cùng tên bị bỏ qua nếu lượt trước chưa xong (D1 chậm không dồn việc).
-_running_jobs: set[str] = set()
+# Tên cờ single_flight của lượt report theo lịch.
+_REPORT_SCHEDULE_FLIGHT = "ops:report_schedule"
 
 
 def _spawn_once(name: str, job) -> None:
-    """Chạy `job()` nền, bỏ qua nếu lượt trước cùng tên còn chạy. `job` là hàm không tham số trả về coroutine."""
-    if name in _running_jobs:
+    """Chạy `job()` nền, bỏ qua nếu lượt trước cùng tên còn chạy (D1 chậm không dồn việc). `job` là hàm không tham số trả về coroutine."""
+
+    if not try_enter(name):
         logger.debug("ops_job_skipped_running", job=name)
         return
-    _running_jobs.add(name)
 
     async def runner() -> None:
         try:
             await job()
         finally:
-            _running_jobs.discard(name)
+            leave(name)
 
     spawn(runner())
 
@@ -103,38 +101,8 @@ async def stats_reconcile_tick() -> None:
         )
 
 
-async def _run_post_rollup() -> None:
-    """Chỉ ghi bảng chính khi D1 đã cấp quyền cho scheduler Python.
-
-    Chế độ shadow dùng bảng riêng để đối chiếu với kết quả của Worker.
-    """
-    mode = settings.post_rollup_mode
-    if mode == "live":
-        writer = await get_config_value("post_rollup_writer")
-        if writer != "python":
-            raise RuntimeError("D1_POST_ROLLUP_WRITER_NOT_PYTHON")
-    await post_rollup.process(mode)
-
-
-async def post_rollup_tick() -> None:
-    """Bảng tổng hợp bài theo ngày (post_rollup) mỗi 10 phút, lệch 5 phút với lượt đối soát/bảng bình luận ở trên để hai lượt
-    không cùng đọc D1 một lúc. Tắt khi settings.post_rollup_mode = "off"."""
-
-    if settings.post_rollup_mode not in post_rollup.MODES:
-        return
-    now = now_vn()
-
-    if now.minute % _STATS_RECONCILE_EVERY_MINUTES < 5:
-        return
-    slot = now.minute // _STATS_RECONCILE_EVERY_MINUTES
-
-    if await claim(f"post_rollup:{now:%Y-%m-%dT%H}:{slot}", 2 * 3600):
-        spawn(_guarded("post_rollup", _run_post_rollup))
-
-
 async def _run_report_schedule() -> None:
-    """Chạy `report_schedule`."""
-    global _report_schedule_running
+    """Chạy `report_schedule` (cờ single_flight đã được report_schedule_tick chiếm, nhả ở đây)."""
     from app.services.reports.report_schedule import run_due_reports
 
     try:
@@ -142,18 +110,18 @@ async def _run_report_schedule() -> None:
     except Exception as exc:  # noqa: BLE001 - lượt sau thử lại
         logger.error("scheduler_report_schedule_failed", error=exc)
     finally:
-        _report_schedule_running = False
+        leave(_REPORT_SCHEDULE_FLIGHT)
 
 
 async def report_schedule_tick() -> None:
     """Report Social Topic theo ngày hẹn (app/services/reports/report_schedule.py)."""
-    global _report_schedule_running
 
-    if _report_schedule_running:
+    if is_running(_REPORT_SCHEDULE_FLIGHT):
         return
 
-    if await claim("report_schedule", REPORT_SCHEDULE_CHECK_SECONDS, now_vn().isoformat()):
-        _report_schedule_running = True
+    if await claim("report_schedule", REPORT_SCHEDULE_CHECK_SECONDS, now_vn().isoformat()) and try_enter(
+        _REPORT_SCHEDULE_FLIGHT
+    ):
         spawn(_run_report_schedule())
 
 

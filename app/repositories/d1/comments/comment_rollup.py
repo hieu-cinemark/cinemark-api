@@ -2,7 +2,6 @@
 thay vì đếm lại hàng triệu bình luận mỗi lần tính cache (17-44 giây, 1-5 triệu dòng mỗi câu, ~4 giờ D1 bận mỗi ngày - D1
 chạy các câu của một database gần như lần lượt, nên request của người dùng xếp hàng sau).
 
-    movie_comment_daily  (movie_id, day, platform, stage, sentiment, meaningful) -> n
     movie_comment_daily_v2 (movie_id, day, platform, stage, staged, sentiment, meaningful, seen_lag) -> n
     movie_aspect_daily   (movie_id, day, aspect) -> n
     movie_comment_group_daily (movie_id, day, platform, sentiment, after_premiere, grp) -> n
@@ -13,7 +12,8 @@ chạy các câu của một database gần như lần lượt, nên request c�
   (MEANINGFUL_COMMENT_FILTER của cinemark); bảng khía cạnh chỉ đếm bình luận meaningful;
 - stage 'da_xem' của bình luận đăng trước mốc có thể đã xem của phim (app/repositories/d1/movies/watched_stage.py) ghi thành 'khac'.
 
-movie_comment_daily_v2 (02/12/2026) là bảng cho tab Phim Việt Ranking, bảng cũ vẫn ghi song song trong giai đoạn chuyển tiếp:
+movie_comment_daily_v2 (02/12/2026) là bảng bình luận theo ngày DUY NHẤT được ghi (bảng cũ movie_comment_daily đã ngừng ghi 23/12/2026,
+không xoá bảng; Worker cinemark chỉ đọc bản v2):
 - loại bình luận của bài hưởng ứng trend (posts.trend_post = 1);
 - staged = 1 khi bình luận đã có giai đoạn khán giả THẬT. ViSoBERT ghi audience_stage = 'khac' làm placeholder và luật ghi
   'hong'/'khac' (app/ai/tasks/comments/sentiment.py) nên không tính; stage_label.py gán nhãn thật và đặt stage_source ('model'/'rule');
@@ -38,7 +38,7 @@ import uuid
 
 from app.clients.databases.d1 import d1_query
 from app.core.logging import get_logger
-from app.core.time import add_days
+from app.core.time import VN_MINUS_HOURS, VN_PLUS_HOURS, add_days
 from app.repositories.d1.movies.watched_stage import clamped_stage_sql
 from app.repositories.d1.posts.post_filters import RELEVANT_POST_SQL
 
@@ -76,23 +76,11 @@ async def rebuild_day(day: str) -> bool:
     run = uuid.uuid4().hex[:12]
     steps = (
         (
-            f"""INSERT INTO movie_comment_daily (movie_id, day, platform, stage, sentiment, meaningful, n, run)
-                SELECT p.movie_id, ?3, p.platform, {STAGE_SQL}, COALESCE(c.sentiment, ''),
-                       COALESCE(c.sentiment_source, '') != 'rule', COUNT(*), ?4
-                FROM comments c JOIN posts p ON p.id = c.post_id {WATCHED_JOINS_SQL}
-                WHERE c.posted_at >= ?1 AND c.posted_at < ?2 AND p.movie_id IS NOT NULL AND {RELEVANT_POST_SQL}
-                GROUP BY 1, 3, 4, 5, 6
-                ON CONFLICT (movie_id, day, platform, stage, sentiment, meaningful) DO UPDATE SET
-                    n = excluded.n, run = excluded.run""",
-            [start, end, day, run],
-        ),
-        ("DELETE FROM movie_comment_daily WHERE day = ?1 AND run != ?2", [day, run]),
-        (
             f"""INSERT INTO movie_comment_daily_v2 (movie_id, day, platform, stage, staged, sentiment, meaningful, seen_lag, n, run)
                 WITH base AS (
                     SELECT p.movie_id, p.platform, {STAGE_SQL} AS stage, {STAGED_SQL} AS staged,
                            COALESCE(c.sentiment, '') AS sentiment, COALESCE(c.sentiment_source, '') != 'rule' AS meaningful,
-                           MAX(0, COALESCE(CAST(julianday(date(c.first_seen_at, '+7 hours')) - julianday(?3) + 0.5 AS INTEGER), 0)) AS lag
+                           MAX(0, COALESCE(CAST(julianday(date(c.first_seen_at, '{VN_PLUS_HOURS}')) - julianday(?3) + 0.5 AS INTEGER), 0)) AS lag
                     FROM comments c JOIN posts p ON p.id = c.post_id {WATCHED_JOINS_SQL}
                     WHERE c.posted_at >= ?1 AND c.posted_at < ?2 AND p.movie_id IS NOT NULL AND {RELEVANT_POST_SQL}
                       AND COALESCE(p.trend_post, 0) = 0
@@ -119,7 +107,7 @@ async def rebuild_day(day: str) -> bool:
             f"""INSERT INTO movie_comment_group_daily (movie_id, day, platform, sentiment, after_premiere, grp, n, run)
                 WITH base AS (
                     SELECT p.movie_id, p.platform, COALESCE(c.sentiment, '') AS sentiment, c.aspects,
-                           COALESCE(p.posted_at >= strftime('%Y-%m-%dT%H:%M:%S', substr(COALESCE(s.premiere_date, m.released_at), 1, 10), '-7 hours'), 0)
+                           COALESCE(p.posted_at >= strftime('%Y-%m-%dT%H:%M:%S', substr(COALESCE(s.premiere_date, m.released_at), 1, 10), '{VN_MINUS_HOURS}'), 0)
                                AS after_premiere,
                            COALESCE(c.sentiment_source, '') != 'rule' AS meaningful, COALESCE(p.trend_post, 0) = 1 AS trend
                     FROM comments c JOIN posts p ON p.id = c.post_id

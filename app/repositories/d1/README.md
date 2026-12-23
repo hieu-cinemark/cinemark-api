@@ -4,8 +4,8 @@ SQL trên D1 `cinemark-scraper`.
 
 | File / thư mục | Bảng / nội dung |
 |---|---|
-| `posts/` | Bài viết: `posts.py` (bảng posts + post_engagement_snapshots), `post_filters.py`, `post_matching.py`, `post_raw.py`, `post_rollup.py` (movie_post_daily), `transcripts.py` (post_transcripts) |
-| `comments/` | Bình luận: `comments.py`, `comment_hourly.py` (theo giờ cho Attack Detection), `comment_rollup.py` (movie_comment_daily) |
+| `posts/` | Bài viết: `posts.py` (bảng posts + post_engagement_snapshots), `post_filters.py`, `post_matching.py`, `post_raw.py`, `post_daily.py` (đọc movie_post_daily / movie_comment_daily_v2 cho prefix sum, Worker mới là bên ghi), `author_tiers.py` (hạng tác giả), `transcripts.py` (post_transcripts) |
+| `comments/` | Bình luận: `comments.py`, `comment_hourly.py` (theo giờ cho Attack Detection), `comment_rollup.py` (movie_comment_daily_v2) |
 | `hashtags/` | Bản chụp quy mô hashtag: `hashtag_stats.py` (TikTok), `youtube_hashtag_stats.py` |
 | `movies/` | Phim và số liệu theo phim: `movies.py` (danh sách, tạo, sửa, tắt, slug), `keywords.py` (từ khoá theo dõi), `overview.py` (số liệu tổng quan dashboard, hashtag đi kèm), `watched_stage.py` (mốc "có thể đã xem phim" bằng SQL) |
 | `reports/` | `report_data.py` (dữ liệu báo cáo Social Topic), `press_reviews.py` (tin báo chí sau công chiếu) |
@@ -67,9 +67,3 @@ Tên bảng là tên biến Python rất dễ trùng (`posts`, `comments`, `movi
 code dùng nhầm biến và lỗi bị `except` nuốt im lặng. Vì vậy import bảng dùng chung với tên khác
 (`from app.repositories.d1.tables import posts as posts_table`). Có test `tests/quality/test_no_table_name_shadowing.py` quét
 AST toàn bộ `app/` để bắt trường hợp này.
-
-## Khôi phục bảng tổng hợp bài
-
-- Đặt `POST_ROLLUP_MODE=shadow` để chạy đối chiếu. Chỉ tính ngày có trạng thái `matched` là đã khớp. Kiểm tra `live_only` và `shadow_only` khi có `mismatched`. Với `unavailable`, phân biệt thiếu mốc tính (`missing_day`) và lỗi truy vấn (`query_failed`).
-- Một ngày được thay trong một batch cùng với `computed_at`. Nếu mất phản hồi, kiểm tra mốc tính và log `post_rollup_day_failed`. Lượt tiếp theo đọc lại mốc từ D1 và chọn ngày còn thiếu hoặc quá hạn. Không xóa dữ liệu để ép chạy lại.
-- Quyền ghi nằm trong CONFIG_DB, tách biệt với dữ liệu scraper. Dừng bên ghi cũ và đợi lượt cuối kết thúc trước khi đổi `settings.id = post_rollup_writer`. Python live cần giá trị `python`. Khi quay về Worker, tắt Python live, đợi chạy xong, đặt giá trị `worker` và bảo đảm cron Worker đang bật.

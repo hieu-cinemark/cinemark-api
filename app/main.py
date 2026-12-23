@@ -38,11 +38,11 @@ from app.core.errors import register_exception_handlers
 from app.core.logging import get_logger
 from app.core.middleware import RequestContextMiddleware
 from app.domain.platforms import COMMENT_CRAWL_PLATFORMS, registered_platforms
-from app.services.accounts.config_db.proxy_settings import ensure_proxy_settings_complete
-from app.services.accounts.config_db.schedules import (
+from app.repositories.d1.config.d1_ops import (
     ensure_default_comment_crawl_schedules,
     ensure_default_crawl_schedules,
 )
+from app.services.accounts.config_db.proxy_settings import ensure_proxy_settings_complete
 from app.services.crawl.queue import refresh_tracker
 from app.services.ops import ops_metrics
 from app.workers import scheduler

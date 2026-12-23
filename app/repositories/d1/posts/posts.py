@@ -112,7 +112,7 @@ class PostRepository:
         hàm này hiện vẫn là API đang dùng dù đã có method kia.
 
         sort="recent" (mặc định): crawl gần nhất trước, như trước giờ. sort="engagement":
-        tương tác cao nhất trước (xem ENGAGEMENT_SCORE_SQL) - ví dụ keyword_id +
+        tương tác cao nhất trước (xem engagement_score) - ví dụ keyword_id +
         sort="engagement" + limit=100 là màn hình "top 100 bài của từ khoá này" trên
         dashboard. Màn hình đó đòi relevance_label='related' (đặt lúc ingest, xem
         app/ai/tasks/posts/post_relevance.py) VÀ kiểm tra độc lập của movie_hashtag_present -

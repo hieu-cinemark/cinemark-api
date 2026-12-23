@@ -37,6 +37,7 @@ from app.clients.databases import lake
 from app.clients.databases.redis import REDIS_KEY_PREFIX, get_redis_client
 from app.core.config import settings
 from app.core.constants import ALL_PLATFORMS as PLATFORMS
+from app.core.locks import acquire_redis_lock, release_redis_lock
 from app.core.logging import get_logger
 from app.core.time import DAY_SECONDS, vn_day, vn_midnight_utc
 from app.domain.channels import channel_of_post, channel_url
@@ -668,7 +669,9 @@ async def analyze_next_batch(movie_id: str) -> dict[str, Any]:
     redis = get_redis_client()
     lock_key = f"{_PREFIX}lock:{movie_id}"
 
-    if not await redis.set(lock_key, "1", nx=True, ex=600):
+    lock_token = await acquire_redis_lock(lock_key, 600)
+
+    if lock_token is None:
         return {"movie_id": movie_id, "read": 0, "reason": "busy"}
 
     try:
@@ -729,7 +732,7 @@ async def analyze_next_batch(movie_id: str) -> dict[str, Any]:
             "tokens": tokens,
         }
     finally:
-        await redis.delete(lock_key)
+        await release_redis_lock(lock_key, lock_token)
 
 
 # lượt chạy

@@ -28,6 +28,7 @@ from sqlalchemy.dialects.sqlite import insert
 from app.clients.databases.redis import REDIS_KEY_PREFIX, get_redis_client
 from app.clients.utils import crawl_queues as queues
 from app.clients.utils.kafka import publish_threads_profiles_request
+from app.core import locks
 from app.core.config import settings
 from app.core.jsonutil import loads_or_none
 from app.core.logging import get_logger
@@ -35,7 +36,7 @@ from app.repositories.d1.posts.post_filters import relevant_post
 from app.repositories.d1.sql import d1_exec, json_rows
 from app.repositories.d1.tables import channel_profiles
 from app.repositories.d1.tables import posts as posts_table
-from app.services.accounts.config_db.omar import get_omar_api_settings
+from app.services.accounts.config_db.omar import omar_api_key
 
 logger = get_logger(__name__)
 
@@ -63,12 +64,14 @@ _HANDLE_SQL = "lower(substr(p.url, instr(p.url, '@') + 1, instr(substr(p.url, in
 _URL_FILTER_SQL = "instr(p.url, '@') > 0"
 
 
-_running = False
-_threads_running = False
+_FLIGHT = "channel_profiles:tiktok"
+_THREADS_FLIGHT = "channel_profiles:threads"
 
 
 def is_running() -> bool:
-    return _running
+    """Đang có lượt hỏi follower TikTok ở tiến trình này."""
+
+    return locks.is_running(_FLIGHT)
 
 
 async def _candidates(platform: str, limit: int) -> list[dict[str, Any]]:
@@ -190,14 +193,12 @@ async def refresh_followers(limit: int = MAX_PER_RUN) -> dict[str, int]:
     Args:
         limit: Số mục tối đa cần lấy hoặc xử lý (mặc định `MAX_PER_RUN`).
     """
-    global _running
 
-    if _running:
+    if not locks.try_enter(_FLIGHT):
         return {"skipped": 1}
-    _running = True
 
     try:
-        api_key = ((await get_omar_api_settings() or {}).get("api_key") or "").strip()
+        api_key = await omar_api_key()
 
         if not api_key:
             return {"no_key": 1}
@@ -233,18 +234,16 @@ async def refresh_followers(limit: int = MAX_PER_RUN) -> dict[str, int]:
 
         return {"candidates": len(candidates), "found": found, "failed": failed}
     finally:
-        _running = False
+        locks.leave(_FLIGHT)
 
 
 async def enqueue_threads_profiles(fill: bool, limit: int = THREADS_MAX_PER_RUN) -> dict[str, int]:
     """fill=True (mỗi ngày): SADD mọi kênh cần hỏi (tối đa THREADS_FILL_LIMIT, trùng thì set tự bỏ) vào hàng đợi. Sau đó
     hàng đợi còn handle thì xếp một mẻ type=profiles tối đa `limit` kênh cho spider-hub (scheduler gọi mỗi
     gọi tay khi cần - không còn lên lịch, xem docstring module)."""
-    global _threads_running
 
-    if _threads_running:
+    if not locks.try_enter(_THREADS_FLIGHT):
         return {"skipped": 1}
-    _threads_running = True
 
     try:
         redis = get_redis_client()
@@ -266,7 +265,7 @@ async def enqueue_threads_profiles(fill: bool, limit: int = THREADS_MAX_PER_RUN)
 
         return {"failed": 1}
     finally:
-        _threads_running = False
+        locks.leave(_THREADS_FLIGHT)
 
 
 async def collect_threads_results() -> dict[str, int]:
@@ -302,7 +301,7 @@ async def collect_threads_results() -> dict[str, int]:
 
 async def refresh_tiktok_handles(handles: list[str]) -> int:
     """Follower TikTok qua Omar /profile cho đúng các kênh này (kênh ưu tiên); trả số kênh có follower."""
-    api_key = ((await get_omar_api_settings() or {}).get("api_key") or "").strip()
+    api_key = await omar_api_key()
 
     if not api_key or not handles:
         return 0

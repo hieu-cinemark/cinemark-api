@@ -1,6 +1,6 @@
 """Bản D1 của nhóm bảng vận hành: filter_keywords, crawl_schedules, comment_crawl_schedules, cleanup_settings, cleanup_run_history,
-discovery_settings, omar_api_settings. Cùng cách làm với d1_store.py (SQLAlchemy Core -> d1_exec database="config"), hàm trả đúng dạng
-dữ liệu của bản Postgres (bool, dict, date, datetime)."""
+discovery_settings, omar_api_settings. Cùng cách làm với d1_store.py (SQLAlchemy Core -> d1_exec database="config"), hàm trả kiểu
+dữ liệu Python (bool, dict, date, datetime)."""
 
 from __future__ import annotations
 
@@ -43,7 +43,7 @@ def _keyword_row(row: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-async def list_filter_keywords(category: str | None) -> list[dict[str, Any]]:
+async def list_filter_keywords(category: str | None = None) -> list[dict[str, Any]]:
     """Liệt kê `filter_keywords`."""
     stmt = (
         select(*_FK).where(_FK.category == category).order_by(_FK.id)
@@ -168,7 +168,9 @@ async def list_crawl_schedules() -> list[dict[str, Any]]:
 
 
 async def ensure_default_crawl_schedules(platforms: set[str]) -> None:
-    """Bổ sung lịch mặc định cho các lượt thu thập bài còn thiếu lịch."""
+    """Gọi một lần lúc khởi động (app/main.py) cho mọi nền tảng đã đăng ký: nền tảng không có dòng ở đây sẽ không bao giờ xuất hiện
+    trong vòng lặp của scheduler và không bao giờ chạy, mà không có gì báo ra lỗ hổng đó. Chỉ tạo dòng còn thiếu (mặc định 07:00,
+    bật); nền tảng người vận hành đã cấu hình hay cố ý tắt không bị đụng tới."""
     for platform in platforms:
         await _run(
             insert(crawl_schedules)
@@ -178,9 +180,9 @@ async def ensure_default_crawl_schedules(platforms: set[str]) -> None:
 
 
 async def upsert_crawl_schedule(
-    platform: str, *, run_time: str, enabled: bool, nurture_before: bool, nurture_after: bool
+    platform: str, *, run_time: str, enabled: bool, nurture_before: bool = False, nurture_after: bool = False
 ) -> dict[str, Any]:
-    """Thêm mới hoặc cập nhật `crawl_schedule`."""
+    """Lần ghi phía dashboard: dashboard không cần biết dòng của nền tảng đã có hay chưa."""
     now = _now()
     stmt = insert(crawl_schedules).values(
         platform=platform,
@@ -200,7 +202,7 @@ async def upsert_crawl_schedule(
 
 
 async def mark_crawl_schedule_triggered(platform: str, triggered_date: str) -> None:
-    """Đánh dấu `crawl_schedule_triggered`."""
+    """Ghi chống chạy lặp của chính scheduler (cột last_triggered_date); không dành cho người dùng."""
     await _run(update(crawl_schedules).where(_CS.platform == platform).values(last_triggered_date=str(triggered_date)))
 
 
@@ -262,7 +264,7 @@ async def upsert_comment_crawl_schedule(platform: str, *, run_time: str, enabled
 
 
 async def get_cleanup_settings() -> dict[str, Any]:
-    """Lấy `cleanup_settings`."""
+    """{"settings": {...chỉ các key đã lưu...}, "updated_at": ...} - việc trộn lên giá trị mặc định là việc của schema."""
     rows = await _run(
         select(cleanup_settings.c.settings, cleanup_settings.c.updated_at).where(cleanup_settings.c.id == 1)
     )
@@ -315,7 +317,7 @@ async def record_cleanup_run_finish(run_id: int, *, summary: dict[str, Any], err
     )
 
 
-async def list_cleanup_run_history(limit: int) -> list[dict[str, Any]]:
+async def list_cleanup_run_history(limit: int = 20) -> list[dict[str, Any]]:
     """Liệt kê `cleanup_run_history`.
 
     Args:
@@ -355,7 +357,7 @@ async def list_cleanup_run_history(limit: int) -> list[dict[str, Any]]:
 
 
 async def get_discovery_settings() -> dict[str, Any]:
-    """Lấy `discovery_settings`."""
+    """{"enabled": bool, "updated_at": ...} - chưa có dòng nào thì bật (hành vi trước khi có công tắc)."""
     rows = await _run(
         select(discovery_settings.c.enabled, discovery_settings.c.updated_at).where(discovery_settings.c.id == 1)
     )

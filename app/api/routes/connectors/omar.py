@@ -13,9 +13,10 @@ from app.clients.connectors.omar import OmarStop
 from app.core.config import settings
 from app.core.errors import NotFoundError, UpstreamError, ValidationError
 from app.core.logging import get_logger
+from app.repositories.d1.config.d1_ops import get_omar_api_settings
 from app.repositories.d1.movies.keywords import get_enabled_keywords, get_or_create_keyword, set_keyword_enabled
 from app.schemas.omar import OmarCommentKeywordsRequest, OmarHashtagRequest
-from app.services.accounts.config_db.omar import get_omar_api_settings, omar_limits
+from app.services.accounts.config_db.omar import omar_limits
 from app.services.hashtags import hashtag as omar_hashtag
 from app.services.hashtags import tiktok_hashtag_stats
 from app.services.omar import comments as omar_comments

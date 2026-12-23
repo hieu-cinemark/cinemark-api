@@ -5,8 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from app.core.logging import get_logger
-from app.repositories.d1.config import d1_store
-from app.services.accounts.config_db import d1_accounts
+from app.repositories.d1.config import d1_accounts, d1_store
 
 logger = get_logger(__name__)
 
@@ -57,7 +56,7 @@ async def ensure_proxy_settings_complete() -> bool:
 
     if stored == merged:
         return False
-    await upsert_proxy_settings(merged)
+    await d1_store.upsert_proxy_settings(merged)
     logger.info(
         "proxy_settings_completed", added=sorted(set(merged) - set(stored)), dropped=sorted(set(stored) - set(merged))
     )
@@ -85,23 +84,6 @@ async def crawl_setting(name: str) -> Any:
         _crawl_settings_cache = (now, values)
 
     return _crawl_settings_cache[1][name]
-
-
-async def upsert_proxy_settings(values: dict[str, Any]) -> dict[str, Any]:
-    """Thêm mới hoặc cập nhật `proxy_settings`."""
-    return await d1_store.upsert_proxy_settings(values)
-
-
-async def list_proxy_providers() -> list[dict[str, Any]]:
-    """Liệt kê `proxy_providers`."""
-    return await d1_accounts.list_proxy_providers()
-
-
-async def upsert_proxy_provider(key: str, *, api_url: str, token: str | None) -> dict[str, Any]:
-    """token=None thì giữ nguyên key đã lưu (cùng hợp đồng với api_key của upsert_ai_provider). Mỗi nguồn là một link reset +
-    một key - mọi nhà cung cấp dùng chung một cơ chế nên không có trường phân loại."""
-
-    return await d1_accounts.upsert_proxy_provider(key, api_url=api_url, token=token)
 
 
 async def delete_proxy_provider(key: str) -> None:
