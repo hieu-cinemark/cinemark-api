@@ -54,7 +54,8 @@ def test_no_budget_skips_the_round_and_sets_a_quota_pause(monkeypatch):
     assert set_pause.await_args.args[0] == "quota"
 
 
-def test_finished_hashtag_is_not_recrawled_before_the_recrawl_gap(monkeypatch):
+def test_finished_hashtag_is_not_recrawled_on_the_same_vn_day(monkeypatch):
+    """Hashtag vừa xong hôm nay (ngày VN) thì chưa cào lại; quy tắc ngày VN chi tiết ở test_omar_day_queue.py."""
     from datetime import UTC, datetime
 
     done = {

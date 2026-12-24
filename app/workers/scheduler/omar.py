@@ -7,12 +7,12 @@ from app.core.config import settings
 from app.core.logging import get_logger
 from app.core.time import now_vn
 from app.services.hashtags import tiktok_hashtag_stats
-from app.services.omar import comments
+from app.services.omar import comments, control
 from app.services.omar.pause import clear_pause as clear_omar_pause
 from app.services.omar.pause import get_pause as get_omar_pause
 from app.services.omar.pause import pause_over as omar_pause_over
 from app.services.omar.tiktok import claim_round as claim_omar_round
-from app.services.omar.tiktok import is_running as omar_is_running
+from app.services.omar.tiktok import is_running_anywhere as omar_is_running_anywhere
 from app.services.omar.tiktok import run_omar_round_tracked
 from app.workers.scheduler.core import KEY_PREFIX, spawn
 
@@ -49,6 +49,21 @@ def trigger_omar_now() -> bool:
     return True
 
 
+async def request_omar_run() -> bool:
+    """Nút "Chạy ngay" / mở lượt từ web. SCHEDULER_IN_WEB=true: mở lượt ngay trong tiến trình này. SCHEDULER_IN_WEB=false: lượt
+    chạy ở tiến trình scheduler riêng nên chỉ đặt khoá omar:run_requested để omar_tick (chu kỳ 30 giây) mở lượt. False khi
+    đã có lượt chạy ở bất kỳ tiến trình nào (không mở lượt thứ hai)."""
+
+    if await omar_is_running_anywhere():
+        return False
+
+    if settings.scheduler_in_web:
+        return trigger_omar_now()
+    await control.set_run_requested()
+
+    return True
+
+
 async def omar_tick() -> None:
     """Mỗi giờ một lượt, từ phút settings.omar_round_minute. Lượt trước chưa xong (chế độ chạy liên tục: một lượt có thể kéo
     dài nhiều giờ tới khi hết hạn mức) thì không mở lượt chồng lên. Khoá theo giờ trong Redis để restart không chạy lặp. Tới
@@ -61,7 +76,14 @@ async def omar_tick() -> None:
     except Exception as exc:  # noqa: BLE001 - tick sau thử lại
         logger.error("omar_comments_enqueue_failed", error=exc)
 
-    if omar_is_running():
+    if await omar_is_running_anywhere():
+        return
+    # Web (tiến trình khác) bấm "Chạy ngay": mở lượt thủ công, bỏ qua giờ/khoá giờ của lượt theo lịch.
+    if await control.take_run_requested():
+        if claim_omar_round("manual"):
+            logger.info("omar_round_firing", hour="manual")
+            spawn(_run_omar_round("manual"))
+
         return
     # Đang dừng vì hết hạn mức / key sai: không gọi Omar tới lúc hết dừng, rồi mở lượt NGAY (không đợi phút
     # omar_round_minute hay giờ kế tiếp) để cào tiếp từ con trỏ đã lưu.

@@ -141,18 +141,18 @@ SCENARIOS = {
 }
 
 PINS = {
-    "all_videos_enabled_but_none_selected": "0df85e81f636bc2e",
-    "all_videos_selected_and_enabled": "4c03ad0b4191a27b",
-    "duplicate_video_across_keywords": "9201aef5788e4560",
+    "all_videos_enabled_but_none_selected": "e9f4036021abdbf7",
+    "all_videos_selected_and_enabled": "91c8c39efce1e661",
+    "duplicate_video_across_keywords": "5fe28fe964a510de",
     "existing_bytes_keys": "0015fd70431fe631",
-    "manual_trigger_and_week": "ef60c29fec6c9bca",
+    "manual_trigger_and_week": "1932244a05b55fd8",
     "no_keywords": "9b29dcb497abcfc8",
     "nothing_to_add_keeps_queue_untouched": "826c0bd22e852cd9",
-    "reply_count_non_numeric_none": "fbbb073d12bb1995",
-    "selected_but_all_videos_off": "0df85e81f636bc2e",
-    "skips_existing_and_empty_ids": "a1dad67122b6280a",
-    "top_only": "b474b312a73a5ead",
-    "weekly_cadence_reason_and_week": "23e32c0826dad5de",
+    "reply_count_non_numeric_none": "c70293db3aec7119",
+    "selected_but_all_videos_off": "e9f4036021abdbf7",
+    "skips_existing_and_empty_ids": "7d3f9e859e132412",
+    "top_only": "493e5b5ff1f8fd7c",
+    "weekly_cadence_reason_and_week": "f9c9724ccd72e882",
 }
 
 

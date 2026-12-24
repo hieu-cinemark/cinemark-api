@@ -151,7 +151,7 @@ async def set_omar_api_settings(payload: OmarApiSettingsUpdate) -> OmarApiSettin
     from app.clients.connectors.omar import fetch_usage
     from app.core.config import settings as app_settings
     from app.services.omar import pause
-    from app.workers.scheduler import trigger_omar_now
+    from app.workers.scheduler import request_omar_run
 
     if payload.api_key is not None:
         await omar_db.upsert_omar_api_key(payload.api_key.strip())
@@ -175,6 +175,6 @@ async def set_omar_api_settings(payload: OmarApiSettingsUpdate) -> OmarApiSettin
 
         if result.key_valid:
             await pause.clear_pause()
-            trigger_omar_now()
+            await request_omar_run()
 
     return result

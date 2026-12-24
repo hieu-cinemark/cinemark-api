@@ -85,11 +85,11 @@ async def omar_status() -> dict[str, Any]:
 @router.post("/run")
 async def omar_run() -> dict[str, bool]:
     """Khởi chạy tác vụ thu thập dữ liệu qua Omar."""
-    from app.workers.scheduler import trigger_omar_now
+    from app.workers.scheduler import request_omar_run
 
     # Bấm "Chạy ngay" là bỏ trạng thái dừng (vd. vừa nâng gói / đổi key) - lượt tự kiểm tra lại hạn mức.
     await pause.clear_pause()
-    started = trigger_omar_now()
+    started = await request_omar_run()
     logger.info("omar_manual_run", started=started)
 
     return {"started": started}
@@ -97,7 +97,7 @@ async def omar_run() -> dict[str, bool]:
 
 @router.post("/stop")
 async def omar_stop() -> dict[str, bool]:
-    stopping = omar_tiktok.request_stop()
+    stopping = await omar_tiktok.request_stop()
     logger.info("omar_manual_stop", stopping=stopping)
 
     return {"stopping": stopping}
@@ -107,10 +107,10 @@ async def omar_stop() -> dict[str, bool]:
 async def omar_comments_run() -> dict[str, Any]:
     """Xếp hàng bình luận tuần ngay (không đợi mốc tuần) rồi mở lượt Omar nếu đang rảnh - lượt đang chạy thì hàng đợi được
     xử lý ở lượt kế tiếp."""
-    from app.workers.scheduler import trigger_omar_now
+    from app.workers.scheduler import request_omar_run
 
     job = await omar_comments.enqueue_weekly_job(trigger="manual")
-    started = trigger_omar_now()
+    started = await request_omar_run()
     logger.info("omar_comments_manual_run", videos=job["videos"], started=started)
 
     return {
@@ -143,7 +143,14 @@ async def omar_set_comment_keywords(payload: OmarCommentKeywordsRequest) -> dict
     if payload.all_videos is not None:
         await omar_comments.set_all_videos(payload.all_videos)
 
-    return {"keyword_ids": saved, "all_videos": await omar_comments.all_videos_enabled()}
+    # Job của hashtag không còn được chọn bị bỏ khỏi hàng đợi ngay, và lượt tới xếp hàng lại theo danh sách mới.
+    removed_jobs = await omar_comments.purge_unwanted_jobs()
+
+    return {
+        "keyword_ids": saved,
+        "all_videos": await omar_comments.all_videos_enabled(),
+        "removed_jobs": removed_jobs,
+    }
 
 
 @router.post("/hashtags")

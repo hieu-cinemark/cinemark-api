@@ -29,7 +29,7 @@ PINS = {
     "similar": "476c07784428a3a9",
     "trend_posts": "699b29a67489f212",
     "omar_tiktok_plan": "b054b26ea37fe3ce",
-    "omar_comments": "9611b2ae93dbfcdc",
+    "omar_comments": "60277f736f08fc4f",
     "review_angles_two_batches": "c409c8afb2f6b3c6",
     "review_angles_cache": "bcbe4c690dc925db",
     "google": "7e3fd671a5062fa3",

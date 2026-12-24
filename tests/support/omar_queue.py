@@ -28,6 +28,13 @@ class OmarQueueRedis:
     async def hdel(self, key, field):
         self.hashes.get(key, {}).pop(field, None)
 
+    async def hget(self, key, field):
+        return self.hashes.get(key, {}).get(field)
+
+    async def delete(self, key):
+        self.values.pop(key, None)
+        self.hashes.pop(key, None)
+
     async def get(self, key):
         return self.values.get(key)
 

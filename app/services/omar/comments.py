@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
@@ -53,6 +54,10 @@ WINDOW = timedelta(days=7)
 # Chặn vòng lặp vô tận nếu API cứ trả has_more (30 bình luận/trang -> 60.000 bình luận một video).
 _MAX_PAGES_PER_VIDEO = 2000
 _MAX_REPLY_PAGES = 200
+# Video lỗi liên tiếp chừng này lần (qua các lượt) thì bỏ khỏi hàng đợi thay vì thử mãi.
+MAX_JOB_ERRORS = 5
+# Danh sách từ khoá hiện hành được đọc lại sau chừng này giây (kiểm tra job mỗi video mà không hỏi D1 liên tục).
+_WANTED_CACHE_SECONDS = 60.0
 
 
 def _daily() -> bool:
@@ -286,6 +291,70 @@ async def comment_keywords() -> list[dict[str, Any]]:
     return result
 
 
+def normalize_tag(name: Any) -> str:
+    """Tên hashtag chuẩn hoá để so khớp: bỏ khoảng trắng và '#', chữ thường (giống cách job lưu `hashtag`).
+
+    Args:
+        name: Tên hashtag/từ khoá.
+    """
+
+    return str(name or "").strip().lstrip("#").lower()
+
+
+async def wanted_keywords() -> tuple[set[str], set[str]]:
+    """Từ khoá được cào bình luận hiện hành dưới dạng (tập id, tập tên chuẩn hoá) - cùng danh sách comment_keywords()."""
+    ids = set()
+    names = set()
+
+    for keyword in await comment_keywords():
+        ids.add(str(keyword["id"]))
+        names.add(normalize_tag(keyword["keyword"]))
+
+    return ids, names
+
+
+def job_is_wanted(job: dict[str, Any], ids: set[str], names: set[str]) -> bool:
+    """Job còn thuộc danh sách từ khoá hiện hành không. Job mới có keyword_id thì so theo id; job cũ so theo tên hashtag
+    chuẩn hoá; job không có cả hai (rất cũ) thì giữ.
+
+    Args:
+        job: Job trong hàng đợi.
+        ids: Tập id từ khoá hiện hành.
+        names: Tập tên chuẩn hoá của từ khoá hiện hành.
+    """
+
+    if job.get("keyword_id") is not None:
+        return str(job["keyword_id"]) in ids
+
+    if job.get("hashtag"):
+        return normalize_tag(job["hashtag"]) in names
+
+    return True
+
+
+async def purge_unwanted_jobs() -> int:
+    """Xoá khỏi hàng đợi (omar:comments:jobs) các job không còn thuộc danh sách từ khoá hiện hành, rồi xoá mốc WEEK_KEY để
+    lượt tới xếp hàng danh sách mới ngay (không đợi mốc ngày/tuần sau). Gọi sau khi đổi danh sách từ khoá. Trả về số job đã xoá."""
+    ids, names = await wanted_keywords()
+    redis = get_redis_client()
+    removed = 0
+
+    for video_id, value in list((await redis.hgetall(JOBS_KEY) or {}).items()):
+        job = loads_or_none(value, source="omar_comment_jobs")
+
+        if job is None or job_is_wanted(job, ids, names):
+            continue
+
+        if isinstance(video_id, bytes):
+            video_id = video_id.decode()
+        await redis.hdel(JOBS_KEY, video_id)
+        removed += 1
+    await redis.delete(WEEK_KEY)
+    logger.info("omar_comments_jobs_purged", removed=removed, keywords=len(ids))
+
+    return removed
+
+
 async def _queued_video_ids(redis: Any) -> set[str]:
     """Id video còn trong hàng đợi Redis (chưa cào xong từ lượt trước).
 
@@ -329,6 +398,7 @@ def _build_jobs(
                     "video_id": video_id,
                     "post_id": row["id"],
                     "hashtag": keyword["keyword"],
+                    "keyword_id": str(keyword["id"]),
                     "rank": rank,
                     "reason": job_reason,
                     "reply_count": int(row.get("reply_count") or 0),
@@ -523,6 +593,59 @@ class _QueueRun:
         self.should_stop = should_stop
         self.redis = get_redis_client()
         self.stopped: list[BaseException] = []
+        self.wanted: tuple[set[str], set[str]] | None = None
+        self.wanted_at = 0.0
+
+    async def current_wanted(self) -> tuple[set[str], set[str]] | None:
+        """Danh sách từ khoá hiện hành (id, tên), đọc lại sau mỗi _WANTED_CACHE_SECONDS giây. None khi không đọc được (giữ job)."""
+
+        if self.wanted is not None and time.monotonic() - self.wanted_at < _WANTED_CACHE_SECONDS:
+            return self.wanted
+
+        try:
+            self.wanted = await wanted_keywords()
+            self.wanted_at = time.monotonic()
+        except Exception as exc:  # noqa: BLE001 - không đọc được thì giữ job, lượt sau kiểm tra lại
+            logger.warning("omar_comments_wanted_failed", error=exc)
+
+            return self.wanted
+
+        return self.wanted
+
+    async def should_crawl(self, job: dict[str, Any]) -> bool:
+        """Video này có nên cào bây giờ không: job còn trong hàng đợi (chưa bị xoá khi đổi danh sách từ khoá) và hashtag của nó
+        còn thuộc danh sách hiện hành. Không thuộc danh sách thì xoá job. Job không có hashtag/keyword_id (cũ) thì cào."""
+        video_id = job["video_id"]
+
+        if await self.redis.hget(JOBS_KEY, video_id) is None:
+            logger.info("omar_comments_job_skipped", video_id=video_id, reason="removed")
+
+            return False
+
+        if job.get("keyword_id") is None and not job.get("hashtag"):
+            return True
+        wanted = await self.current_wanted()
+
+        if wanted is None:
+            return True
+
+        if job_is_wanted(job, wanted[0], wanted[1]):
+            return True
+        await self.redis.hdel(JOBS_KEY, video_id)
+        logger.info("omar_comments_job_skipped", video_id=video_id, reason="keyword_not_selected")
+
+        return False
+
+    async def record_failure(self, job: dict[str, Any]) -> None:
+        """Ghi một lần lỗi vào job; đủ MAX_JOB_ERRORS lần thì bỏ khỏi hàng đợi, chưa đủ thì giữ (kèm số lần lỗi) cho lượt sau."""
+        job["errors"] = int(job.get("errors") or 0) + 1
+
+        if job["errors"] >= MAX_JOB_ERRORS:
+            await self.redis.hdel(JOBS_KEY, job["video_id"])
+            logger.warning("omar_comments_job_dropped", video_id=job["video_id"], errors=job["errors"])
+
+            return
+        await self.redis.hset(JOBS_KEY, job["video_id"], json.dumps(job))
 
     def halted(self) -> bool:
         """Lượt phải dừng: đã có OmarStop, người gọi yêu cầu dừng, hoặc hết ngân sách."""
@@ -645,12 +768,19 @@ class _QueueRun:
         while not queue.empty() and not self.halted():
             job = queue.get_nowait()
             try:
+                if not await self.should_crawl(job):
+                    continue
                 await self.crawl(job)
             except OmarStop as exc:
                 self.stopped.append(exc)
             except Exception as exc:  # noqa: BLE001 - một video lỗi: giữ trong hàng đợi, lượt sau thử lại
                 self.stats["failed"] += 1
                 logger.warning("omar_comments_video_failed", video_id=job["video_id"], error=exc)
+
+                try:
+                    await self.record_failure(job)
+                except Exception as save_exc:  # noqa: BLE001 - không ghi được số lần lỗi thì lượt sau đếm lại
+                    logger.warning("omar_comments_video_failed", video_id=job["video_id"], error=save_exc)
 
 
 async def process_queue(

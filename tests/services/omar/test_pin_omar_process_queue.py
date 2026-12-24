@@ -236,7 +236,7 @@ PINS = {
     "budget_exhausted_on_first_call": "53e1cda311e2fb5d",
     "default_workers_none": "92a6be8d681cc585",
     "empty_queue": "246e7fe375c21ac0",
-    "generic_error_keeps_job": "2f4e3efed81763dd",
+    "generic_error_keeps_job": "2fa461b752dd3a98",
     "no_last_job_record": "062c458572d3f328",
     "omar_stop_raised": "8ff3d2e0ab1c0d62",
     "replies_disabled": "67f8b1f689b2b730",
@@ -250,7 +250,7 @@ PINS = {
     "single_page_non_dict_response": "22c13de81edf447a",
     "three_pages_cursor_saved": "0d071091604ede98",
     "two_workers_three_jobs": "c74961a697d91626",
-    "unmappable_comment_skipped": "7e30ef286275d877",
+    "unmappable_comment_skipped": "4d3a4e5cbeaf09e9",
 }
 
 

@@ -43,9 +43,9 @@ from app.workers.scheduler import (
 )
 from app.workers.scheduler.cleanup import purge_in_progress, run_purge_now
 from app.workers.scheduler.core import POLL_INTERVAL_SECONDS, facebook_crawl_enabled
-from app.workers.scheduler.omar import trigger_omar_now
+from app.workers.scheduler.omar import request_omar_run, trigger_omar_now
 
-__all__ = ["purge_in_progress", "run_purge_now", "start", "stop", "trigger_omar_now"]
+__all__ = ["purge_in_progress", "request_omar_run", "run_purge_now", "start", "stop", "trigger_omar_now"]
 
 logger = get_logger(__name__)
 
