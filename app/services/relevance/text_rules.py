@@ -135,6 +135,9 @@ _FOREIGN_WORDS = frozenset(
 
 _MIN_LETTERS = 12
 
+# Số chữ cái tối thiểu để tin kết quả nhận diện ngôn ngữ của py3langid (caption quá ngắn thì không kết luận, giữ lại).
+_LANGID_MIN_LETTERS = 15
+
 # Từ vựng phim/điện ảnh: một caption tiếng nước ngoài dùng các từ này thường là fan
 # hoặc nhà phát hành Việt viết bằng tiếng Anh về phim (đã thấy thực tế: "One more time
 # for cinetourrr ... #nghihesonghihuu"), nên quy tắc hư từ nhường lại. Phán quyết theo
@@ -176,6 +179,21 @@ def _is_latin(ch: str) -> bool:
     return "LATIN" in unicodedata.name(ch, "")
 
 
+def _langid_language(body: str) -> str | None:
+    """Mã ngôn ngữ py3langid đoán cho `body` ("en", "id", "es"...); None khi thư viện chưa cài hoặc lỗi (khi đó không kết luận)."""
+    try:
+        import py3langid
+    except ImportError:
+        return None
+
+    try:
+        lang, _score = py3langid.classify(body)
+    except Exception:  # noqa: BLE001 - nhận diện lỗi thì giữ bài, không làm hỏng ingest
+        return None
+
+    return str(lang)
+
+
 def foreign_language_reason(text: str | None, text_language: str | None = None) -> str | None:
     """Một chuỗi lý do ngắn khi bài rõ ràng không phải tiếng Việt, ngược lại là None (tiếng
     Việt, hoặc không đủ chữ để kết luận)."""
@@ -210,6 +228,14 @@ def foreign_language_reason(text: str | None, text_language: str | None = None) 
 
     if len(words) >= 3 and foreign_hits >= 2 and not film_context:
         return "foreign_function_words"
+
+    # Chỉ nhận Việt: bài không dấu, không từ lóng Việt, đủ dài mà py3langid không cho là tiếng Việt thì bỏ - KHÔNG nhường từ vựng
+    # phim (review/trailer bằng tiếng Anh chính là bài nước ngoài cần loại).
+    if len(letters) >= _LANGID_MIN_LETTERS:
+        detected = _langid_language(body.strip())
+
+        if detected and detected != "vi":
+            return f"langid={detected}"
 
     return None
 

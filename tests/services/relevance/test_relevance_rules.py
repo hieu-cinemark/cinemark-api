@@ -23,6 +23,7 @@ TRACKED = ["Án Mạng Karaoke", "Án Mạng Xém Hoàn Hảo", "Trại Buôn Ng
         "que no ocurra eso por favor #fiesta #astonmartin #gerardromero #memin #f1",
         "Muy deliciosa la comida.. siempre me encanta ir ai a comer.. se los super recomiendo #galerias #MeMin",
         "Grateful for the people around and a big shoutout to the team keralastartupfest #startup #memin",
+        "One more time for cinetourrr😭 “ a memory to keep “ ❤️ #nghihesonghihuu",  # tiếng Anh nói về phim: nay cũng bị loại (langid)
         "🚨  ఇంత దిక్కుమాలిన సినిమా ఎప్పుడూ చూడలేదు..   సంఘం శరత్ థియేటర్ లో టికెట్ #BongMaNhaHat",
     ],
 )
@@ -35,7 +36,6 @@ def test_foreign_posts_are_flagged(text: str) -> None:
     [
         "Phim hay qua di xem di moi nguoi oi #memin",  # tiếng Việt không dấu
         "𝐞𝐛𝐞́ 🍓 𝟖 𝐭𝐮𝐨̂̉𝐢 𝐜𝐮̉𝐚 𝐭𝐮𝐢 𝐯𝐚̀𝐨 𝐯𝐚𝐢 𝐇𝐨𝐚̀𝐧𝐠 𝐇𝐚̣̂𝐮",  # tiếng Việt bằng Unicode trang trí
-        "One more time for cinetourrr😭 “ a memory to keep “ ❤️ #nghihesonghihuu",  # tiếng Anh nói về phim
         "#memin #fyp",  # chỉ có hashtag: không có phán quyết nếu không có ngôn ngữ của nền tảng
         "Pass vé ngày mai 100k 2 vé PHIM TRẠI BUÔN NGƯỜIIIII 22H30",
     ],

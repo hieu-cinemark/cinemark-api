@@ -55,3 +55,4 @@ insightface==2.1
 onnxruntime==1.32.0
 opencv-python-headless==4.14.0.94
 google-auth==2.63.3
+py3langid==0.4.0
