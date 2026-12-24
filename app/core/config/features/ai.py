@@ -31,6 +31,12 @@ class AiSettings(BaseModel):
     # Model "Tiêu cực về" (NEGATIVE_TARGET_MODEL_DIR) của scripts/jobs/negative_target_label.py: film / crew / argument.
     negative_target_model_dir: str = "models/visobert-negtarget-20261215-r4"
     visobert_batch_size: int = 32
+    # CineSense v2 (app/ml/cinesense.py): một model đa nhiệm thay 3 job ViSoBERT (cảm xúc, giai đoạn, "Tiêu cực về"). Chỉ
+    # scripts/jobs/cinesense_label.py nạp; đường dẫn tương đối tính từ gốc repo, chấp nhận tuyệt đối.
+    cinesense_model_dir: str = "models/cinesense-v2"
+    cinesense_batch_size: int = 32
+    # Bật khi CineSense (timer cinemark-cinesense) gán cảm xúc: ingest chỉ gán nhãn luật, để NULL cho job CineSense, không gọi ViSoBERT / AI.
+    cinesense_enabled: bool = False
 
     # Bình luận KHÔNG gọi AI (yêu cầu người dùng): luật -> cache -> ViSoBERT gắn nhãn MỌI câu (bỏ ngưỡng
     # visobert_min_confidence), không Jev/Bee, không lượt AI bổ sung khía cạnh/giai đoạn. Cảm xúc nội dung bài

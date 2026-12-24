@@ -624,6 +624,30 @@
       "alias": null,
       "validation_alias": "None"
     },
+    "cinesense_model_dir": {
+      "annotation": "<class 'str'>",
+      "default": "'models/cinesense-v2'",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "cinesense_batch_size": {
+      "annotation": "<class 'int'>",
+      "default": "32",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "cinesense_enabled": {
+      "annotation": "<class 'bool'>",
+      "default": "False",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
     "comment_ai_enabled": {
       "annotation": "<class 'bool'>",
       "default": "False",

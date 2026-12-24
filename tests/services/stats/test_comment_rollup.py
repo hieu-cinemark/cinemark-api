@@ -155,12 +155,15 @@ def test_v2_staged_ignores_placeholders(db):
           ('s2','p1','2026-10-29T05:00:00+00:00','khac','positive','visobert','model'),
           ('s3','p1','2026-10-29T05:00:00+00:00','hong','neutral','rule',NULL),
           ('s4','p1','2026-10-29T05:00:00+00:00','dang_hong','negative',NULL,NULL),
-          ('s5','p1','2026-10-29T05:00:00+00:00',NULL,'negative','visobert',NULL);
+          ('s5','p1','2026-10-29T05:00:00+00:00',NULL,'negative','visobert',NULL),
+          ('s6','p1','2026-10-29T05:00:00+00:00','khac','positive','cinesense',NULL),
+          ('s7','p1','2026-10-29T05:00:00+00:00','khac','positive','cinesense','model');
         """
     )
     assert asyncio.run(cr.rebuild_day("2026-10-29"))
     # s1 (placeholder ViSoBERT) staged 0, s2 (đã qua stage_label) staged 1: hai dòng riêng cùng stage 'khac'.
-    assert sorted((r[2], r[6]) for r in _v2(db, "platform='tiktok' AND stage='khac'")) == [(0, 1), (1, 1)]
+    # s6/s7 (CineSense) giống s1/s2: chỉ dòng đã có stage_source mới tính là giai đoạn thật -> gộp: staged 0 x2, staged 1 x2.
+    assert sorted((r[2], r[6]) for r in _v2(db, "platform='tiktok' AND stage='khac'")) == [(0, 2), (1, 2)]
     assert _v2(db, "stage='hong'") == [("tiktok", "hong", 0, "neutral", 0, 0, 1)]  # nhãn luật chưa qua stage_label
     assert [(r[2], r[6]) for r in _v2(db, "stage='dang_hong' AND platform='tiktok'")] == [(1, 1)]  # LLM (source NULL)
     assert all(r[2] == 0 for r in _v2(db, "stage=''"))  # chưa có giai đoạn

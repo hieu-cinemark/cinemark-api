@@ -58,8 +58,8 @@ async def download() -> list[dict[str, str]]:
                 comments_table.c.sentiment.in_(LABELS),
                 func.length(func.trim(comments_table.c.message)) >= MIN_CONTENT_LENGTH,
                 comments_table.c.id > last_id,
-                # Không học lại nhãn của chính ViSoBERT, cũng không học nhãn luật (sticker/emoji/tag - rule_sentiment).
-                func.coalesce(comments_table.c.sentiment_source, "").not_in(("visobert", "rule")),
+                # Không học lại nhãn của chính ViSoBERT / CineSense, cũng không học nhãn luật (sticker/emoji/tag - rule_sentiment).
+                func.coalesce(comments_table.c.sentiment_source, "").not_in(("visobert", "cinesense", "rule")),
             )
             .order_by(comments_table.c.id)
             .limit(FETCH_PAGE)

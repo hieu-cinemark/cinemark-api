@@ -1,0 +1,11 @@
+[Unit]
+Description=Run cinemark-cinesense every 30 minutes
+
+[Timer]
+# every 30 minutes at :05 and :35, with up to 1 min jitter; runs a missed slot after a reboot
+OnCalendar=*-*-* *:05,35:00
+RandomizedDelaySec=60
+Persistent=true
+
+[Install]
+WantedBy=timers.target

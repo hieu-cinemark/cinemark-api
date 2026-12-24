@@ -17,7 +17,7 @@ không xoá bảng; Worker cinemark chỉ đọc bản v2):
 - loại bình luận của bài hưởng ứng trend (posts.trend_post = 1);
 - staged = 1 khi bình luận đã có giai đoạn khán giả THẬT. ViSoBERT ghi audience_stage = 'khac' làm placeholder và luật ghi
   'hong'/'khac' (app/ai/tasks/comments/sentiment.py) nên không tính; stage_label.py gán nhãn thật và đặt stage_source ('model'/'rule');
-  nhãn LLM (sentiment_source khác 'rule'/'visobert', kể cả NULL và 'jev' cũ) có giai đoạn do LLM chọn nên tính là thật;
+  nhãn LLM (sentiment_source khác 'rule'/'visobert'/'cinesense', kể cả NULL và 'jev' cũ) có giai đoạn do LLM chọn nên tính là thật;
 - seen_lag = số ngày VN từ ngày đăng tới ngày first_seen_at (>= 0, NULL -> 0), làm tròn LÊN tới phần tử SEEN_AGES giống
   post rollup của cinemark (postRollupCore.ts: số bài như hệ thống thấy lúc hết ngày đăng + seen_age). Số bình luận hệ thống
   thấy lúc hết ngày đăng + A = tổng n của các dòng seen_lag <= A.
@@ -47,9 +47,10 @@ logger = get_logger(__name__)
 # Phải khớp SEEN_AGES của cinemark/apps/api/src/services/rollup/postRollupCore.ts.
 SEEN_AGES = (0, 1, 2, 3, 4, 5, 6, 7, 10, 14, 21, 30, 45, 60, 90, 180, 365)
 
-# Giai đoạn THẬT: có stage_source (stage_label.py đã xét), hoặc nhãn LLM; loại placeholder của ViSoBERT và nhãn luật.
+# Giai đoạn THẬT: có stage_source (stage_label.py / cinesense_label.py đã xét), hoặc nhãn LLM; loại placeholder của ViSoBERT / CineSense
+# (chưa có stage_source) và nhãn luật.
 STAGED_SQL = """(c.audience_stage IS NOT NULL
-                 AND (c.stage_source IS NOT NULL OR COALESCE(c.sentiment_source, '') NOT IN ('rule', 'visobert')))"""
+                 AND (c.stage_source IS NOT NULL OR COALESCE(c.sentiment_source, '') NOT IN ('rule', 'visobert', 'cinesense')))"""
 
 # Bucket seen_lag từ biểu thức số ngày `lag` (đã kẹp >= 0): làm tròn lên tới phần tử SEEN_AGES gần nhất, > 365 -> 365.
 SEEN_LAG_BUCKET_SQL = (

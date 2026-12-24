@@ -176,6 +176,17 @@ async def classify_comments(
                 routed["cache"] += 1
         rest = [(i, m) for i, m in rest if labels[i] is None]
 
+    # 2b. CineSense gán cảm xúc bằng timer riêng (scripts/jobs/cinesense_label.py): ingest dừng sau luật + cache, để NULL cho
+    #     job đó - không gọi ViSoBERT, cũng không chuyển sang AI (kể cả bài đăng). Lượt chỉ bổ sung khía cạnh giữ như cũ.
+    if settings.cinesense_enabled and home_model:
+        if rest:
+            routed["left_for_cinesense"] = len(rest)
+
+        if routed:
+            logger.info("sentiment_routed", **routed)
+
+        return _with_cinema_visits(messages, labels, kind)
+
     # 3. Model nhà trồng (ViSoBERT, app/ml/visobert.py): câu đủ chắc lấy luôn - chỉ cảm xúc, không khía cạnh/giai đoạn.
     #    Lượt chỉ bổ sung khía cạnh/giai đoạn (home_model=False) bỏ qua bước này. Bình luận khi tắt AI
     #    (settings.comment_ai_enabled=False): ViSoBERT quyết mọi câu, không ngưỡng, và dừng ở đây.
