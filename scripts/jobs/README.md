@@ -18,3 +18,19 @@ gọi `social_topic_reports` với mode tương ứng. Các bước nằm ở `s
 
 `aspect_label`, `stage_label`, `visobert_label`, `author_tier_label` dùng chung `scripts/common/` (chọn thiết bị, nạp tokenizer, mốc `--days`,
 câu UPDATE hàng loạt, log xem thử khi `--dry-run`).
+
+## Lưu ảnh bài viết lên R2
+
+`archive_post_images.py` (backfill tay) và nhịp scheduler `post_image_archive` (`app/workers/scheduler/post_images.py`, mỗi 10 phút, bật bằng
+`POST_IMAGE_ARCHIVE_ENABLED=true`) dùng chung `app/services/post_images`: tải ảnh bìa / ảnh đính kèm của bài mới (tối đa 4 ảnh, 15 giây, 8 MB,
+chỉ jpeg/png/webp/gif/avif/heic, chỉ https tới CDN trong allow-list, IP công cộng) rồi ghi `media/posts/<platform>/<YYYY-MM>/<post_id>/<n>.<ext>` vào bucket lake (`cinemark-lake`) kèm metadata `post_id`,
+`source_url_hash`, `fetched_at`. Trạng thái (cursor, bài đã xong, hàng chờ thử lại) nằm ở Redis `social_crawler:post_image_archive:*`, không thêm cột D1.
+Tìm ảnh của một bài: `archive.archived_keys(platform, posted_at, scraped_at, post_id)`.
+
+Giữ tối đa 6 tháng: đặt luật vòng đời R2 một lần (chưa áp dụng):
+
+```
+npx wrangler r2 bucket lifecycle add cinemark-lake expire-post-images media/posts/ --expire-days 180
+```
+
+Kiểm tra: `npx wrangler r2 bucket lifecycle list cinemark-lake`.

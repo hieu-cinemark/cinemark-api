@@ -88,6 +88,54 @@
       "alias": null,
       "validation_alias": "None"
     },
+    "post_image_archive_enabled": {
+      "annotation": "<class 'bool'>",
+      "default": "False",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "post_image_archive_batch": {
+      "annotation": "<class 'int'>",
+      "default": "300",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "post_image_archive_concurrency": {
+      "annotation": "<class 'int'>",
+      "default": "4",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "post_image_archive_days": {
+      "annotation": "<class 'int'>",
+      "default": "3",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "post_image_archive_max_images": {
+      "annotation": "<class 'int'>",
+      "default": "4",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
+    "post_image_archive_max_bytes": {
+      "annotation": "<class 'int'>",
+      "default": "8388608",
+      "default_factory": "None",
+      "required": false,
+      "alias": null,
+      "validation_alias": "None"
+    },
     "serpapi_api_key": {
       "annotation": "str | None",
       "default": "None",

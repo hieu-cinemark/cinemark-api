@@ -30,11 +30,18 @@ def _client() -> Any:
     )
 
 
-async def put_object(key: str, body: bytes, content_type: str = "application/gzip") -> None:
+async def put_object(
+    key: str, body: bytes, content_type: str = "application/gzip", metadata: dict[str, str] | None = None
+) -> None:
     # Cố ý không đặt ContentEncoding=gzip: các HTTP client (kể cả DuckDB) sẽ tự giải nén
     # gzip, rồi lỗi khi đọc file .gz lần thứ hai.
+    extra: dict[str, Any] = {}
+
+    if metadata:
+        extra["Metadata"] = metadata
+
     async with _client() as s3:
-        await s3.put_object(Bucket=settings.lake_bucket, Key=key, Body=body, ContentType=content_type)
+        await s3.put_object(Bucket=settings.lake_bucket, Key=key, Body=body, ContentType=content_type, **extra)
 
 
 async def get_object(key: str) -> bytes:

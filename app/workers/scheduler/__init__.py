@@ -14,6 +14,7 @@ của một nhịp không chặn các nhịp sau. Việc nặng được chạy 
 | ops.py | Cảnh báo, sức khoẻ tài khoản, đối soát thống kê, report theo lịch, hàng đợi report bấm tay (`report_jobs`), đồng bộ AI sang D1 |
 | ai_jobs.py | Job AI nền (tác giả, niche kênh, Review Angles) |
 | movie_suggestions.py | Gợi ý phim sắp chiếu từ TMDB mỗi ngày + tự điền phim đang theo dõi (tắt mặc định) |
+| post_images.py | Lưu ảnh bài viết mới lên R2 mỗi 10 phút (`post_image_archive_enabled`, tắt mặc định) |
 | attack.py | Đếm chê theo giờ (10 phút) và Attack Detection (hằng giờ) |
 """
 
@@ -39,6 +40,7 @@ from app.workers.scheduler import (
     movie_suggestions,
     omar,
     ops,
+    post_images,
     refresh,
 )
 from app.workers.scheduler.cleanup import purge_in_progress, run_purge_now
@@ -105,6 +107,7 @@ TICKS: list[tuple[str, Callable[[], Awaitable[None]], bool]] = [
     ("stats_reconcile", ops.stats_reconcile_tick, False),
     ("deep_crawl", _deep_crawl_tick, False),
     ("media_faces", _media_faces_tick, False),
+    ("post_image_archive", post_images.post_image_archive_tick, False),
     ("comment_hourly", attack.comment_hourly_tick, False),
     ("attack_detect", attack.attack_detect_tick, False),
     ("d1_backup", ops.d1_backup_tick, False),
