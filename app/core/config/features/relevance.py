@@ -16,9 +16,10 @@ class RelevanceSettings(BaseModel):
     # (bảng cửu chương, sách toán, nhạc chế); 1.245 bài như vậy đã được ẩn tay (danh sách ở ~/cinemark-ml/relabel_ctnc).
     # 26/11/2026 thêm 8 phim tên thông dụng (đo trên 3.000 bài luật nâng thành "related": tiết mục văn nghệ "Nhất quỷ nhì ma",
     # bài 2/9 "Tuyên ngôn độc lập", clip bida, phim bộ Trung Quốc "Nữ Binh Phong Hỏa", gameshow có Trấn Thành cho phim EM...).
+    # 26/12/2026 bỏ huyet-thong: bài thật có tên diễn viên / #huyetthong bị lưu uncertain (no_film_context) hàng loạt.
     strict_relevance_movie_slugs: str = (
         "nguoi-duoc-chon,cong-tru-nhan-chia,nhat-quy-nhi-ma,em,tuyen-ngon-oc-lap,cao-thu-bi-a,nu-binh,vien-dan-cuoi-cung,"
-        "huyet-thong,lai-chi-vao-tim-em"
+        "lai-chi-vao-tim-em"
     )
 
     # Phim có tên là cụm từ thông dụng ("cộng, trừ, nhân, chia", "người mẹ xấu xa"): bài "uncertain" KHÔNG được nâng thành

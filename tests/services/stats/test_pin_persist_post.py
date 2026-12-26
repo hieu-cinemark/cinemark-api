@@ -157,13 +157,13 @@ PINS = {
     "select_returns_none": "aeb7529d9ac2e6b2",
     "short_content": "5d535adb9508e914",
     "unregistered_platform": "12b95c19033f32e2",
-    "update_changed": "74f3c85578b3c665",
-    "update_fails": "094c208d372dbe4b",
-    "update_keeps_reply_count": "cac72b1107494754",
-    "update_keeps_view_count": "f05673565240f9a1",
+    "update_changed": "82c98576d07b0e7c",
+    "update_fails": "661bc0ee2c19a0a6",
+    "update_keeps_reply_count": "511daeef131d327f",
+    "update_keeps_view_count": "8dce32e3360b3a46",
     "update_labeled": "fce084df464fb760",
-    "update_reply_count_missing_key": "42437f97fbf124d1",
-    "update_unchanged": "b91b3d1c18de2bb9",
+    "update_reply_count_missing_key": "2c96e8c59ccfeea1",
+    "update_unchanged": "d87fabe07ba69bca",
 }
 
 

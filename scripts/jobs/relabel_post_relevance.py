@@ -42,7 +42,7 @@ from app.services.relevance.relevance_rules import (
     mentions_film_manual,
 )
 from app.services.relevance.text_rules import foreign_language_reason, no_diacritics_reason
-from app.workers.ingest_consumer.main import tracked_movies, tracked_titles
+from app.workers.ingest_consumer.main import names_full_title_signal, tracked_movies, tracked_titles
 from app.workers.ingest_consumer.sentiment_sweep import MAX_ATTEMPTS, classify_pending_posts
 
 logger = get_logger(__name__)
@@ -148,11 +148,25 @@ async def _relabel(
     if verdict is None:
         return None
 
+    # Như ingest (_hide_if_ai_not_related): model nói not_related nhưng bài nêu đủ tên phim / số phần / từ khoá đặc trưng thì
+    # hạ xuống uncertain để luật phim quyết định tiếp; luật không nâng lên related thì giữ nhãn gốc not_related.
+    downgraded = False
+
+    if verdict["label"] == "not_related":
+        strict = settings.is_strict_movie(movie.get("slug"), row["platform"])
+
+        if names_full_title_signal(row["content"], movie, strict=strict, other_titles=titles):
+            downgraded = True
+            verdict["label"] = "uncertain"
+
     if verdict["label"] == "not_related":
         ai_relevant: bool | None = False
         label: str | None = "not_related"
     else:
         ai_relevant, label, _ = _decide(row, movie, titles, verdict["label"], verdict["confidence"], has_keyword)
+
+        if downgraded and ai_relevant is not True and label == "uncertain":
+            label = "not_related"
     keyword_match = int(ai_relevant if ai_relevant is not None else has_keyword)
 
     if dry_run:

@@ -21,7 +21,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import and_, func, insert, or_, select, update
+from sqlalchemy import and_, case, func, insert, or_, select, update
 
 from app.clients.databases.d1 import _configured
 from app.core.logging import get_logger
@@ -564,6 +564,24 @@ async def _update_existing_post(
     # một cách hợp lệ ở đây (chỉ khớp chuỗi con đã quyết định, không có phán quyết của
     # AI) - ghi đè thẳng sẽ xoá mất một nhãn thật mà lượt quét theo lô (hoặc lần phân
     # loại lúc ingest trước đó) đã đặt.
+    label_value = func.coalesce(relevance_label, posts.c.relevance_label)
+    keyword_match_value = saved_fields["keyword_match"]
+
+    # Quyết định chỉ từ luật (không có phán quyết AI: confidence None), không phải luật cứng (before_campaign ->
+    # not_related) và không phải related (luật nâng lên related luôn được ghi) thì KHÔNG được hạ nhãn đã có: crawl lại cùng bài chạy lại luật chặt (vd. phim strict, bài chỉ có tên diễn
+    # viên -> uncertain/no_film_context, keyword_match 0) và sẽ ẩn lại bài mà ViSoBERT / khôi phục tay đã nâng lên related.
+    # Giữ nguyên nhãn + keyword_match khi: (a) dòng đã related + keyword_match=1, hoặc (b) dòng đã có nhãn kèm confidence
+    # (nhãn từ job gán lại / khôi phục tay). Dùng CASE trong cùng câu UPDATE, không đọc thêm.
+    rules_only_soft = relevance_confidence is None and relevance_label not in ("not_related", "related")
+
+    if rules_only_soft:
+        keep_existing = or_(
+            and_(posts.c.relevance_label == "related", posts.c.keyword_match == 1),
+            and_(posts.c.relevance_label.is_not(None), posts.c.relevance_confidence.is_not(None)),
+        )
+        label_value = case((keep_existing, posts.c.relevance_label), else_=label_value)
+        keyword_match_value = case((keep_existing, posts.c.keyword_match), else_=keyword_match_value)
+
     updated = await d1_exec(
         update(posts)
         .where(posts.c.id == post_id)
@@ -576,8 +594,8 @@ async def _update_existing_post(
             posted_at=draft.get("posted_at"),
             scraped_at=scraped_at,
             raw_json=saved_fields["raw_json"],
-            keyword_match=saved_fields["keyword_match"],
-            relevance_label=func.coalesce(relevance_label, posts.c.relevance_label),
+            keyword_match=keyword_match_value,
+            relevance_label=label_value,
             relevance_confidence=func.coalesce(relevance_confidence, posts.c.relevance_confidence),
             relevance_labeled_at=func.coalesce(
                 scraped_at if relevance_label is not None else None, posts.c.relevance_labeled_at

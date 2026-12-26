@@ -13,6 +13,7 @@ import asyncio
 import os
 import time
 from collections import defaultdict, deque
+from collections.abc import Iterable
 from datetime import UTC, datetime
 from typing import Any
 
@@ -623,6 +624,26 @@ async def _ask_ai_verdict(
     )
 
 
+def names_full_title_signal(
+    content: str | None, movie: dict[str, Any], *, strict: bool, other_titles: Iterable[str | None] = ()
+) -> bool:
+    """Bài có nêu đủ tên phim / số phần / từ khoá đặc trưng không - dùng để hạ not_related của model xuống uncertain (ingest và
+    job gán lại nhãn dùng chung). Như resolve_relevance: phim "chặt" và phim tên mơ hồ không dùng các tín hiệu này."""
+
+    full_title_rule = movie.get("slug") not in settings.ambiguous_title_movies
+
+    if strict:
+        return False
+
+    if not full_title_rule:
+        return False
+
+    if mentions_full_title_or_part(content, movie):
+        return True
+
+    return mentions_distinct_keyword(content, movie, other_titles)
+
+
 async def _hide_if_ai_not_related(
     payload: dict[str, Any],
     draft: dict[str, Any],
@@ -655,16 +676,7 @@ async def _hide_if_ai_not_related(
     ):
         return True
 
-    movie_dict = movie or {}
-    full_title_rule = movie_dict.get("slug") not in settings.ambiguous_title_movies
-    content = draft.get("content")
-    has_signal = False
-
-    # Như resolve_relevance: phim "chặt" và phim tên mơ hồ không dùng các tín hiệu tên đầy đủ / số phần / từ khoá đặc trưng.
-    if not strict and full_title_rule:
-        has_signal = mentions_full_title_or_part(content, movie_dict) or mentions_distinct_keyword(
-            content, movie_dict, other_titles
-        )
+    has_signal = names_full_title_signal(draft.get("content"), movie or {}, strict=strict, other_titles=other_titles)
 
     if has_signal:
         logger.info(

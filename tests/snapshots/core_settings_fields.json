@@ -562,7 +562,7 @@
     },
     "strict_relevance_movie_slugs": {
       "annotation": "<class 'str'>",
-      "default": "'nguoi-duoc-chon,cong-tru-nhan-chia,nhat-quy-nhi-ma,em,tuyen-ngon-oc-lap,cao-thu-bi-a,nu-binh,vien-dan-cuoi-cung,huyet-thong,lai-chi-vao-tim-em'",
+      "default": "'nguoi-duoc-chon,cong-tru-nhan-chia,nhat-quy-nhi-ma,em,tuyen-ngon-oc-lap,cao-thu-bi-a,nu-binh,vien-dan-cuoi-cung,lai-chi-vao-tim-em'",
       "default_factory": "None",
       "required": false,
       "alias": null,
