@@ -51,6 +51,8 @@ class IngestFunnel(BaseModel):
     updated: int = 0
     # lý do -> số bài (non_vietnamese, ai_irrelevant, other_film, d1_write_failed, ...)
     dropped: dict[str, int] = {}
+    # lý do -> số bình luận bị loại ở ingest (non_vietnamese)
+    comments_dropped: dict[str, int] = {}
 
 
 # Một mốc thống kê theo giờ.

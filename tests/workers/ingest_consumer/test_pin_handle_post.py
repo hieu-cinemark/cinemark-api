@@ -327,7 +327,7 @@ PINS = {
     "default_rules_no_ai": "cdc01b18e5773964",
     "default_rules_no_hit_keyword": "e01720272f5f1b63",
     "default_rules_persist_fails": "46539dfc9687123d",
-    "foreign_language": "b45c04c91f340e80",
+    "foreign_language": "d453338d89abf08b",
     "keyword_absent_dropped": "cf3d0f2f92798cc2",
     "mapper_missing": "7c019eb1b8a65a2d",
     "mapper_missing_video_id": "9bd39a5a4ad6ad76",

@@ -81,6 +81,9 @@ def test_map_comment_and_reply():
     assert map_comment({**raw, "reply_id": "p7"})["parent_comment_id"] == "p7"
     assert map_comment({**raw, "reply_id": "0"})["parent_comment_id"] is None
     assert map_comment({"text": "không có cid"}) is None
+    # Mã ngôn ngữ TikTok gắn cho bình luận được giữ lại để ingest lọc tiếng nước ngoài.
+    assert comment["comment_language"] is None
+    assert map_comment({**raw, "comment_language": "es"})["comment_language"] == "es"
 
 
 def test_next_cursor_needs_has_more_and_cursor():

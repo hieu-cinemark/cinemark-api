@@ -44,7 +44,7 @@ from app.repositories.d1.posts.posts import post_repo
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import keywords
 from app.repositories.d1.tables import movies as movies_table
-from app.repositories.stats.hourly import bump_ingest_decision
+from app.repositories.stats.hourly import bump_comment_dropped, bump_ingest_decision
 from app.services.crawl.posts.tracked_posts import tracked_keyword_for
 from app.services.relevance.decide import final_relevance
 from app.services.relevance.relevance_rules import (
@@ -891,6 +891,10 @@ async def handle_post(payload: dict[str, Any]) -> None:
 async def handle_comment(payload: dict[str, Any]) -> None:
     """Xử lý bình luận.
 
+    Bình luận tiếng nước ngoài bị loại ngay sau khi map, TRƯỚC khi tra bài cha: không tốn lượt đọc D1, không dính
+    CommentParentNotReady / retry / dead letter. Khác với bài viết, bình luận bị loại không được ghi vào lake nên không phát lại
+    được; loại nhầm thì phải cào lại bình luận.
+
     Args:
         payload: Dữ liệu được chuyển cho thao tác.
     """
@@ -909,6 +913,18 @@ async def handle_comment(payload: dict[str, Any]) -> None:
     if not external_post_id:
         logger.warning("comment_without_post_id", platform=platform)
         return
+    draft = mapper(payload)
+
+    if not draft.get("external_id"):
+        logger.warning("comment_missing_external_id", platform=platform, post_id=external_post_id)
+        return
+    foreign = foreign_language_reason(draft.get("message"), draft.get("comment_language"))
+
+    if foreign:
+        logger.info("comment_dropped_foreign_language", platform=platform, post_id=external_post_id, rule=foreign)
+        await bump_comment_dropped(platform, "non_vietnamese")
+
+        return
     post = await post_repo.get_post_by_external_id(platform, external_post_id)
 
     if post is None:
@@ -916,12 +932,6 @@ async def handle_comment(payload: dict[str, Any]) -> None:
         # content_too_short bỏ qua, xem persist_post). D1 KHÔNG có khoá ngoại post_id nên không có gì chặn comment mồ côi ở tầng
         # schema; persist_comment tự chặn bằng INSERT có điều kiện EXISTS. Ở đây chờ có giới hạn rồi chuyển sang dead letter.
         raise CommentParentNotReady(platform, str(external_post_id))
-
-    draft = mapper(payload)
-
-    if not draft.get("external_id"):
-        logger.warning("comment_missing_external_id", platform=platform, post_id=external_post_id)
-        return
     # Ở đây sentiment vẫn là NULL - sentiment_sweep.py phân loại comment mới theo lô qua
     # AI trong vòng một hai phút.
     try:

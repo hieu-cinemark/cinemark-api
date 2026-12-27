@@ -216,6 +216,8 @@ def map_comment(raw: dict[str, Any], *, parent_comment_id: str | None = None) ->
     return {
         "comment_id": str(cid),
         "message": raw.get("text"),
+        # Mã ngôn ngữ TikTok tự gắn cho bình luận ("vi", "en", "un" = không rõ); ingest dùng để loại bình luận tiếng nước ngoài.
+        "comment_language": raw.get("comment_language"),
         "timestamp": raw.get("create_time"),
         "like_count": raw.get("digg_count") or 0,
         "reply_count": raw.get("reply_comment_total") or 0,

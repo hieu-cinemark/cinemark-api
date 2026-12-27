@@ -61,6 +61,24 @@ async def bump_ingest_decision(platform: str | None, decision: str, reason: str)
         logger.warning("stats_funnel_bump_failed", platform=platform, error=exc)
 
 
+async def bump_comment_dropped(platform: str | None, reason: str) -> None:
+    """Đếm một bình luận bị loại ở ingest vào hash theo giờ (`<platform>:comments_dropped.<lý do>`), tách khỏi phễu bài để
+    không làm lệch `received` của bài."""
+
+    if not platform:
+        return
+
+    try:
+        key = f"{_HOURLY_KEY_PREFIX}{_hour_bucket(datetime.now(UTC))}"
+        client = get_redis_client()
+        pipe = client.pipeline()
+        pipe.hincrby(key, f"{platform}:comments_dropped.{reason}", 1)
+        pipe.expire(key, HOURLY_RETENTION_HOURS * 3600)
+        await pipe.execute()
+    except Exception as exc:  # noqa: BLE001 - chỉ là số liệu phễu, không được làm hỏng việc ingest
+        logger.warning("stats_funnel_bump_failed", platform=platform, error=exc)
+
+
 async def get_ingest_funnel(hours: int) -> list[dict[str, Any]]:
     """Tổng phễu ingest bài viết của từng nền tảng trong `hours` giờ gần nhất."""
     client = get_redis_client()
@@ -75,7 +93,8 @@ async def get_ingest_funnel(hours: int) -> list[dict[str, Any]]:
         for raw_field, raw_value in (fields or {}).items():
             platform, _, metric = str(raw_field).partition(":")
             row = totals.setdefault(
-                platform, {"platform": platform, "received": 0, "new": 0, "updated": 0, "dropped": {}}
+                platform,
+                {"platform": platform, "received": 0, "new": 0, "updated": 0, "dropped": {}, "comments_dropped": {}},
             )
             value = _as_int(raw_value)
             if metric == "received":
@@ -87,6 +106,9 @@ async def get_ingest_funnel(hours: int) -> list[dict[str, Any]]:
             elif metric.startswith("dropped."):
                 reason = metric.removeprefix("dropped.")
                 row["dropped"][reason] = row["dropped"].get(reason, 0) + value
+            elif metric.startswith("comments_dropped."):
+                reason = metric.removeprefix("comments_dropped.")
+                row["comments_dropped"][reason] = row["comments_dropped"].get(reason, 0) + value
 
     return sorted(totals.values(), key=lambda r: r["platform"])
 

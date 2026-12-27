@@ -135,6 +135,7 @@ MESSAGES: dict[str, str] = {
     "comment_completion_malformed": "Kết quả cào bình luận sai định dạng",
     "comment_completions_applied": "Đã áp kết quả cào bình luận",
     "comment_crawl_schedule_seed_failed": "Không tạo được lịch cào bình luận mặc định",
+    "comment_dropped_foreign_language": "Bỏ bình luận không phải tiếng Việt",
     "comment_label_cache_read_failed": "Không đọc được cache nhãn bình luận, coi như cache trống",
     "comment_label_cache_write_failed": "Không ghi được cache nhãn bình luận",
     "comment_missing_external_id": "Bình luận thiếu external_id, bỏ qua",

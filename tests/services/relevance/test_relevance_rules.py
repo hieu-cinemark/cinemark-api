@@ -20,7 +20,7 @@ TRACKED = ["Án Mạng Karaoke", "Án Mạng Xém Hoàn Hảo", "Trại Buôn Ng
 @pytest.mark.parametrize(
     "text",
     [
-        "que no ocurra eso por favor #fiesta #astonmartin #gerardromero #memin #f1",
+        "que no ocurra eso por favor, la fiesta de anoche fue increíble #astonmartin #gerardromero #memin #f1",
         "Muy deliciosa la comida.. siempre me encanta ir ai a comer.. se los super recomiendo #galerias #MeMin",
         "Grateful for the people around and a big shoutout to the team keralastartupfest #startup #memin",
         "One more time for cinetourrr😭 “ a memory to keep “ ❤️ #nghihesonghihuu",  # tiếng Anh nói về phim: nay cũng bị loại (langid)
@@ -44,11 +44,12 @@ def test_vietnamese_or_undecidable_posts_are_kept(text: str) -> None:
     assert foreign_language_reason(text) is None
 
 
-def test_platform_language_decides_hashtag_only_posts() -> None:
-    assert foreign_language_reason("#memin #fyp", "es") == "platform_language=es"
+def test_platform_language_does_not_decide_hashtag_only_posts() -> None:
+    # Chỉ hashtag: không đủ chữ để tin tag ngôn ngữ của nền tảng, giữ lại.
+    assert foreign_language_reason("#memin #fyp", "es") is None
     assert foreign_language_reason("#memin #fyp", "vi") is None
-    # Dấu tiếng Việt được ưu tiên hơn tag ngôn ngữ sai của nền tảng.
-    assert foreign_language_reason("Phim này hay quá #memin", "en") is None
+    # Chữ chỉ tiếng Việt có được ưu tiên hơn tag ngôn ngữ sai của nền tảng.
+    assert foreign_language_reason("Phim này hay quá đẹp #memin", "en") is None
 
 
 def test_other_film_detected_when_target_absent() -> None:

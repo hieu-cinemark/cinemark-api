@@ -273,6 +273,8 @@ def _map_tiktok_comment(payload: dict[str, Any]) -> CommentDraft:
     return {
         "external_id": payload.get("comment_id"),
         "message": payload.get("message"),
+        # Chỉ đi theo draft để ingest lọc ngôn ngữ, không lưu vào D1.
+        "comment_language": payload.get("comment_language"),
         "author_name": payload.get("author_name") or username,
         "author_id": payload.get("author_id"),
         "author_url": f"https://www.tiktok.com/@{username}" if username else None,

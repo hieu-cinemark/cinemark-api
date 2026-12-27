@@ -7,7 +7,8 @@ Luật bắt các lỗi rẻ mà model hay bỏ sót:
 - `mentions_other_film()`: bài không nhắc phim đích nhưng nêu tên một phim khác đang theo dõi.
 - Các luật quanh ngày công chiếu, tên rút gọn, gắn hashtag ké (xem từng hàm).
 
-Bài bị loại vẫn được lưu qua topic Kafka `ingest_decisions` (lake), nên loại nhầm vẫn phát lại được.
+Bài viết bị loại vẫn được lưu qua topic Kafka `ingest_decisions` (lake), nên loại nhầm vẫn phát lại được. Chỉ đúng với
+bài viết: bình luận bị loại không ghi vào lake, muốn lấy lại phải cào lại.
 """
 
 from __future__ import annotations

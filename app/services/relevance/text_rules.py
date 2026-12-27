@@ -6,170 +6,126 @@ import re
 import unicodedata
 from functools import lru_cache
 
+from py3langid.langid import MODEL_FILE, LanguageIdentifier
+
 from app.core.text import contains_compact, words_contain_compact  # noqa: F401  (re-export cho các luật liên quan)
 
-_STRIP_RE = re.compile(r"(?:#|@)\S+|https?://\S+|www\.\S+")
+# Hashtag, mention, URL và nhãn dán dạng "[Nhãn dán]" / "[Sticker]" không phải lời nói nên không tính vào ngôn ngữ.
+_STRIP_RE = re.compile(r"(?:#|@)\S+|https?://\S+|www\.\S+|\[[^\]]{1,40}\]")
 
 _WORD_RE = re.compile(r"[^\W\d_]+", re.UNICODE)
 
-# Các chữ cái chỉ có trong tiếng Việt trong số các ngôn ngữ chữ Latinh mà pipeline này
-# gặp (sau NFC). Có bất kỳ chữ nào là đủ kết luận.
+# Mọi chữ có dấu kiểu Việt (kể cả á é í ó ú à è ò ã õ â ê ô ý vốn cũng có trong tiếng Tây Ban Nha / Bồ Đào Nha / Pháp). Dùng để
+# biết bài có gõ dấu hay không (no_diacritics_reason, so khớp tên phim), KHÔNG dùng để kết luận là tiếng Việt.
 _VI_CHARS = frozenset("ăâđêôơưàáảãạằắẳẵặầấẩẫậèéẻẽẹềếểễệìíỉĩịòóỏõọồốổỗộờớởỡợùúủũụừứửữựỳýỷỹỵ")
 
-# Các từ tiếng Việt không dấu đồng thời không phải từ thông dụng trong tiếng Anh, Tây
-# Ban Nha, Indonesia hay Tagalog - bằng chứng cho tiếng Việt không dấu.
-_VI_WORDS = frozenset(
-    [
-        "khong",
-        "ko",
-        "hok",
-        "cua",
-        "nhung",
-        "nguoi",
-        "duoc",
-        "voi",
-        "nhieu",
-        "rat",
-        "minh",
-        "roi",
-        "nha",
-        "nhe",
-        "oi",
-        "qua",
-        "xem",
-        "phim",
-        "hay",
-        "dep",
-        "vui",
-        "buon",
-        "lam",
-        "gi",
-        "sao",
-        "nay",
-        "thi",
-        "cung",
-        "dang",
-        "chua",
-        "luon",
-        "tui",
-        "toi",
-        "mng",
-        "moi",
-        "ve",
-        "rap",
-        "coi",
-        "thay",
-        "biet",
-    ]
+# Chữ chỉ tiếng Việt có (không gồm á é í ó ú à è ì ò ù ã õ â ê ô ý): có một chữ là đủ kết luận tiếng Việt.
+_VI_ONLY_CHARS = frozenset("ăđơưảạằắẳẵặầấẩẫậẻẽẹềếểễệỉĩịỏọồốổỗộờớởỡợủũụừứửữựỳỷỹỵ")
+
+# Từ tiếng Việt không dấu phổ biến, không phải từ thông dụng của tiếng Anh/Tây Ban Nha/Indonesia/Tagalog.
+_VI_PLAIN_WORDS = frozenset(
+    """
+    khong ko k hok hong kh cua nhung nguoi duoc dc voi nhieu rat minh roi nha nhe oi qua xem phim hay dep vui buon lam
+    gi j sao nay thi cung dang chua luon tui toi mng mn moi ve rap coi thay biet ban bn ae ad em anh chi ae chu oke ok
+    vay z v the nao di dii tren duoi trong ngoai cho voi den toi het lai chuyen chieu suat ve xinh yeu thuong ghet so
+    ma kinh di khoc cuoi hai vl vcl vkl dm dcm cl ntn nma nhg mik mk bik bt dt nt ib cmt rv hihi hehe haha kkk ngay
+    mai hom qua nam thang tuan sau truoc gio phut luc nao dau day do kia ay ne nek nhi nho nghe noi biet hieu muon can
+    phai nen vi neu thi la cai con nhung may bao nhieu tien ve gia hon nua thoi xong ruoi chiu duoc nhat nhi tuyet voi
+    hoat hinh cuc dinh choc dung sai that su qua troi oi gioi uoi chet met ngu an uong choi di ve
+    ghe khi
+    """.split()  # noqa: SIM905 - danh sách dài, giữ dạng chuỗi cho dễ đối chiếu với luật đã đo
 )
 
-# Các hư từ thường gặp của những ngôn ngữ nước ngoài thực sự xuất hiện dưới các hashtag
-# bị trùng (tiếng Anh, Tây Ban Nha/Bồ Đào Nha, Indonesia/Mã Lai, Tagalog). Có từ hai từ
-# trở lên, không có tín hiệu tiếng Việt nào, nghĩa là text nước ngoài.
-_FOREIGN_WORDS = frozenset(
+# Từ trùng với tiếng nước ngoài: đứng một mình thì không phải bằng chứng tiếng Việt.
+_AMBIGUOUS_WORDS = frozenset(
     [
         "the",
-        "and",
-        "is",
-        "are",
-        "you",
-        "your",
-        "to",
-        "of",
-        "in",
-        "for",
-        "this",
-        "that",
-        "with",
-        "my",
-        "it",
-        "on",
-        "was",
-        "not",
-        "have",
-        "what",
-        "just",
-        "we",
-        "me",
-        "el",
-        "los",
-        "las",
-        "que",
+        "an",
+        "do",
+        "may",
+        "la",
         "con",
-        "por",
-        "para",
-        "una",
-        "del",
-        "es",
-        "lo",
-        "mi",
-        "se",
-        "como",
-        "pero",
-        "muy",
-        "mas",
-        "eso",
-        "esta",
-        "nos",
-        "le",
-        "yang",
-        "dan",
-        "ini",
-        "itu",
-        "aku",
-        "kamu",
-        "tidak",
-        "ada",
-        "untuk",
-        "dengan",
-        "ang",
-        "ng",
-        "mga",
-        "sa",
-        "ko",
-        "ako",
-        "hindi",
-        "naman",
+        "ma",
+        "so",
+        "di",
+        "ban",
+        "nam",
+        "mai",
+        "sau",
+        "lai",
+        "chi",
+        "anh",
+        "em",
+        "da",
+        "v",
+        "k",
+        "j",
+        "z",
+        "ok",
+        "oke",
+        "haha",
+        "hihi",
+        "hehe",
+        "kkk",
+        "day",
+        "ay",
+        "ne",
+        "cho",
+        "ve",
+        "hai",
+        "vi",
+        "den",
+        "tien",
+        "gia",
+        "san",
+        "toi",
+        "nho",
+        "nhi",
+        "luc",
+        "dau",
+        "kia",
+        "dang",
+        "can",
+        "nen",
+        "neu",
+        "cai",
+        "bao",
+        "hon",
+        "nua",
+        "dung",
+        "that",
+        "su",
+        "met",
+        "ngu",
+        "uong",
+        "choi",
+        "linh",
     ]
 )
 
-_MIN_LETTERS = 12
+_VI_STRONG_PLAIN_WORDS = _VI_PLAIN_WORDS - _AMBIGUOUS_WORDS
 
-# Số chữ cái tối thiểu để tin kết quả nhận diện ngôn ngữ của py3langid (caption quá ngắn thì không kết luận, giữ lại).
-_LANGID_MIN_LETTERS = 15
+# Số chữ cái tối thiểu để tin tag ngôn ngữ của nền tảng (và để chạy py3langid cho việc đó).
+_MIN_PLATFORM_LETTERS = 8
 
-# Từ vựng phim/điện ảnh: một caption tiếng nước ngoài dùng các từ này thường là fan
-# hoặc nhà phát hành Việt viết bằng tiếng Anh về phim (đã thấy thực tế: "One more time
-# for cinetourrr ... #nghihesonghihuu"), nên quy tắc hư từ nhường lại. Phán quyết theo
-# bảng chữ viết và theo ngôn ngữ của nền tảng vẫn áp dụng.
-_FILM_CONTEXT_WORDS = frozenset(
-    [
-        "cinema",
-        "cinemas",
-        "movie",
-        "movies",
-        "film",
-        "films",
-        "trailer",
-        "teaser",
-        "premiere",
-        "cinetour",
-        "theater",
-        "theatre",
-        "boxoffice",
-        "showtime",
-        "showtimes",
-        "ticket",
-        "tickets",
-        "screening",
-        "review",
-    ]
-)
+# Xác suất py3langid tối thiểu (khi trùng với tag nền tảng) để tin tag mà loại văn bản.
+_MIN_PLATFORM_PROB = 0.5
+
+# Số chữ cái tối thiểu để kết luận ngôn ngữ (đếm sau khi bỏ hashtag, mention, URL, nhãn dán); ngắn hơn thì giữ.
+_MIN_LETTERS = 20
+
+# Xác suất (norm_probs) py3langid tối thiểu để loại một văn bản là tiếng nước ngoài.
+_MIN_LANGID_PROB = 0.80
+
+# Ngưỡng chữ cái của no_diacritics_reason (bài không dấu).
+_NO_DIACRITICS_MIN_LETTERS = 12
+
+_IDENTIFIER = LanguageIdentifier.from_model_file(MODEL_FILE, norm_probs=True)
 
 
 def _body(text: str | None) -> str:
     # NFKC đưa Unicode trang trí ("𝐞𝐛𝐞́", chữ full-width) về chữ thường + dấu kết hợp, rồi
-    # NFC ghép lại dấu tiếng Việt để _VI_CHARS khớp được.
+    # NFC ghép lại dấu tiếng Việt để _VI_ONLY_CHARS khớp được.
     folded = unicodedata.normalize("NFC", unicodedata.normalize("NFKC", text or ""))
 
     return _STRIP_RE.sub(" ", folded)
@@ -179,63 +135,77 @@ def _is_latin(ch: str) -> bool:
     return "LATIN" in unicodedata.name(ch, "")
 
 
-def _langid_language(body: str) -> str | None:
-    """Mã ngôn ngữ py3langid đoán cho `body` ("en", "id", "es"...); None khi thư viện chưa cài hoặc lỗi (khi đó không kết luận)."""
-    try:
-        import py3langid
-    except ImportError:
-        return None
+def _ascii_fold(word: str) -> str:
+    """Bỏ dấu một từ (đ -> d) và viết thường: "được" -> "duoc"."""
+    plain = word.replace("đ", "d").replace("Đ", "D")
 
-    try:
-        lang, _score = py3langid.classify(body)
-    except Exception:  # noqa: BLE001 - nhận diện lỗi thì giữ bài, không làm hỏng ingest
-        return None
-
-    return str(lang)
+    return unicodedata.normalize("NFD", plain).encode("ascii", "ignore").decode().lower()
 
 
 def foreign_language_reason(text: str | None, text_language: str | None = None) -> str | None:
-    """Một chuỗi lý do ngắn khi bài rõ ràng không phải tiếng Việt, ngược lại là None (tiếng
-    Việt, hoặc không đủ chữ để kết luận)."""
+    """Một chuỗi lý do ngắn khi văn bản rõ ràng không phải tiếng Việt, ngược lại là None (tiếng Việt có hoặc không dấu, Việt
+    trộn tên phim tiếng Anh, hoặc không đủ chữ để kết luận). Luật bảo thủ, đã đo gần như không loại nhầm tiếng Việt.
+
+    Thứ tự: có chữ chỉ tiếng Việt có -> giữ; tag ngôn ngữ nền tảng khác vi/un chỉ loại khi không có từ Việt không dấu, từ 8 chữ và
+    py3langid ĐỒNG Ý với tag (cùng ngôn ngữ) với xác suất từ 0,5; dưới 20 chữ -> giữ; có từ Việt không dấu mạnh -> giữ; trên nửa
+    là chữ không Latinh (Thái, Hàn...) -> loại; còn lại theo py3langid (khác vi với xác suất từ 0,80).
+
+    Đánh đổi có chủ ý: ưu tiên giữ nhiều dữ liệu hơn là loại sạch. Văn bản nước ngoài ngắn hoặc py3langid không chắc (ví dụ
+    "que no ocurra eso por favor", câu Indonesia xác suất 0,75, hashtag kèm tag lạ) được giữ lại, để luật liên quan / AI phía sau
+    xử lý.
+
+    Args:
+        text: Văn bản bài hoặc bình luận.
+        text_language: Mã ngôn ngữ do nền tảng gắn (TikTok desc_language / comment_language), nếu có.
+    """
     body = _body(text)
     lowered = body.lower()
-    has_vi_chars = any(ch in _VI_CHARS for ch in lowered)
 
-    if has_vi_chars:
+    if any(ch in _VI_ONLY_CHARS for ch in lowered):
         return None
 
-    lang = (text_language or "").strip().lower()
+    letters = [ch for ch in body if ch.isalpha()]
+    words = [_ascii_fold(w) for w in _WORD_RE.findall(lowered)]
+    has_vi_word = False
+    has_strong_vi_word = False
 
-    if lang and lang not in ("vi", "un", "und"):
+    for word in words:
+        if word in _VI_PLAIN_WORDS:
+            has_vi_word = True
+
+        if word in _VI_STRONG_PLAIN_WORDS:
+            has_strong_vi_word = True
+
+    lang = (text_language or "").strip().lower()
+    platform_foreign = bool(lang) and lang not in ("vi", "un", "und")
+    detected: str | None = None
+    prob = 0.0
+    needs_langid = len(letters) >= _MIN_LETTERS or (platform_foreign and len(letters) >= _MIN_PLATFORM_LETTERS)
+
+    # Chỉ chạy py3langid khi cần: có tag nền tảng lạ (từ 8 chữ) hoặc văn bản đủ dài để kết luận (từ 20 chữ).
+    if needs_langid:
+        try:
+            detected, prob = _IDENTIFIER.classify(body.strip())
+        except Exception:  # noqa: BLE001 - nhận diện lỗi thì giữ bài, không làm hỏng ingest
+            return None
+
+    # Tag ngôn ngữ của nền tảng hay sai trên câu Việt ngắn, nên chỉ là tín hiệu phụ: loại chỉ khi không có từ Việt không dấu nào
+    # (kể cả từ nhập nhằng), đủ 8 chữ và py3langid đồng ý với tag với xác suất từ 0,5. Không đồng ý thì xét tiếp theo luật thường.
+    if platform_foreign and not has_vi_word and detected == lang and prob >= _MIN_PLATFORM_PROB:
         return f"platform_language={lang}"
 
-    letters = [ch for ch in body if ch.isalpha()]
-
     if len(letters) < _MIN_LETTERS:
+        return None
+
+    if has_strong_vi_word:
         return None
     non_latin = sum(1 for ch in letters if not _is_latin(ch))
 
     if non_latin / len(letters) >= 0.5:
         return "non_latin_script"
 
-    words = [unicodedata.normalize("NFD", w).encode("ascii", "ignore").decode() for w in _WORD_RE.findall(lowered)]
-
-    if sum(1 for w in words if w in _VI_WORDS):
-        return None
-    foreign_hits = sum(1 for w in words if w in _FOREIGN_WORDS)
-    # "cinetourrr" -> "cinetour": gộp các chữ bị kéo dài trước khi tra.
-    film_context = any(re.sub(r"(.)\1{2,}", r"\1", w) in _FILM_CONTEXT_WORDS for w in words)
-
-    if len(words) >= 3 and foreign_hits >= 2 and not film_context:
-        return "foreign_function_words"
-
-    # Chỉ nhận Việt: bài không dấu, không từ lóng Việt, đủ dài mà py3langid không cho là tiếng Việt thì bỏ - KHÔNG nhường từ vựng
-    # phim (review/trailer bằng tiếng Anh chính là bài nước ngoài cần loại).
-    if len(letters) >= _LANGID_MIN_LETTERS:
-        detected = _langid_language(body.strip())
-
-        if detected and detected != "vi":
-            return f"langid={detected}"
+    if detected != "vi" and prob >= _MIN_LANGID_PROB:
+        return f"langid={detected}"
 
     return None
 
@@ -327,7 +297,7 @@ def extract_hashtags(content: str | None) -> set[str]:
 
 
 def no_diacritics_reason(text: str | None) -> str | None:
-    """ "no_diacritics" khi phần chữ của bài đủ dài (_MIN_LETTERS) mà không có một chữ có dấu tiếng Việt nào.
+    """ "no_diacritics" khi phần chữ của bài đủ dài (_NO_DIACRITICS_MIN_LETTERS) mà không có một chữ có dấu tiếng Việt nào.
 
     Args:
         text: Văn bản đầu vào.
@@ -338,4 +308,7 @@ def no_diacritics_reason(text: str | None) -> str | None:
         return None
     letters = sum(1 for ch in body if ch.isalpha())
 
-    return "no_diacritics" if letters >= _MIN_LETTERS else None
+    if letters >= _NO_DIACRITICS_MIN_LETTERS:
+        return "no_diacritics"
+
+    return None
