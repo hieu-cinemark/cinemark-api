@@ -45,9 +45,9 @@ class AiSettings(BaseModel):
 
     # Model độ liên quan của bài (app/ml/visobert_relevance.py) chạy trước AI: lấy luôn khi đủ chắc theo ngưỡng từng nhãn.
     visobert_relevance_enabled: bool = True
-    visobert_relevance_model_dir: str = "models/visobert-relevance-relabel"
-    visobert_relevance_related_min: float = 0.9
-    visobert_relevance_not_related_min: float = 0.95
+    visobert_relevance_model_dir: str = "models/visobert-relevance-v3"
+    visobert_relevance_related_min: float = 0.97
+    visobert_relevance_not_related_min: float = 0.99
 
     # Số lời gọi song song tối đa tới MỖI nhà cung cấp AI trong một tiến trình - xem app/ai/providers/client.py.
     # Service giữ 2; script backfill (scripts/ml/*.py --concurrency) nâng lên trong tiến trình của nó.

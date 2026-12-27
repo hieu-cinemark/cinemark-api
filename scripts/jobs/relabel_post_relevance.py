@@ -80,7 +80,7 @@ def _decide(
     confidence: float | None,
     has_keyword: bool,
 ) -> tuple[bool | None, str | None, str | None]:
-    """Nhãn cuối của bài theo CÙNG hàm với ingest (final_relevance): mention_check, before_campaign, luật phim, cụm từ thông dụng."""
+    """Nhãn cuối của bài theo CÙNG hàm với ingest (final_relevance): mention_check, before_campaign, luật phim (strict / ambiguous_title), common_phrase."""
 
     # Cùng định nghĩa "chặt" với ingest (kể cả phim chỉ chặt trên YouTube) - trước 26/11/2026 job này bỏ qua danh sách YouTube.
     return final_relevance(
@@ -142,7 +142,12 @@ async def _relabel(
         return f"rule:{context}"
 
     verdict = await classify_post_relevance(
-        content=row["content"], movie=movie, keyword=row["keyword"], platform=row["platform"], other_titles=titles
+        content=row["content"],
+        movie=movie,
+        keyword=row["keyword"],
+        platform=row["platform"],
+        other_titles=titles,
+        posted_at=row.get("posted_at"),
     )
 
     if verdict is None:

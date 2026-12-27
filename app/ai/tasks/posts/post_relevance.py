@@ -220,15 +220,17 @@ async def classify_post_relevance(
     keyword: str | None,
     platform: str | None,
     other_titles: list[str],
+    posted_at: str | None = None,
 ) -> Verdict | None:
     """{"label": related|not_related|uncertain, "confidence": float, "reason": str},
     hoặc None khi AI đang tắt, vượt giới hạn ngày, không kết nối được hoặc trả lời
-    sai định dạng. Được gom lô chung với các bài khác đang phân loại cùng lúc."""
+    sai định dạng. `posted_at` (ISO) chỉ dùng cho model nhà trồng (khoảng cách tới ngày khởi chiếu). Được gom lô chung với các
+    bài khác đang phân loại cùng lúc."""
 
     if not content or not content.strip() or not movie.get("title"):
         return None
     # Model nhà trồng trước (nhanh, không tốn lời gọi) - chỉ bài nó chưa chắc mới tới AI.
-    verdict = await visobert_relevance.decide(content, movie, keyword)
+    verdict = await visobert_relevance.decide(content, movie, keyword, posted_at)
 
     if verdict is not None:
         return verdict

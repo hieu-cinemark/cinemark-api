@@ -171,7 +171,8 @@ async def tracked_movies() -> dict[str, dict[str, Any]]:
             quiet=True,
         )
         keyword_rows = await d1_exec(
-            select(keywords.c.movie_id, keywords.c.keyword).where(keywords.c.enabled == 1), quiet=True
+            select(keywords.c.movie_id, keywords.c.keyword).where(keywords.c.enabled == 1).order_by(keywords.c.id),
+            quiet=True,
         )
     except D1Unavailable as exc:
         logger.warning("tracked_movies_load_failed", error=exc)
@@ -621,6 +622,7 @@ async def _ask_ai_verdict(
         keyword=keyword["keyword"],
         platform=platform,
         other_titles=await tracked_titles(),
+        posted_at=draft.get("posted_at"),
     )
 
 

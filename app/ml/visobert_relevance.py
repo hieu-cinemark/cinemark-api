@@ -1,6 +1,6 @@
 """Model độ liên quan của bài viết chạy tại chỗ (ViSoBERT fine-tune: related / not_related).
 
-Đầu vào là cặp ("tên phim | từ khoá", nội dung bài). Chạy trước AI trong bước phân loại độ liên quan: kết quả đủ chắc
+Đầu vào là cặp (ngữ cảnh phim giàu - xem film_text, nội dung bài). Chạy trước AI trong bước phân loại độ liên quan: kết quả đủ chắc
 thì lấy luôn (~20 ms/bài trên CPU), còn lại mới gọi AI.
 """
 
@@ -10,6 +10,7 @@ import asyncio
 import json
 import re
 import threading
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -21,6 +22,10 @@ logger = get_logger(__name__)
 _MAX_TOKENS = 192  # đủ chứa tên phim + đạo diễn/diễn viên + nội dung bài
 _CONTENT_CHARS = 600
 _MAX_CAST_NAMES = 6
+_MAX_ALIASES = 6
+_MAX_DAYS = 400
+_SEQUEL_RE = re.compile(r"(?:\s|^)(\d{1,2}|ii|iii|iv)(?:\s*[:(]|$)", re.IGNORECASE)
+_SEQUEL_WORD_RE = re.compile(r"phần\s+(\d+|hai|ba|bốn)", re.IGNORECASE)
 _ROOT = Path(__file__).resolve().parents[2]
 
 _model: Any = None
@@ -90,16 +95,20 @@ def _parse_cast_names(raw_cast: Any) -> list[str]:
     if isinstance(raw_cast, str):
         stripped = raw_cast.strip()
 
+        parsed_list = False
+
         if stripped.startswith("["):
             try:
                 parsed = json.loads(stripped)
-
-                if isinstance(parsed, list):
-                    names = [str(item).strip() for item in parsed if str(item).strip()]
             except json.JSONDecodeError:
-                names = []
+                parsed = None
 
-        if not names:
+            # JSON list (kể cả rỗng) thì dùng luôn, KHÔNG tách regex: "[]" mà tách regex sẽ ra tên "[]".
+            if isinstance(parsed, list):
+                parsed_list = True
+                names = [str(item).strip() for item in parsed if str(item).strip()]
+
+        if not parsed_list:
             names = [part.strip() for part in re.split(r"[,;/|&\n]", stripped) if part.strip()]
     elif isinstance(raw_cast, (list, tuple)):
         names = [str(item).strip() for item in raw_cast if str(item).strip()]
@@ -116,30 +125,99 @@ def _parse_cast_names(raw_cast: Any) -> list[str]:
     return unique
 
 
-def film_text(movie: dict[str, Any], keyword: str | None) -> str:
-    """Chuỗi ngữ cảnh phim dùng chung khi huấn luyện và suy luận ViSoBERT: tên phim | đạo diễn | diễn viên | từ khoá."""
-    parts: list[str] = []
-    title = str(movie.get("title") or "").strip()
+def sequel_number(title: str) -> str | None:
+    """Số phần của phim trong tên ("Chị Chị Em Em 3" -> "3", "Dune: Phần hai" -> "hai"), None khi tên không có số phần."""
+    match = _SEQUEL_RE.search(title.strip())
 
-    if title:
-        parts.append(title)
+    if match:
+        return match.group(1)
+    match = _SEQUEL_WORD_RE.search(title)
+
+    if match:
+        return match.group(1)
+
+    return None
+
+
+def _alias_keywords(title: str, keyword: str | None, movie_keywords: Any) -> list[str]:
+    """Từ khoá của bài + các từ khoá đang bật của phim: bỏ trùng (không phân biệt hoa thường), bỏ tên phim, tối đa `_MAX_ALIASES`."""
+    candidates: list[Any] = [keyword]
+
+    if isinstance(movie_keywords, (list, tuple)):
+        candidates.extend(movie_keywords)
+    aliases: list[str] = []
+    seen: set[str] = set()
+
+    for item in candidates:
+        text = str(item or "").strip()
+        lowered = text.lower()
+
+        if not text:
+            continue
+
+        if lowered == title.lower():
+            continue
+
+        if lowered in seen:
+            continue
+        seen.add(lowered)
+        aliases.append(text)
+
+    return aliases[:_MAX_ALIASES]
+
+
+def _days_from_release(posted_at: Any, released_at: str) -> int | None:
+    """Số ngày từ ngày khởi chiếu tới ngày đăng bài, kẹp trong ±400; None khi thiếu hoặc sai định dạng ngày."""
+
+    try:
+        delta = (date.fromisoformat(str(posted_at)[:10]) - date.fromisoformat(released_at[:10])).days
+    except ValueError:  # str(...) không gây TypeError; ngày sai định dạng (kể cả "None") là ValueError
+        return None
+
+    return max(-_MAX_DAYS, min(_MAX_DAYS, delta))
+
+
+def film_text(movie: dict[str, Any], keyword: str | None, posted_at: Any = None) -> str:
+    """Chuỗi ngữ cảnh phim dùng CHUNG khi huấn luyện và suy luận ViSoBERT (một hàm duy nhất, đổi ở đây là đổi cả hai):
+    `Phim: tên | phần N | từ khoá: ... | đạo diễn: ... | diễn viên: ... | khởi chiếu: YYYY-MM-DD | bài đăng N ngày trước/sau khởi chiếu`.
+
+    Ngày khởi chiếu chỉ lấy từ `released_at`. Thiếu `released_at` thì bỏ cả hai phần ngày; thiếu hoặc sai `posted_at` thì chỉ bỏ
+    phần "bài đăng N ngày...". Từ khoá phim lấy từ `movie["keywords"]` (đã nạp sẵn cùng danh sách phim, không truy vấn thêm).
+    """
+    title = str(movie.get("title") or "").strip()
+    parts: list[str] = ["Phim: " + title]
+    sequel = sequel_number(title)
+
+    if sequel:
+        parts.append("phần " + sequel)
+    aliases = _alias_keywords(title, keyword, movie.get("keywords"))
+
+    if aliases:
+        parts.append("từ khoá: " + ", ".join(aliases))
     director = str(movie.get("director") or "").strip()
 
     if director:
-        parts.append(director)
+        parts.append("đạo diễn: " + director)
     cast_names = _parse_cast_names(movie.get("cast"))
 
     if cast_names:
-        parts.append(", ".join(cast_names))
-    kw = str(keyword or "").strip()
+        parts.append("diễn viên: " + ", ".join(cast_names))
+    released_at = str(movie.get("released_at") or "").strip()
 
-    if kw and kw.lower() != title.lower():
-        parts.append(kw)
+    if released_at:
+        parts.append("khởi chiếu: " + released_at[:10])
+        days = _days_from_release(posted_at, released_at)
+
+        if days is not None:
+            direction = "trước" if days < 0 else "sau"
+            parts.append(f"bài đăng {abs(days)} ngày {direction} khởi chiếu")
 
     return " | ".join(parts)
 
 
-async def decide(content: str, movie: dict[str, Any], keyword: str | None) -> dict[str, Any] | None:
+async def decide(
+    content: str, movie: dict[str, Any], keyword: str | None, posted_at: Any = None
+) -> dict[str, Any] | None:
     """Verdict {"label", "confidence", "reason"} khi model đủ chắc theo ngưỡng của nhãn; None khi chưa chắc / không có model."""
 
     if _failed or not settings.visobert_relevance_enabled:
@@ -149,7 +227,7 @@ async def decide(content: str, movie: dict[str, Any], keyword: str | None) -> di
     if model is None:
         return None
     text = " ".join(content[:_CONTENT_CHARS].split())
-    label, confidence = (await asyncio.to_thread(model.predict, [film_text(movie, keyword)], [text]))[0]
+    label, confidence = (await asyncio.to_thread(model.predict, [film_text(movie, keyword, posted_at)], [text]))[0]
     threshold = (
         settings.visobert_relevance_related_min if label == "related" else settings.visobert_relevance_not_related_min
     )

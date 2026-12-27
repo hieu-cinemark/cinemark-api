@@ -714,7 +714,7 @@
     },
     "visobert_relevance_model_dir": {
       "annotation": "<class 'str'>",
-      "default": "'models/visobert-relevance-relabel'",
+      "default": "'models/visobert-relevance-v3'",
       "default_factory": "None",
       "required": false,
       "alias": null,
@@ -722,7 +722,7 @@
     },
     "visobert_relevance_related_min": {
       "annotation": "<class 'float'>",
-      "default": "0.9",
+      "default": "0.97",
       "default_factory": "None",
       "required": false,
       "alias": null,
@@ -730,7 +730,7 @@
     },
     "visobert_relevance_not_related_min": {
       "annotation": "<class 'float'>",
-      "default": "0.95",
+      "default": "0.99",
       "default_factory": "None",
       "required": false,
       "alias": null,
