@@ -60,7 +60,7 @@ from app.services.relevance.relevance_rules import (
     mentions_short_title,
     resolve_relevance,
 )
-from app.services.relevance.text_rules import foreign_language_reason, no_diacritics_reason
+from app.services.relevance.text_rules import foreign_film_reason, foreign_language_reason, no_diacritics_reason
 from app.services.relevance.transcript import transcript_has_film_context
 from app.workers.ingest_consumer.sentiment_sweep import sweep_forever
 
@@ -85,6 +85,11 @@ _LEGACY_CONSUMER_GROUP = "cinemark-api.ingest"
 # dashboard không đọc được số liệu. Giảm xuống 8: Kafka giữ phần dư và ghi dần, không mất bài. Chỉnh qua env.
 _POST_MESSAGE_CONCURRENCY = settings.ingest_post_concurrency
 _COMMENT_MESSAGE_CONCURRENCY = settings.ingest_comment_concurrency
+
+# Bài trang nguồn gắn phim và bài booking đang theo dõi: lưu thẳng là liên quan (xem _keep_source_post).
+_KEPT_SOURCES = ("page", "tracked")
+# Nền tảng áp luật phim nước ngoài (text_rules.foreign_film_reason); facebook không áp.
+_FOREIGN_FILM_PLATFORMS = ("youtube", "tiktok", "threads")
 
 # Một loạt bài bị loại âm thầm (chưa đăng ký mapper nền tảng, producer gửi payload sai
 # định dạng, một từ khoá bị tắt/xoá giữa chừng) trước đây chỉ hiện thành một dòng log
@@ -167,7 +172,12 @@ async def tracked_movies() -> dict[str, dict[str, Any]]:
     # bài trang nguồn là source_page_no_film. Trước đây còn cache luôn danh sách rỗng đó 5 phút.
     try:
         rows = await d1_exec(
-            select(movies_table.c.id, movies_table.c.slug, *(movies_table.c[f] for f in MOVIE_CONTEXT_FIELDS)),
+            select(
+                movies_table.c.id,
+                movies_table.c.slug,
+                movies_table.c.origin,
+                *(movies_table.c[f] for f in MOVIE_CONTEXT_FIELDS),
+            ),
             quiet=True,
         )
         keyword_rows = await d1_exec(
@@ -432,15 +442,44 @@ async def _map_draft(
     return draft
 
 
+async def _foreign_film_rule(
+    platform: str, payload: dict[str, Any], keyword: dict[str, Any], draft: dict[str, Any]
+) -> str | None:
+    """Lý do loại theo luật phim nước ngoài (text_rules.foreign_film_reason), None nếu giữ. Chỉ áp cho bài youtube, tiktok,
+    threads của phim origin 'foreign'.
+    """
+    if platform not in _FOREIGN_FILM_PLATFORMS:
+        return None
+
+    movie = (await tracked_movies()).get(keyword.get("movie_id") or "")
+
+    if movie is None or movie.get("origin") != "foreign":
+        return None
+
+    return foreign_film_reason(draft.get("content"), payload.get("text_language"))
+
+
 async def _drop_by_language_rules(
-    platform: str, post_id: Any, keyword_id: Any, payload: dict[str, Any], draft: dict[str, Any]
+    platform: str,
+    post_id: Any,
+    keyword_id: Any,
+    payload: dict[str, Any],
+    keyword: dict[str, Any],
+    draft: dict[str, Any],
 ) -> bool:
     """Quy tắc ngôn ngữ chạy trước, trước khi lối tắt từ khoá bên dưới kịp nhận bài (xem
     app/services/relevance/relevance_rules.py cho các trường hợp đã đo). Mọi bài bị quy tắc loại
     đều đi qua _drop() và nằm trong luồng bronze/entity=decisions/ của lake, nên một lần
     quy tắc sai vẫn khôi phục được bằng cách phát lại file NDJSON ingest_decisions tương
-    ứng. True khi bài đã bị loại."""
+    ứng. Bài trang nguồn gắn phim và bài booking đang theo dõi được giữ theo chủ đích nên không qua luật nào ở đây.
+    True khi bài đã bị loại."""
+    if payload.get("source") in _KEPT_SOURCES:
+        return False
+
     foreign = foreign_language_reason(draft.get("content"), payload.get("text_language"))
+
+    if not foreign:
+        foreign = await _foreign_film_rule(platform, payload, keyword, draft)
 
     if foreign:
         logger.info(
@@ -500,7 +539,7 @@ async def _keep_source_post(
 ) -> None:
     """Cào theo nguồn (spider facebook_page_feed, 2026-10-16): bài đăng trên trang nguồn đã gắn với phim (fanpage chính
     thức, nhà phát hành...) là về phim đó dù không nhắc tên ("Nó làm gì em chưa???" + ảnh) - bỏ cổng từ khoá/tên phim
-    và AI, lưu là liên quan. Vẫn qua lọc ngôn ngữ ở trước."""
+    và AI, lưu là liên quan. Cũng không qua lọc ngôn ngữ."""
     await _persist_or_raise(
         platform=platform,
         post_id=post_id,
@@ -791,10 +830,10 @@ async def handle_post(payload: dict[str, Any]) -> None:
     if draft is None:
         return
 
-    if await _drop_by_language_rules(platform, post_id, keyword_id, payload, draft):
+    if await _drop_by_language_rules(platform, post_id, keyword_id, payload, keyword, draft):
         return
 
-    if payload.get("source") in ("page", "tracked"):
+    if payload.get("source") in _KEPT_SOURCES:
         await _keep_source_post(platform, post_id, keyword_id, payload, keyword, draft)
         return
 

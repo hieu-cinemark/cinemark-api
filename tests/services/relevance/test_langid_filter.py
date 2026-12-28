@@ -2,7 +2,12 @@
 
 import pytest
 
-from app.services.relevance.text_rules import foreign_language_reason
+from app.services.relevance.text_rules import (
+    _is_vi_syllable,
+    _vi_syllable_share,
+    foreign_film_reason,
+    foreign_language_reason,
+)
 
 
 @pytest.mark.parametrize(
@@ -36,17 +41,17 @@ def test_foreign_posts_are_dropped_even_with_film_words_or_accents(text):
     reason = foreign_language_reason(text)
 
     assert reason is not None
-    assert reason.startswith("langid=") or reason == "non_latin_script"
+    assert reason.startswith("langid=") or reason in ("non_latin_script", "no_vietnamese_signal")
 
 
 def test_thai_is_flagged_as_non_latin_script():
     assert foreign_language_reason("ผมไปดูหนังเรื่องนี้มาเมื่อวานสนุกมากเลยครับ แนะนำให้ไปดูกัน") == "non_latin_script"
 
 
-def test_english_review_gets_langid_reason():
-    assert (
-        foreign_language_reason("Avengers Doomsday review: remember when you were a kid and watched it") == "langid=en"
-    )
+def test_english_review_gets_no_vietnamese_signal_reason():
+    text = "Avengers Doomsday review: remember when you were a kid and watched it"
+
+    assert foreign_language_reason(text) == "no_vietnamese_signal"
 
 
 def test_short_caption_is_not_decided():
@@ -129,11 +134,141 @@ def test_short_vietnamese_with_wrong_platform_tag_is_kept(text, language):
     "text, language",
     [
         # Đánh đổi có chủ ý: giữ nhiều dữ liệu hơn; chữ ngắn hoặc py3langid không chắc thì để luật liên quan / AI phía sau xử lý.
-        ("que no ocurra eso por favor #fiesta #astonmartin #gerardromero #memin #f1", None),
-        ("abis nonton dune 3, gua ngeri keceplosan banget sumpah", None),
-        ("Que buena pelicula esta, la vi anoche con mis amigos", None),
         ("#memin #fyp", "es"),
     ],
 )
 def test_low_confidence_foreign_texts_are_intentionally_kept(text, language):
     assert foreign_language_reason(text, language) is None
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Anya Taylor-Joy in Givenchy for premiere of Dune 3.  Styled by Law #anyataylorjoy",
+        "Sam Richardson Is Dean Songbird in Angry Birds 3",
+        "Angry Birds 3 | 7 de enero, solo en cines",
+        "Avengers Doomsday Leaked Steve Rogers Trailer #avengersdoomsday",
+        "Primeiro trailer de Avengers : Doomsday. #avengers #viral",
+    ],
+)
+def test_long_texts_without_vietnamese_signal_are_dropped(text):
+    assert foreign_language_reason(text) is not None
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Ôiiiiiiiiiii 555555",
+        "âhhahahahahahhaha #chichiemem3",
+        "virallllllllll giùmmmmm",
+        "Tóm Tắt Cốt Truyện Dune 3 Điều Gì Xảy Ra Sau Dune 2?",
+        "review phim nay hay lam nha moi nguoi",
+        "lovely trailer",
+    ],
+)
+def test_texts_with_vietnamese_signal_or_short_are_kept(text):
+    assert foreign_language_reason(text) is None
+
+
+@pytest.mark.parametrize(
+    "text, language",
+    [
+        ("PHIM ANGRY BIRDS 3 | SUẤT CHIẾU ĐẶC BIỆT", None),
+        ("Angry Birds 3 review phim hay lam", None),
+        ("Angry Birds 3 edit", "vi"),
+        ("Angry Birds 3 edit", " VI "),
+    ],
+)
+def test_foreign_film_posts_with_vietnamese_evidence_are_kept(text, language):
+    assert foreign_film_reason(text, language) is None
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "#sonic #angrybirds3 #fyp",
+        "Angry Birds 3 Trailer Final Oficial 4K",
+        "Dooms Day - avengers fanbase content",
+        "",
+        None,
+    ],
+)
+def test_foreign_film_posts_without_vietnamese_evidence_are_dropped(text):
+    assert foreign_film_reason(text) == "foreign_film_no_vietnamese_signal"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "que no ocurra eso por favor #fiesta #astonmartin #gerardromero #memin #f1",
+        "abis nonton dune 3, gua ngeri keceplosan banget sumpah",
+        "Que buena pelicula esta, la vi anoche con mis amigos",
+    ],
+)
+def test_low_confidence_foreign_texts_without_vietnamese_signal_are_dropped(text):
+    assert foreign_language_reason(text) == "no_vietnamese_signal"
+
+
+@pytest.mark.parametrize("word", ["toan", "dien", "vien", "deu", "xuat", "sac", "nguyen", "nghieng", "quyet", "gi"])
+def test_vietnamese_syllables_are_recognised(word):
+    assert _is_vi_syllable(word)
+
+
+@pytest.mark.parametrize("word", ["galaxy", "cinema", "trailer", "film", "for", "fue", ""])
+def test_non_vietnamese_words_are_not_syllables(word):
+    assert not _is_vi_syllable(word)
+
+
+def test_syllable_share_ignores_single_letter_words():
+    assert _vi_syllable_share(["a", "toan", "galaxy"]) == 0.5
+    assert _vi_syllable_share(["a"]) == 0.0
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "#xuhuong #phimhay #angrybirds3 #fyp",
+        "#angrybirds3 #phimhay",
+        "Angry Birds 3 #TikTokGiaiTri",
+        "Angry Birds 3 #LotteCinema",
+    ],
+)
+def test_foreign_film_posts_with_vietnamese_hashtags_are_kept(text):
+    assert foreign_film_reason(text) is None
+
+
+def test_foreign_film_ambiguous_words_are_not_vietnamese_evidence():
+    assert foreign_film_reason("the la con so 4K can do") == "foreign_film_no_vietnamese_signal"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Angry Birds 3 Trailer Final Oficial 4K",
+        "La pelicula con mi hermano fue genial ayer",
+    ],
+)
+def test_ambiguous_or_single_letter_words_do_not_keep_foreign_text(text):
+    assert foreign_language_reason(text) is not None
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "toan bo dien vien deu xuat sac",
+        "Galaxy Cinema Nguyen Du",
+        "review phim nay hay lam nha moi nguoi",
+    ],
+)
+def test_no_diacritics_vietnamese_is_still_kept(text):
+    assert foreign_language_reason(text) is None
+
+
+@pytest.mark.parametrize("word", ["dzui", "zui", "wa", "fai", "jo"])
+def test_teen_code_onsets_are_syllables(word):
+    assert _is_vi_syllable(word)
+
+
+@pytest.mark.parametrize("text", ["dzui qua di", "zui wa"])
+def test_teen_code_texts_are_kept(text):
+    assert foreign_language_reason(text) is None

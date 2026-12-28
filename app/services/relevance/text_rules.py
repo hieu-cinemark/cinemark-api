@@ -117,6 +117,51 @@ _MIN_LETTERS = 20
 # Xác suất (norm_probs) py3langid tối thiểu để loại một văn bản là tiếng nước ngoài.
 _MIN_LANGID_PROB = 0.80
 
+# Chữ tiếng Việt dùng chung với ngôn ngữ khác: có chúng thì chưa đủ để giữ hay loại.
+_VI_SHARED_CHARS = _VI_CHARS - _VI_ONLY_CHARS
+
+# Các ngôn ngữ Roman hay dùng chung dấu với tiếng Việt, và xác suất py3langid tối thiểu để loại văn bản có dấu dùng chung.
+_ROMANCE_LANGS = frozenset(["es", "pt", "fr", "it", "ca", "gl"])
+_MIN_ROMANCE_PROB = 0.5
+
+# Âm tiết tiếng Việt đã bỏ dấu: phụ âm đầu (có thể không có, kể cả kiểu teen dz f j w z) + cụm nguyên âm + phụ âm cuối (có thể không có). Âm cuối
+# i, y, o, u đã nằm sẵn trong cụm nguyên âm. Cụm dài đứng trước để khớp trọn cụm. "fue" bị loại riêng: f thay cho ph, tiếng Việt
+# không có "phuê", còn đây là từ tiếng Tây Ban Nha rất hay gặp.
+_VI_SYLLABLE_RE = re.compile(
+    r"(?:ngh|ch|dz|gh|gi|kh|ng|nh|ph|qu|th|tr|b|c|d|f(?!ue)|g|h|j|k|l|m|n|p|r|s|t|v|w|x|z)?"
+    r"(?:ieu|yeu|oai|oay|oeo|uai|uay|uao|ueo|uoi|uou|uya|uye|uyu"
+    r"|ai|ao|au|ay|eo|eu|ia|ie|iu|oa|oe|oi|oo|ua|ue|ui|uo|uu|uy|ye"
+    r"|a|e|i|o|u|y)"
+    r"(?:ch|ng|nh|c|m|n|p|t)?"
+)
+
+# Tỉ lệ âm tiết tiếng Việt tối thiểu để coi văn bản không dấu là tiếng Việt, không loại vì no_vietnamese_signal.
+_MIN_VI_SYLLABLE_SHARE = 0.5
+
+# Dấu hiệu người Việt trong hashtag viết liền không dấu ("#xuhuong #phimhay"): hashtag nào chứa một chuỗi này thì giữ.
+_VI_HASHTAG_MARKERS = (
+    "xuhuong",
+    "phimhay",
+    "reviewphim",
+    "phimchieurap",
+    "phimmoi",
+    "rapphim",
+    "xemphim",
+    "longtieng",
+    "vietsub",
+    "thuyetminh",
+    "giaitri",
+    "vietnam",
+    "saigon",
+    "hanoi",
+    "cgv",
+    "lottecinema",
+    "bhd",
+    "betacinemas",
+    "cinestar",
+    "galaxycinema",
+)
+
 # Ngưỡng chữ cái của no_diacritics_reason (bài không dấu).
 _NO_DIACRITICS_MIN_LETTERS = 12
 
@@ -142,17 +187,49 @@ def _ascii_fold(word: str) -> str:
     return unicodedata.normalize("NFD", plain).encode("ascii", "ignore").decode().lower()
 
 
+def _is_vi_syllable(word: str) -> bool:
+    """Từ (đã bỏ dấu, viết thường) có đúng cấu trúc một âm tiết tiếng Việt không ("nguyen" có, "galaxy" không)."""
+
+    return _VI_SYLLABLE_RE.fullmatch(word) is not None
+
+
+def _vi_syllable_share(words: list[str]) -> float:
+    """Tỉ lệ từ là âm tiết tiếng Việt, chỉ tính các từ từ 2 chữ cái. Không có từ nào như vậy thì là 0.
+
+    Args:
+        words: Các từ đã bỏ dấu, viết thường.
+    """
+    total = 0
+    valid = 0
+
+    for word in words:
+        if len(word) < 2:
+            continue
+
+        total += 1
+
+        if _is_vi_syllable(word):
+            valid += 1
+
+    if total == 0:
+        return 0.0
+
+    return valid / total
+
+
 def foreign_language_reason(text: str | None, text_language: str | None = None) -> str | None:
     """Một chuỗi lý do ngắn khi văn bản rõ ràng không phải tiếng Việt, ngược lại là None (tiếng Việt có hoặc không dấu, Việt
     trộn tên phim tiếng Anh, hoặc không đủ chữ để kết luận). Luật bảo thủ, đã đo gần như không loại nhầm tiếng Việt.
 
     Thứ tự: có chữ chỉ tiếng Việt có -> giữ; tag ngôn ngữ nền tảng khác vi/un chỉ loại khi không có từ Việt không dấu, từ 8 chữ và
     py3langid ĐỒNG Ý với tag (cùng ngôn ngữ) với xác suất từ 0,5; dưới 20 chữ -> giữ; có từ Việt không dấu mạnh -> giữ; trên nửa
-    là chữ không Latinh (Thái, Hàn...) -> loại; còn lại theo py3langid (khác vi với xác suất từ 0,80).
+    là chữ không Latinh (Thái, Hàn...) -> loại; dưới một nửa số từ là âm tiết tiếng Việt -> loại (no_vietnamese_signal),
+    riêng văn bản có dấu dùng chung (â ê ô à á...) chỉ loại khi py3langid ra ngôn ngữ Roman (es, pt, fr, it, ca, gl) với xác
+    suất từ 0,5; còn lại theo py3langid (khác vi với xác suất từ 0,80).
 
-    Đánh đổi có chủ ý: ưu tiên giữ nhiều dữ liệu hơn là loại sạch. Văn bản nước ngoài ngắn hoặc py3langid không chắc (ví dụ
-    "que no ocurra eso por favor", câu Indonesia xác suất 0,75, hashtag kèm tag lạ) được giữ lại, để luật liên quan / AI phía sau
-    xử lý.
+    Đánh đổi có chủ ý: văn bản nước ngoài dưới 20 chữ, hoặc nhiều từ giống âm tiết tiếng Việt ("no", "me", "que") mà py3langid
+    không chắc, được giữ lại để luật liên quan / AI phía sau xử lý. Ngược lại câu tiếng Anh từ 20 chữ của người Việt không có
+    tín hiệu tiếng Việt thì bị loại (đo được khoảng 0,06% số dòng của phim Việt, 3/5.109).
 
     Args:
         text: Văn bản bài hoặc bình luận.
@@ -204,10 +281,59 @@ def foreign_language_reason(text: str | None, text_language: str | None = None) 
     if non_latin / len(letters) >= 0.5:
         return "non_latin_script"
 
+    # Tiếng Việt gõ không dấu mà không trúng danh sách từ vẫn gồm toàn âm tiết tiếng Việt: không loại theo luật này.
+    looks_vietnamese = _vi_syllable_share(words) >= _MIN_VI_SYLLABLE_SHARE
+
+    # Tới đây văn bản đã từ 20 chữ và không có từ Việt mạnh nào. Từ một chữ cái hoặc nhập nhằng ("the", "la", "k" trong
+    # "4K") không được tính là tín hiệu tiếng Việt.
+    if not looks_vietnamese:
+        if not any(ch in _VI_SHARED_CHARS for ch in lowered):
+            return "no_vietnamese_signal"
+
+        # Tới đây văn bản đã đủ 20 chữ nên py3langid đã chạy ở trên.
+        if detected in _ROMANCE_LANGS and prob >= _MIN_ROMANCE_PROB:
+            return "no_vietnamese_signal"
+
     if detected != "vi" and prob >= _MIN_LANGID_PROB:
         return f"langid={detected}"
 
     return None
+
+
+def foreign_film_reason(text: str | None, text_language: str | None = None) -> str | None:
+    """Luật chặt cho bài của phim nước ngoài (movies.origin = 'foreign') trên youtube, tiktok, threads: chỉ giữ khi có
+    bằng chứng tiếng Việt, ngược lại trả "foreign_film_no_vietnamese_signal".
+
+    Cần luật riêng vì tiêu đề tiếng Anh/Tây Ban Nha/Bồ Đào Nha toàn tên riêng nên py3langid chỉ cho xác suất 0,13-0,57, dưới
+    ngưỡng 0,80 của foreign_language_reason. Đo trên YouTube của Angry Birds 3: 1.441 bài được giữ, chỉ 107 bài có tín hiệu
+    tiếng Việt.
+
+    Giữ khi: có chữ chỉ tiếng Việt có; hoặc có một từ Việt không dấu mạnh (từ 2 chữ, không nhập nhằng); hoặc có hashtag
+    chứa dấu hiệu người Việt (_VI_HASHTAG_MARKERS); hoặc nền tảng gắn tag "vi". Văn bản rỗng cũng loại.
+
+    Args:
+        text: Văn bản bài (nguyên gốc, kể cả hashtag).
+        text_language: Mã ngôn ngữ do nền tảng gắn, nếu có.
+    """
+    normalized = unicodedata.normalize("NFC", unicodedata.normalize("NFKC", text or ""))
+    lowered = normalized.lower()
+
+    if any(ch in _VI_ONLY_CHARS for ch in lowered):
+        return None
+
+    for word in _WORD_RE.findall(lowered):
+        if _ascii_fold(word) in _VI_STRONG_PLAIN_WORDS:
+            return None
+
+    for tag in extract_hashtags(normalized):
+        for marker in _VI_HASHTAG_MARKERS:
+            if marker in tag:
+                return None
+
+    if (text_language or "").strip().lower() == "vi":
+        return None
+
+    return "foreign_film_no_vietnamese_signal"
 
 
 def normalize_title(value: str | None) -> str:

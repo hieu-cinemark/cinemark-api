@@ -327,7 +327,7 @@ PINS = {
     "default_rules_no_ai": "cdc01b18e5773964",
     "default_rules_no_hit_keyword": "e01720272f5f1b63",
     "default_rules_persist_fails": "46539dfc9687123d",
-    "foreign_language": "d453338d89abf08b",
+    "foreign_language": "dd234b0395cb6f90",
     "keyword_absent_dropped": "cf3d0f2f92798cc2",
     "mapper_missing": "7c019eb1b8a65a2d",
     "mapper_missing_video_id": "9bd39a5a4ad6ad76",
@@ -369,3 +369,63 @@ def test_handle_post_pin(name, monkeypatch):
             if event[0] != "mapper" and event[0] != "get_post_mapper":
                 print("  ", json.dumps(event, ensure_ascii=False, default=repr)[:260])
     assert actual == PINS.get(name), f"PIN {name} {actual}\n{trace}"
+
+
+@pytest.mark.parametrize(
+    "platform, source, origin, dropped",
+    [
+        ("youtube", None, "foreign", True),
+        ("tiktok", None, "foreign", True),
+        ("threads", None, "foreign", True),
+        ("youtube", None, "vn", False),
+        ("youtube", None, None, False),
+        ("facebook", None, "foreign", False),
+        ("youtube", "page", "foreign", False),
+        ("youtube", "tracked", "foreign", False),
+    ],
+)
+def test_handle_post_foreign_film_rule(platform, source, origin, dropped, monkeypatch):
+    """Bài tiếng Anh ngắn của phim nước ngoài bị loại ngoài facebook; bài trang nguồn / theo dõi thì không."""
+    # Tên phim viết không dấu để văn bản không có tín hiệu tiếng Việt nào.
+    content = "Quy An Tang Official Trailer"
+    monkeypatch.setitem(MOVIES["m1"], "origin", origin)
+    extra = {"platform": platform, "text_language": None}
+
+    if source:
+        extra["source"] = source
+
+    trace = _run(
+        _payload(**extra),
+        draft={"external_id": "e1", "content": content, "posted_at": None},
+        monkeypatch=monkeypatch,
+    )
+    drops = [event[1] for event in trace if event[0] == "drop"]
+    rules = [item.get("rule") for item in drops]
+
+    if dropped:
+        assert rules == ["foreign_film_no_vietnamese_signal"]
+        assert drops[0]["reason"] == "non_vietnamese"
+    else:
+        assert "foreign_film_no_vietnamese_signal" not in rules
+
+
+@pytest.mark.parametrize("source", ["page", "tracked"])
+@pytest.mark.parametrize("origin", ["foreign", "vn"])
+@pytest.mark.parametrize("platform", ["youtube", "tiktok", "facebook"])
+def test_handle_post_kept_sources_skip_language_rules(platform, origin, source, monkeypatch):
+    """Bài trang nguồn / theo dõi bằng tiếng Anh vẫn được lưu, kể cả khi bật luật bài không dấu."""
+    monkeypatch.setitem(MOVIES["m1"], "origin", origin)
+
+    trace = _run(
+        _payload(platform=platform, source=source, text_language="en"),
+        draft={
+            "external_id": "e1",
+            "content": "Galaxy Cinema x Angry Birds 3 | Combo popcorn limited edition",
+            "posted_at": None,
+        },
+        flags={"relevance_rules_only": True},
+        monkeypatch=monkeypatch,
+    )
+
+    assert [event for event in trace if event[0] == "drop"] == []
+    assert len([event for event in trace if event[0] == "persist_post"]) == 1
