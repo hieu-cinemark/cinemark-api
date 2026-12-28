@@ -930,7 +930,8 @@ async def handle_post(payload: dict[str, Any]) -> None:
 async def handle_comment(payload: dict[str, Any]) -> None:
     """Xử lý bình luận.
 
-    Bình luận tiếng nước ngoài bị loại ngay sau khi map, TRƯỚC khi tra bài cha: không tốn lượt đọc D1, không dính
+    Bình luận Facebook không qua lọc ngôn ngữ: đo được gần như không có tiếng nước ngoài (~0%), trong khi câu viết tắt kiểu
+    "dm bcvl" dễ bị loại nhầm. Ở các nền tảng khác, bình luận tiếng nước ngoài bị loại ngay sau khi map, TRƯỚC khi tra bài cha: không tốn lượt đọc D1, không dính
     CommentParentNotReady / retry / dead letter. Khác với bài viết, bình luận bị loại không được ghi vào lake nên không phát lại
     được; loại nhầm thì phải cào lại bình luận.
 
@@ -957,7 +958,10 @@ async def handle_comment(payload: dict[str, Any]) -> None:
     if not draft.get("external_id"):
         logger.warning("comment_missing_external_id", platform=platform, post_id=external_post_id)
         return
-    foreign = foreign_language_reason(draft.get("message"), draft.get("comment_language"))
+    foreign = None
+
+    if platform != "facebook":
+        foreign = foreign_language_reason(draft.get("message"), draft.get("comment_language"))
 
     if foreign:
         logger.info("comment_dropped_foreign_language", platform=platform, post_id=external_post_id, rule=foreign)

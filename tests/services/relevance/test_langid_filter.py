@@ -5,6 +5,7 @@ import pytest
 from app.services.relevance.text_rules import (
     _COLLISION_WORDS,
     _VI_STRONG_PLAIN_WORDS,
+    _is_vi_hashtag,
     _is_vi_syllable,
     _vi_syllable_share,
     foreign_film_reason,
@@ -334,3 +335,47 @@ def test_vietnamese_with_collision_words_is_kept(text):
 
 def test_collision_words_are_all_strong_words():
     assert _COLLISION_WORDS <= _VI_STRONG_PLAIN_WORDS
+
+
+_HASHTAGS_AND_CREDITS = "#RHYDER #AnhTuAtus #showbizgenz  #AnMangXemHoanHao \u00a9\ufe0fGiangnguyen6347 \u00a9\ufe0fmow.dt \u00a9\ufe0ftunxixon"
+_HASHTAG_AND_LYRICS = "#quytuvuotgiau  𝕯𝖔𝖑𝖑𝖆𝖗 𝖇𝖎𝖑𝖑𝖘, 𝖉𝖔𝖑𝖑𝖆𝖗 𝖇𝖎𝖑𝖑𝖘 💵💵💵 𝕶𝖊𝖊𝖕 𝖔𝖓 𝖋𝖆𝖑𝖑𝖎𝖓𝖌 𝖋𝖔𝖗 𝖒𝖊"
+
+
+@pytest.mark.parametrize("language", [None, "en"])
+@pytest.mark.parametrize("text", [_HASHTAGS_AND_CREDITS, _HASHTAG_AND_LYRICS, "Tr Quynh Anh dm bcvlllll =)))))"])
+def test_vietnamese_hashtags_and_emoticons_are_kept(text, language):
+    assert foreign_language_reason(text, language) is None
+    assert foreign_film_reason(text, language) is None
+
+
+@pytest.mark.parametrize("tag", ["AnMangXemHoanHao", "quytuvuotgiau", "traibuonnguoi", "hoanghaucuoicung"])
+def test_run_together_vietnamese_hashtags_are_recognised(tag):
+    assert _is_vi_hashtag(tag)
+
+
+@pytest.mark.parametrize(
+    "tag",
+    [
+        "avengersdoomsday",
+        "marvel",
+        "pelicula",
+        "captainamerica",
+        "timotheechalamet",
+        "IronMan",
+        "jumanjimovie",
+        "banana",
+        "ธี่หยด",
+        "",
+    ],
+)
+def test_foreign_hashtags_are_not_vietnamese(tag):
+    assert not _is_vi_hashtag(tag)
+
+
+def test_foreign_film_foreign_hashtags_are_still_dropped():
+    assert foreign_film_reason("#avengersdoomsday #marvel") == "foreign_film_no_vietnamese_signal"
+
+
+def test_single_parenthesis_smiley_is_not_vietnamese():
+    assert foreign_film_reason("jajaja =)") == "foreign_film_no_vietnamese_signal"
+    assert foreign_language_reason("Que buena pelicula esta, la vi anoche con mis amigos =)") is not None

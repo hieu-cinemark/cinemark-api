@@ -174,16 +174,32 @@ _VI_SHARED_CHARS = _VI_CHARS - _VI_ONLY_CHARS
 _ROMANCE_LANGS = frozenset(["es", "pt", "fr", "it", "ca", "gl"])
 _MIN_ROMANCE_PROB = 0.5
 
-# Âm tiết tiếng Việt đã bỏ dấu: phụ âm đầu (có thể không có, kể cả kiểu teen dz f j w z) + cụm nguyên âm + phụ âm cuối (có thể không có). Âm cuối
-# i, y, o, u đã nằm sẵn trong cụm nguyên âm. Cụm dài đứng trước để khớp trọn cụm. "fue" bị loại riêng: f thay cho ph, tiếng Việt
-# không có "phuê", còn đây là từ tiếng Tây Ban Nha rất hay gặp.
-_VI_SYLLABLE_RE = re.compile(
-    r"(?:ngh|ch|dz|gh|gi|kh|ng|nh|ph|qu|th|tr|b|c|d|f(?!ue)|g|h|j|k|l|m|n|p|r|s|t|v|w|x|z)?"
+# Âm tiết tiếng Việt đã bỏ dấu: phụ âm đầu (có thể không có) + cụm nguyên âm + phụ âm cuối (có thể không có). Âm cuối
+# i, y, o, u đã nằm sẵn trong cụm nguyên âm. Cụm dài đứng trước để khớp trọn cụm.
+_VI_ONSETS = "ngh|ch|gh|gi|kh|ng|nh|ph|qu|th|tr|b|c|d|g|h|k|l|m|n|p|r|s|t|v|x"
+# Phụ âm đầu kiểu teen (dzui, fai, jo, wa, zui). "fue" bị loại riêng: f thay cho ph, tiếng Việt không có "phuê", còn đây là
+# từ tiếng Tây Ban Nha rất hay gặp.
+_VI_TEEN_ONSETS = "dz|f(?!ue)|j|w|z"
+_VI_RIME = (
     r"(?:ieu|yeu|oai|oay|oeo|uai|uay|uao|ueo|uoi|uou|uya|uye|uyu"
     r"|ai|ao|au|ay|eo|eu|ia|ie|iu|oa|oe|oi|oo|ua|ue|ui|uo|uu|uy|ye"
     r"|a|e|i|o|u|y)"
     r"(?:ch|ng|nh|c|m|n|p|t)?"
 )
+_VI_SYLLABLE_RE = re.compile(rf"(?:{_VI_TEEN_ONSETS}|{_VI_ONSETS})?{_VI_RIME}")
+# Dùng cho hashtag: không nhận phụ âm đầu kiểu teen, vì chúng làm hashtag tiếng nước ngoài dễ tách được hơn.
+_VI_STANDARD_SYLLABLE_RE = re.compile(rf"(?:{_VI_ONSETS})?{_VI_RIME}")
+
+# Hashtag được coi là tiếng Việt viết liền ("#quytuvuotgiau", "#AnMangXemHoanHao") khi tách được hết thành âm tiết từ 2 chữ
+# và có từ 3 âm tiết dài từ 3 chữ. Chặt như vậy vì hashtag tiếng Latinh rất dễ tách ("#pelicula", "#captainamerica"): đo
+# 29/12/2026, luật "từ 3 âm tiết bất kỳ" giữ lại 310 bài phim nước ngoài đã loại, luật này giữ lại 8.
+_VI_HASHTAG_MIN_LONG_SYLLABLES = 3
+_VI_SYLLABLE_MIN_LETTERS = 2
+_VI_SYLLABLE_LONG_LETTERS = 3
+_VI_SYLLABLE_MAX_LETTERS = 7
+
+# Mặt cười kiểu Việt từ 2 dấu ngoặc trở lên ("=))", ":)))"); một dấu ("=)", ":)") thì tiếng nào cũng dùng.
+_VI_EMOTICON_RE = re.compile(r"[=:]\){2,}")
 
 # Tỉ lệ âm tiết tiếng Việt tối thiểu để coi văn bản không dấu là tiếng Việt, không loại vì no_vietnamese_signal.
 _MIN_VI_SYLLABLE_SHARE = 0.5
@@ -267,6 +283,113 @@ def _vi_syllable_share(words: list[str]) -> float:
     return valid / total
 
 
+def _split_hashtag(tag: str) -> list[str]:
+    """Cắt hashtag tại chữ số, dấu gạch dưới và chỗ chữ thường chuyển sang chữ hoa ("AnMang_2" -> "An", "Mang")."""
+    parts: list[str] = []
+    current = ""
+
+    for ch in tag:
+        if not ch.isalpha():
+            parts.append(current)
+            current = ""
+            continue
+
+        if ch.isupper() and current and current[-1].islower():
+            parts.append(current)
+            current = ""
+
+        current += ch
+
+    parts.append(current)
+
+    return [part for part in parts if part]
+
+
+def _count_long_syllables(word: str) -> int | None:
+    """Số âm tiết dài (từ 3 chữ) nhiều nhất trong các cách tách hết `word` thành âm tiết tiếng Việt từ 2 chữ; None khi
+    không tách được.
+
+    Args:
+        word: Chuỗi chữ đã bỏ dấu, viết thường.
+    """
+    best: list[int | None] = [None] * (len(word) + 1)
+    best[0] = 0
+
+    for start in range(len(word)):
+        count = best[start]
+
+        if count is None:
+            continue
+
+        last = min(len(word), start + _VI_SYLLABLE_MAX_LETTERS)
+
+        for end in range(start + _VI_SYLLABLE_MIN_LETTERS, last + 1):
+            if _VI_STANDARD_SYLLABLE_RE.fullmatch(word[start:end]) is None:
+                continue
+
+            total = count
+
+            if end - start >= _VI_SYLLABLE_LONG_LETTERS:
+                total += 1
+
+            previous = best[end]
+
+            if previous is None or total > previous:
+                best[end] = total
+
+    return best[len(word)]
+
+
+def _is_vi_hashtag(tag: str) -> bool:
+    """Hashtag (không kèm dấu #, còn nguyên hoa thường) có phải cụm tiếng Việt viết liền không.
+
+    Args:
+        tag: Nội dung hashtag.
+    """
+    long_syllables = 0
+
+    for part in _split_hashtag(tag):
+        folded = _ascii_fold(part)
+
+        # Bỏ dấu mà mất chữ tức là có chữ không Latinh (Thái, Hàn...).
+        if len(folded) != len(part):
+            return False
+
+        count = _count_long_syllables(folded)
+
+        if count is None:
+            return False
+
+        long_syllables += count
+
+    return long_syllables >= _VI_HASHTAG_MIN_LONG_SYLLABLES
+
+
+def _has_vi_hashtag_or_emoticon(text: str | None) -> bool:
+    """Văn bản gốc có hashtag tiếng Việt viết liền hoặc mặt cười kiểu Việt ("=))") không. Phần chữ phần lớn không phải chữ
+    Latinh (Thái, Telugu...) thì không tính: người nước ngoài cũng gắn hashtag tên phim Việt.
+
+    Args:
+        text: Văn bản nguyên gốc, kể cả hashtag.
+    """
+    normalized = unicodedata.normalize("NFC", unicodedata.normalize("NFKC", text or ""))
+
+    letters = [ch for ch in _body(text) if ch.isalpha()]
+    non_latin = sum(1 for ch in letters if not _is_latin(ch))
+
+    if letters and non_latin / len(letters) >= 0.5:
+        return False
+
+    if _VI_EMOTICON_RE.search(normalized):
+        return True
+
+    for tag in re.findall(r"#(\w+)", normalized):
+        if _is_vi_hashtag(tag):
+            return True
+
+    return False
+
+
 def _strong_vi_words(words: list[str]) -> tuple[set[str], bool]:
     """Tách các từ Việt mạnh của văn bản: (các từ khác nhau không trùng tiếng khác, có từ trùng tiếng khác hay không).
 
@@ -289,7 +412,7 @@ def foreign_language_reason(text: str | None, text_language: str | None = None) 
     """Một chuỗi lý do ngắn khi văn bản rõ ràng không phải tiếng Việt, ngược lại là None (tiếng Việt có hoặc không dấu, Việt
     trộn tên phim tiếng Anh, hoặc không đủ chữ để kết luận). Luật bảo thủ, đã đo gần như không loại nhầm tiếng Việt.
 
-    Thứ tự: có chữ chỉ tiếng Việt có -> giữ; tag ngôn ngữ nền tảng khác vi/un chỉ loại khi không có từ Việt không dấu, từ 8 chữ và
+    Thứ tự: có chữ chỉ tiếng Việt có, hashtag tiếng Việt viết liền (_is_vi_hashtag) hoặc mặt cười "=))" -> giữ; tag ngôn ngữ nền tảng khác vi/un chỉ loại khi không có từ Việt không dấu, từ 8 chữ và
     py3langid ĐỒNG Ý với tag (cùng ngôn ngữ) với xác suất từ 0,5; dưới 20 chữ -> giữ; có từ Việt không dấu mạnh -> giữ (từ trùng tiếng khác trong
     _COLLISION_WORDS chỉ tính khi từ một nửa số từ là âm tiết tiếng Việt); trên nửa
     là chữ không Latinh (Thái, Hàn...) -> loại; dưới một nửa số từ là âm tiết tiếng Việt -> loại (no_vietnamese_signal),
@@ -308,6 +431,11 @@ def foreign_language_reason(text: str | None, text_language: str | None = None) 
     lowered = body.lower()
 
     if any(ch in _VI_ONLY_CHARS for ch in lowered):
+        return None
+
+    # Xét trên văn bản gốc vì `body` đã bỏ hashtag. Đặt trước cả tag ngôn ngữ nền tảng: bài hashtag + lời nhạc tiếng Anh
+    # thường bị gắn tag "en".
+    if _has_vi_hashtag_or_emoticon(text):
         return None
 
     letters = [ch for ch in body if ch.isalpha()]
@@ -375,7 +503,8 @@ def foreign_film_reason(text: str | None, text_language: str | None = None) -> s
     ngưỡng 0,80 của foreign_language_reason. Đo trên YouTube của Angry Birds 3: 1.441 bài được giữ, chỉ 107 bài có tín hiệu
     tiếng Việt.
 
-    Giữ khi: có chữ chỉ tiếng Việt có; hoặc có hashtag chứa dấu hiệu người Việt (_VI_HASHTAG_MARKERS); hoặc nền tảng gắn
+    Giữ khi: có chữ chỉ tiếng Việt có; hoặc có hashtag tiếng Việt viết liền (_is_vi_hashtag) hay mặt cười "=))"; hoặc có
+    hashtag chứa dấu hiệu người Việt (_VI_HASHTAG_MARKERS); hoặc nền tảng gắn
     tag "vi"; hoặc có từ Việt không dấu mạnh:
     - văn bản dưới 300 chữ: một từ không trùng tiếng khác, hoặc một từ trùng (_COLLISION_WORDS) kèm từ một nửa số từ (không
       tính hashtag) là âm tiết tiếng Việt;
@@ -390,6 +519,9 @@ def foreign_film_reason(text: str | None, text_language: str | None = None) -> s
     lowered = normalized.lower()
 
     if any(ch in _VI_ONLY_CHARS for ch in lowered):
+        return None
+
+    if _has_vi_hashtag_or_emoticon(text):
         return None
 
     words = [_ascii_fold(word) for word in _WORD_RE.findall(lowered)]

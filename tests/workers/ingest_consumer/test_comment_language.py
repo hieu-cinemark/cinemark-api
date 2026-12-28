@@ -130,3 +130,15 @@ def test_funnel_reports_comments_dropped(monkeypatch):
     assert hour
     assert rows[0]["comments_dropped"] == {"non_vietnamese": 3}
     assert rows[0]["received"] == 5
+
+
+def test_facebook_foreign_comment_is_kept(env):
+    redis, persisted, _lookups = env
+    asyncio.run(
+        main.handle_comment(
+            _comment("Avengers Doomsday review: remember when you were a kid and watched it", platform="facebook")
+        )
+    )
+
+    assert len(persisted) == 1
+    assert redis.counts == {}
