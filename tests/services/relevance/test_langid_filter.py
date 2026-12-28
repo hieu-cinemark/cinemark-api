@@ -3,6 +3,8 @@
 import pytest
 
 from app.services.relevance.text_rules import (
+    _COLLISION_WORDS,
+    _VI_STRONG_PLAIN_WORDS,
     _is_vi_syllable,
     _vi_syllable_share,
     foreign_film_reason,
@@ -272,3 +274,63 @@ def test_teen_code_onsets_are_syllables(word):
 @pytest.mark.parametrize("text", ["dzui qua di", "zui wa"])
 def test_teen_code_texts_are_kept(text):
     assert foreign_language_reason(text) is None
+
+
+# Trích ba bài prod (29/12/2026): mô tả YouTube dài của phim nước ngoài lọt vì đúng một từ trùng tiếng Việt.
+_LONG_ENGLISH = (
+    "Avengers: Doomsday is one of the most anticipated Marvel movies, and today we're discussing the latest opening scene "
+    "leaks, rumored post-credit scene, Doctor Doom theories, and major connections. Could the opening scene reveal the "
+    "biggest twist in Marvel Cinematic Universe history? What could happen in the post-credit scene? Subscribe for more "
+    "Marvel news, trailer breakdowns, hidden details and fan theories every single week on this channel. "
+)
+_LONG_PORTUGUESE = (
+    "Deixa o like e se inscreve. Este vídeo é um edit transformativo, não temos os direitos sobre as cenas, que são dos "
+    "respectivos donos. O uso é permitido para fins como crítica, comentário, reportagem, ensino e pesquisa. Não há "
+    "intenção de infringir os direitos autorais, apenas divertir os fãs da Marvel que não param de esperar o filme. "
+)
+_LONG_NO_DIACRITICS = (
+    "Hom qua minh di xem Avengers Doomsday o rap, phim hay lam moi nguoi nen di xem nhe. Ky xao dinh, noi dung cuon, "
+    "am thanh song dong, ngoi xem ma noi da ga luon. Ai chua xem thi tranh thu ra rap di, dung de bi spoil roi lai "
+    "buon. Doan cuoi bat ngo lam, minh ngoi nan lai cho het after credit moi ve. Cham diem chin tren muoi cho phim "
+    "nay, se di xem lai lan nua voi gia dinh vao cuoi tuan."
+)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        _LONG_ENGLISH + "Marvel vs DC",
+        _LONG_ENGLISH + "No ad here",
+        _LONG_PORTUGUESE,
+        "Marvel & DC theories, superhero stories",
+        "angry birds 3 ad on tv",
+    ],
+)
+def test_foreign_film_collision_words_alone_are_not_vietnamese_evidence(text):
+    assert foreign_film_reason(text) == "foreign_film_no_vietnamese_signal"
+
+
+def test_foreign_film_long_text_needs_two_clear_words():
+    assert sum(1 for ch in _LONG_ENGLISH if ch.isalpha()) >= 300
+    assert foreign_film_reason(_LONG_ENGLISH + "xem") == "foreign_film_no_vietnamese_signal"
+    assert foreign_film_reason(_LONG_ENGLISH + "xem phim") is None
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "dc chưa mn",
+        "ad ơi cho hỏi",
+        "sao phim này hay vậy",
+        "review phim nay hay lam nha moi nguoi",
+        "sao hay ko dc",
+        _LONG_NO_DIACRITICS,
+    ],
+)
+def test_vietnamese_with_collision_words_is_kept(text):
+    assert foreign_film_reason(text) is None
+    assert foreign_language_reason(text) is None
+
+
+def test_collision_words_are_all_strong_words():
+    assert _COLLISION_WORDS <= _VI_STRONG_PLAIN_WORDS

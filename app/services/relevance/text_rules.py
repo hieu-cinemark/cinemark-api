@@ -105,6 +105,56 @@ _AMBIGUOUS_WORDS = frozenset(
 
 _VI_STRONG_PLAIN_WORDS = _VI_PLAIN_WORDS - _AMBIGUOUS_WORDS
 
+# Từ Việt không dấu mạnh nhưng cũng hay gặp trong tiếng khác: một mình nó không chứng minh được gì. Chỉ tính là tín hiệu
+# tiếng Việt khi phần chữ còn đạt tỉ lệ âm tiết Việt (từ mạnh không trùng và chữ chỉ tiếng Việt có thì tự đủ để giữ).
+# Chọn theo tần suất đo được trên bài của phim nước ngoài (28/12/2026: mô tả YouTube dài lọt vì một chữ "DC", "ad", "não").
+_COLLISION_WORDS = frozenset(
+    [
+        # Viết tắt trong tiếng Anh / mạng xã hội: DC Comics, advertisement, "inspired by", direct message, "dt:" (dance
+        # tag), After Effects, Mortal Kombat.
+        "dc",
+        "ad",
+        "ib",
+        "dm",
+        "dt",
+        "ae",
+        "mk",
+        # Tiếng Anh (rat, rap, nay), Hồng Kông (hong).
+        "rat",
+        "rap",
+        "nay",
+        "hong",
+        # Bồ Đào Nha (não, são, sai, oi) và Tây Ban Nha (hay, tren, "bn" = bien).
+        "nao",
+        "sao",
+        "sai",
+        "oi",
+        "hay",
+        "tren",
+        "bn",
+        # Pháp.
+        "moi",
+        "roi",
+        "choc",
+        # Ý.
+        "voi",
+        "noi",
+        "qua",
+        "buon",
+        "coi",
+        # Tagalog / Indonesia / Malaysia (ko, tuan), Hindi (thi), Hà Lan (het).
+        "ko",
+        "tuan",
+        "thi",
+        "het",
+    ]
+)
+
+# Văn bản từ 300 chữ (mô tả YouTube dài) dễ tình cờ có một từ giống tiếng Việt: luật phim nước ngoài đòi từ 2 từ Việt mạnh
+# khác nhau, không trùng tiếng khác.
+_FOREIGN_FILM_LONG_LETTERS = 300
+_FOREIGN_FILM_LONG_MIN_WORDS = 2
+
 # Số chữ cái tối thiểu để tin tag ngôn ngữ của nền tảng (và để chạy py3langid cho việc đó).
 _MIN_PLATFORM_LETTERS = 8
 
@@ -217,12 +267,31 @@ def _vi_syllable_share(words: list[str]) -> float:
     return valid / total
 
 
+def _strong_vi_words(words: list[str]) -> tuple[set[str], bool]:
+    """Tách các từ Việt mạnh của văn bản: (các từ khác nhau không trùng tiếng khác, có từ trùng tiếng khác hay không).
+
+    Args:
+        words: Các từ đã bỏ dấu, viết thường.
+    """
+    clear_words: set[str] = set()
+    has_collision = False
+
+    for word in words:
+        if word in _COLLISION_WORDS:
+            has_collision = True
+        elif word in _VI_STRONG_PLAIN_WORDS:
+            clear_words.add(word)
+
+    return clear_words, has_collision
+
+
 def foreign_language_reason(text: str | None, text_language: str | None = None) -> str | None:
     """Một chuỗi lý do ngắn khi văn bản rõ ràng không phải tiếng Việt, ngược lại là None (tiếng Việt có hoặc không dấu, Việt
     trộn tên phim tiếng Anh, hoặc không đủ chữ để kết luận). Luật bảo thủ, đã đo gần như không loại nhầm tiếng Việt.
 
     Thứ tự: có chữ chỉ tiếng Việt có -> giữ; tag ngôn ngữ nền tảng khác vi/un chỉ loại khi không có từ Việt không dấu, từ 8 chữ và
-    py3langid ĐỒNG Ý với tag (cùng ngôn ngữ) với xác suất từ 0,5; dưới 20 chữ -> giữ; có từ Việt không dấu mạnh -> giữ; trên nửa
+    py3langid ĐỒNG Ý với tag (cùng ngôn ngữ) với xác suất từ 0,5; dưới 20 chữ -> giữ; có từ Việt không dấu mạnh -> giữ (từ trùng tiếng khác trong
+    _COLLISION_WORDS chỉ tính khi từ một nửa số từ là âm tiết tiếng Việt); trên nửa
     là chữ không Latinh (Thái, Hàn...) -> loại; dưới một nửa số từ là âm tiết tiếng Việt -> loại (no_vietnamese_signal),
     riêng văn bản có dấu dùng chung (â ê ô à á...) chỉ loại khi py3langid ra ngôn ngữ Roman (es, pt, fr, it, ca, gl) với xác
     suất từ 0,5; còn lại theo py3langid (khác vi với xác suất từ 0,80).
@@ -244,14 +313,15 @@ def foreign_language_reason(text: str | None, text_language: str | None = None) 
     letters = [ch for ch in body if ch.isalpha()]
     words = [_ascii_fold(w) for w in _WORD_RE.findall(lowered)]
     has_vi_word = False
-    has_strong_vi_word = False
 
     for word in words:
         if word in _VI_PLAIN_WORDS:
             has_vi_word = True
 
-        if word in _VI_STRONG_PLAIN_WORDS:
-            has_strong_vi_word = True
+    # Tiếng Việt gõ không dấu mà không trúng danh sách từ vẫn gồm toàn âm tiết tiếng Việt.
+    looks_vietnamese = _vi_syllable_share(words) >= _MIN_VI_SYLLABLE_SHARE
+    clear_words, has_collision = _strong_vi_words(words)
+    has_strong_vi_word = bool(clear_words) or (has_collision and looks_vietnamese)
 
     lang = (text_language or "").strip().lower()
     platform_foreign = bool(lang) and lang not in ("vi", "un", "und")
@@ -281,11 +351,8 @@ def foreign_language_reason(text: str | None, text_language: str | None = None) 
     if non_latin / len(letters) >= 0.5:
         return "non_latin_script"
 
-    # Tiếng Việt gõ không dấu mà không trúng danh sách từ vẫn gồm toàn âm tiết tiếng Việt: không loại theo luật này.
-    looks_vietnamese = _vi_syllable_share(words) >= _MIN_VI_SYLLABLE_SHARE
-
-    # Tới đây văn bản đã từ 20 chữ và không có từ Việt mạnh nào. Từ một chữ cái hoặc nhập nhằng ("the", "la", "k" trong
-    # "4K") không được tính là tín hiệu tiếng Việt.
+    # Tới đây văn bản đã từ 20 chữ và không có từ Việt mạnh nào. Từ một chữ cái, nhập nhằng ("the", "la", "k" trong "4K")
+    # hoặc trùng tiếng khác ("DC", "ad") không được tính là tín hiệu tiếng Việt.
     if not looks_vietnamese:
         if not any(ch in _VI_SHARED_CHARS for ch in lowered):
             return "no_vietnamese_signal"
@@ -308,8 +375,12 @@ def foreign_film_reason(text: str | None, text_language: str | None = None) -> s
     ngưỡng 0,80 của foreign_language_reason. Đo trên YouTube của Angry Birds 3: 1.441 bài được giữ, chỉ 107 bài có tín hiệu
     tiếng Việt.
 
-    Giữ khi: có chữ chỉ tiếng Việt có; hoặc có một từ Việt không dấu mạnh (từ 2 chữ, không nhập nhằng); hoặc có hashtag
-    chứa dấu hiệu người Việt (_VI_HASHTAG_MARKERS); hoặc nền tảng gắn tag "vi". Văn bản rỗng cũng loại.
+    Giữ khi: có chữ chỉ tiếng Việt có; hoặc có hashtag chứa dấu hiệu người Việt (_VI_HASHTAG_MARKERS); hoặc nền tảng gắn
+    tag "vi"; hoặc có từ Việt không dấu mạnh:
+    - văn bản dưới 300 chữ: một từ không trùng tiếng khác, hoặc một từ trùng (_COLLISION_WORDS) kèm từ một nửa số từ (không
+      tính hashtag) là âm tiết tiếng Việt;
+    - văn bản từ 300 chữ: từ 2 từ khác nhau, không trùng tiếng khác.
+    Văn bản rỗng cũng loại.
 
     Args:
         text: Văn bản bài (nguyên gốc, kể cả hashtag).
@@ -321,9 +392,22 @@ def foreign_film_reason(text: str | None, text_language: str | None = None) -> s
     if any(ch in _VI_ONLY_CHARS for ch in lowered):
         return None
 
-    for word in _WORD_RE.findall(lowered):
-        if _ascii_fold(word) in _VI_STRONG_PLAIN_WORDS:
+    words = [_ascii_fold(word) for word in _WORD_RE.findall(lowered)]
+    clear_words, has_collision = _strong_vi_words(words)
+    letters = sum(1 for ch in lowered if ch.isalpha())
+
+    if letters >= _FOREIGN_FILM_LONG_LETTERS:
+        if len(clear_words) >= _FOREIGN_FILM_LONG_MIN_WORDS:
             return None
+    else:
+        if clear_words:
+            return None
+
+        if has_collision:
+            body_words = [_ascii_fold(word) for word in _WORD_RE.findall(_body(text).lower())]
+
+            if _vi_syllable_share(body_words) >= _MIN_VI_SYLLABLE_SHARE:
+                return None
 
     for tag in extract_hashtags(normalized):
         for marker in _VI_HASHTAG_MARKERS:
