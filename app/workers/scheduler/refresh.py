@@ -16,8 +16,10 @@ from app.workers.scheduler.core import KEY_PREFIX, claim, cycle_ttl, spawn
 logger = get_logger(__name__)
 
 TREND_POSTS_INTERVAL_SECONDS = 3 * 3600
-# Bài booking (tracked_posts): cào lại mỗi ngày một lần, từ giờ này buổi sáng.
-TRACKED_POSTS_HOUR = 6
+# Bài booking (tracked_posts), giờ Việt Nam. Facebook (không đăng nhập) 3 lượt cách nhau 8 giờ; TikTok (Omar tốn quota) và
+# page_feed Facebook (dùng tài khoản) mỗi ngày một lần từ TRACKED_DAILY_HOUR.
+TRACKED_FACEBOOK_HOURS = (6, 14, 22)
+TRACKED_DAILY_HOUR = 6
 _WATCH_PAGES_KEY = f"{KEY_PREFIX}facebook_watch_pages:last_run"
 _threads_collecting = False
 
@@ -54,24 +56,36 @@ async def watch_pages_tick() -> None:
         await get_redis_client().delete(_WATCH_PAGES_KEY)
 
 
-async def _run_tracked_posts() -> None:
+async def _run_tracked_posts(daily: bool) -> None:
     """Chạy `tracked_posts`."""
     try:
-        await tracked_posts.run_daily()
-    except Exception as exc:  # noqa: BLE001 - lượt lỗi: hôm sau chạy lại (hoặc restart trong ngày chạy lại)
+        await tracked_posts.run_refresh(daily=daily)
+    except Exception as exc:  # noqa: BLE001 - lượt lỗi: lượt 8 giờ sau chạy lại
         logger.error("tracked_posts_failed", error=exc)
 
 
 async def tracked_posts_tick() -> None:
-    """Lên lịch làm mới chỉ số của các bài viết đang được theo dõi."""
+    """Lên lịch làm mới bài đang theo dõi: mỗi mốc giờ Facebook chạy đúng một lượt, phần chỉ chạy mỗi ngày đi kèm lượt đầu
+    tiên từ TRACKED_DAILY_HOUR (restart muộn vẫn chạy bù trong ngày)."""
     now = now_vn()
+    slot = None
 
-    if now.hour < TRACKED_POSTS_HOUR or tracked_posts.is_running():
+    for hour in TRACKED_FACEBOOK_HOURS:
+        if now.hour >= hour:
+            slot = hour
+
+    if slot is None or tracked_posts.is_running():
         return
+    day = now.date().isoformat()
+    daily = False
 
-    if await claim(f"tracked_posts:{now.date().isoformat()}", 2 * DAY_SECONDS, now.isoformat()):
-        logger.info("tracked_posts_firing")
-        spawn(_run_tracked_posts())
+    if now.hour >= TRACKED_DAILY_HOUR:
+        daily = await claim(f"tracked_posts:{day}", 2 * DAY_SECONDS, now.isoformat())
+    slot_claimed = await claim(f"tracked_posts:{day}:{slot:02d}", 2 * DAY_SECONDS, now.isoformat())
+
+    if daily or slot_claimed:
+        logger.info("tracked_posts_firing", daily=daily, slot=slot)
+        spawn(_run_tracked_posts(daily))
 
 
 async def _collect_threads_profiles() -> None:

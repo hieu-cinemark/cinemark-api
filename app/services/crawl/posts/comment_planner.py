@@ -30,7 +30,7 @@ from app.core.text import fold_vietnamese
 from app.core.time import VN_TZ
 from app.repositories.d1.authors.author_reputation import reputable_authors
 from app.repositories.d1.posts.post_filters import relevant_post
-from app.repositories.d1.sql import d1_exec
+from app.repositories.d1.sql import d1_exec, json_values
 from app.repositories.d1.tables import movies, posts
 from app.services.accounts.config_db.proxy_settings import crawl_setting
 from app.services.crawl.posts.comment_value import judge_new_posts, load_scores
@@ -544,6 +544,81 @@ async def run_comment_round(platform: str, *, hot_per_movie: int, with_sample: b
     logger.info("comment_round_finished", platform=platform, with_sample=with_sample, **stats)
 
     return stats
+
+
+async def queue_tracked_comments(external_ids: list[str], *, limit: int) -> int:
+    """Job bình luận Facebook không đăng nhập cho bài booking đang theo dõi: bài có bình luận mà chưa cào lần nào, hoặc số
+    bình luận đã tăng so với lần cào trước. Nhiều bình luận mới đi trước, tối đa `limit` job. Trả về số job đã gửi.
+
+    Args:
+        external_ids: Mã bài Facebook của các dòng theo dõi đã khớp.
+        limit: Số job tối đa của lượt này.
+    """
+    if not external_ids:
+        return 0
+    now = datetime.now(tz=UTC)
+    p = posts.alias("p")
+    rows = await d1_exec(
+        select(
+            *(p.c[name] for name in ("id", "external_id", "url", "movie_id", "reply_count")),
+            p.c.comments_crawled_at,
+            p.c.comments_crawled_replies,
+            p.c.comments_queued_at,
+        ).where(
+            p.c.platform == "facebook",
+            p.c.external_id.in_(json_values(external_ids)),
+            p.c.reply_count > 0,
+            p.c.url.is_not(None),
+        ),
+        quiet=True,
+    )
+    due: list[tuple[int, dict[str, Any]]] = []
+
+    for row in rows or []:
+        # Bình luận công khai cần id bài dạng số.
+        if not str(row["external_id"]).isdigit() or queued_recently(row, now):
+            continue
+        new_replies = _num(row.get("reply_count"))
+
+        if row.get("comments_crawled_at"):
+            new_replies -= _num(row.get("comments_crawled_replies"))
+
+        if new_replies > 0:
+            due.append((new_replies, row))
+    due.sort(key=lambda item: item[0], reverse=True)
+    published = 0
+
+    for _new_replies, row in due[:limit]:
+        pick = CrawlPick(
+            post_id=row["id"],
+            external_id=str(row["external_id"]),
+            url=str(row["url"]),
+            platform="facebook",
+            movie_id=row["movie_id"],
+            max_pages=first_pages("facebook"),
+            reason="tracked",
+            reply_count=_num(row.get("reply_count")),
+        )
+        run_id = str(uuid.uuid4())
+
+        if not await _mark_queued(pick, now, run_id):
+            continue
+        ok = await publish_comments_crawl_request(
+            platform="facebook",
+            post_external_id=pick.external_id,
+            post_url=pick.url,
+            max_pages=pick.max_pages * PAGE_MULTIPLIER["facebook"],
+            bypass_drain=False,
+            run_id=run_id,
+            access_mode="anonymous",
+        )
+
+        if ok:
+            published += 1
+        else:
+            await _release_queued(pick, run_id)
+
+    return published
 
 
 # YouTube (13/11/2026): cào bình luận + trả lời của MỌI video liên quan (không chọn lọc bài nóng như nền tảng dùng tài khoản) -

@@ -45,7 +45,7 @@ from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import keywords
 from app.repositories.d1.tables import movies as movies_table
 from app.repositories.stats.hourly import bump_comment_dropped, bump_ingest_decision
-from app.services.crawl.posts.tracked_posts import tracked_keyword_for
+from app.services.crawl.posts.tracked_posts import link_tracked_post, tracked_keyword_for
 from app.services.relevance.decide import final_relevance
 from app.services.relevance.relevance_rules import (
     BEFORE_CAMPAIGN_REASON,
@@ -835,6 +835,10 @@ async def handle_post(payload: dict[str, Any]) -> None:
 
     if payload.get("source") in _KEPT_SOURCES:
         await _keep_source_post(platform, post_id, keyword_id, payload, keyword, draft)
+
+        # Bài đọc từ link trong sheet booking (job post_metrics của spider-hub): ghi mã bài vào dòng theo dõi.
+        if payload.get("tracked_url"):
+            await link_tracked_post(str(payload["tracked_url"]), str(draft["external_id"]))
         return
 
     movie = await _movie_of_keyword(keyword)

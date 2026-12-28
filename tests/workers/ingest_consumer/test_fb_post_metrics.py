@@ -116,6 +116,7 @@ async def _queue(rows, matched):
     with (
         patch.object(d1_sql, "d1_query", fake_d1),
         patch.object(tracked_posts, "get_redis_client", lambda: redis),
+        patch.object(tracked_posts, "queue_tracked_comments", AsyncMock(return_value=0)),
     ):
         await tracked_posts._queue_facebook(rows, stats)
     return list(reversed(redis.pushed)), stats  # thứ tự spider-hub lấy ra (RPOP)
@@ -125,10 +126,16 @@ ROWS = [
     {
         "url": "https://www.facebook.com/a23/posts/pfbid0abc",
         "external_id": "e1",
+        "match_kind": "exact",
         "page": "A23",
         "posted_date": "2026-10-20",
     },
-    {"url": "https://fb.watch/xyz", "external_id": "e2", "page": "A23"},  # reel, không có slug từ link
+    {
+        "url": "https://fb.watch/xyz",
+        "external_id": "e2",
+        "match_kind": "exact",
+        "page": "A23",
+    },  # reel, không có slug từ link
     {"url": "https://www.facebook.com/galaxy/posts/pfbid0new", "external_id": None, "posted_date": "2026-10-22"},
 ]
 MATCHED = {"e1": "https://www.facebook.com/a23/posts/pfbid0abc", "e2": "https://www.facebook.com/reel/988965410142997/"}

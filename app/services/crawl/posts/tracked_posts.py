@@ -1,15 +1,19 @@
-"""Cào lại MỖI NGÀY các bài booking đang theo dõi (bảng tracked_posts của D1 - trang "Theo dõi bài booking" của cinemark
+"""Cào lại định kỳ (Facebook mỗi 8 giờ, TikTok mỗi ngày một lần) các bài booking đang theo dõi (bảng tracked_posts của D1 - trang "Theo dõi bài booking" của cinemark
 nhập từ link Google Sheet, xem cinemark api/lib/trackedPosts.ts).
 
 - TikTok: Omar video/detail từng video (số liệu hiện tại), gửi thẳng lên raw_posts với source="tracked" - không qua tập
   seen chống trùng của Omar (bài đã có vẫn phải cập nhật số).
-- Facebook, bài đã có trong D1 (đã khớp external_id): MỘT job post_metrics vào hàng đợi rảnh của spider-hub (Redis
+- Facebook, bài đã có trong D1 (khớp CHẮC: match_kind = 'exact'): MỘT job post_metrics vào hàng đợi rảnh của spider-hub (Redis
   crawl_idle:facebook - chạy khi spider-hub không có việc khác hoặc trong giờ yên lặng Meta, vì job này không dùng tài
   khoản): đọc từng trang bài KHÔNG đăng nhập, chỉ cập nhật like/comment/share.
-- Facebook, bài chưa có trong D1 (cần tạo mới, mà trang không đăng nhập chỉ có số): bật facebook_page_feed_enabled (Settings › Proxy của dashboard) thì
-  mỗi PAGE một job page_feed qua Kafka crawl_requests như mọi job thường (không có làn ưu tiên), lùi tới bài cũ nhất đang
+- Facebook, bài chưa có trong D1 hoặc mới khớp gần đúng (match_kind khác 'exact' - cùng page, ngày ±1, hay gán nhầm): cùng job post_metrics đó, dòng {url: link trong sheet, keyword_id} - spider-hub đọc trọn bài
+  từ trang không đăng nhập, ingest tạo bài rồi ghi mã bài vào dòng theo dõi (link_tracked_post).
+  Dự phòng cho trang không đọc được: bật facebook_page_feed_enabled (Settings › Proxy của dashboard) thì
+  mỗi PAGE (chỉ ở lượt trong ngày đầu tiên, vì dùng tài khoản) một job page_feed qua Kafka crawl_requests như mọi job thường (không có làn ưu tiên), lùi tới bài cũ nhất đang
   theo dõi của page; chỉ spider-hub trên Mac (có đăng nhập) mới chạy. Page đang có job page_feed chờ trong hàng đợi thì bỏ
-  qua để job không dồn khi Mac tắt. Các bài này vẫn trả về "deferred" nên last_queued_at chưa ghi tới khi bài vào D1.
+  qua để job không dồn khi Mac tắt.
+- Bình luận Facebook: bài đã khớp mà số bình luận tăng (hoặc chưa cào bình luận lần nào) được xếp job bình luận không
+  đăng nhập, tối đa TRACKED_COMMENTS_PER_RUN bài mỗi lượt.
   Page lấy từ link bài (facebook.com/<page>/posts/...), link bài đã khớp, hoặc dòng khác cùng tên page.
 - Threads / group / trang cá nhân / YouTube: chưa cào (nhập số tay trên trang).
 
@@ -38,9 +42,10 @@ from app.clients.utils import crawl_queues as queues
 from app.clients.utils.kafka import publish_action_request, publish_raw_post
 from app.core import locks
 from app.core.config import settings
+from app.core.jsonutil import loads_or_none
 from app.core.logging import get_logger
 from app.core.time import today_vn
-from app.repositories.d1.movies.keywords import get_or_create_keyword
+from app.repositories.d1.movies.keywords import any_or_disabled_keyword_id, get_or_create_keyword
 from app.repositories.d1.sql import d1_exec, json_values
 from app.repositories.d1.tables import movies, posts
 from app.repositories.d1.tables import (
@@ -49,11 +54,14 @@ from app.repositories.d1.tables import (
 from app.repositories.redis.task_queue import list_pending
 from app.services.accounts.config_db.omar import omar_api_key
 from app.services.accounts.config_db.proxy_settings import crawl_setting
+from app.services.crawl.posts.comment_planner import queue_tracked_comments
 from app.services.omar.budget import Pacer
 
 logger = get_logger(__name__)
 
 TRACK_DAYS_AFTER_RELEASE = 30
+# Số job bình luận tối đa mỗi lượt cào lại bài booking.
+TRACKED_COMMENTS_PER_RUN = 30
 IDLE_QUEUE_KEY = queues.IDLE_FACEBOOK
 _NOT_A_PAGE = {
     "photo",
@@ -76,7 +84,7 @@ FB_PAGE_FEED_MIN_PAGES = 20
 FB_PAGE_FEED_DEFAULT_DAYS = 30
 FB_PAGE_FEED_MAX_DAYS = 180
 
-_FLIGHT = "tracked_posts:run_daily"
+_FLIGHT = "tracked_posts:run_refresh"
 
 
 def is_running() -> bool:
@@ -295,10 +303,32 @@ async def _queue_facebook_page_feeds(
             )
 
 
-async def _queue_facebook(rows: list[dict[str, Any]], stats: dict[str, Any]) -> set[str]:
-    """Bài đã có trong D1 -> một job post_metrics (không đăng nhập). Bài chưa có trong D1 (trang không đăng nhập chỉ có
-    số, không tạo được bài) thì khi bật công tắc facebook_page_feed_enabled (dashboard) xếp một job page_feed mỗi page qua Kafka; luôn trả về id
-    các bài đó để không ghi last_queued_at cho chúng."""
+async def _has_pending_metrics_job() -> bool:
+    """Hàng đợi rảnh đã có job post_metrics bài booking đang chờ chưa (lỗi đọc Redis -> coi như chưa có)."""
+    try:
+        raw_items = await get_redis_client().lrange(IDLE_QUEUE_KEY, 0, -1)
+    except Exception as exc:  # noqa: BLE001 - không đọc được hàng đợi: vẫn xếp, tệ nhất là trùng một job
+        logger.warning("tracked_facebook_idle_check_failed", error=exc)
+
+        return False
+
+    for raw in raw_items or []:
+        item = loads_or_none(raw, source="tracked_idle_queue")
+
+        if item is None:
+            continue
+
+        if item.get("type") == "post_metrics" and item.get("priority") == "tracked":
+            return True
+
+    return False
+
+
+async def _queue_facebook(rows: list[dict[str, Any]], stats: dict[str, Any], *, page_feed: bool = True) -> set[str]:
+    """Một job post_metrics (không đăng nhập) cho cả bài đã khớp chắc trong D1 (chỉ cập nhật số) lẫn bài chưa có / khớp gần
+    đúng (đọc trọn bài từ link sheet). page_feed=True và bật công tắc facebook_page_feed_enabled (dashboard) thì các bài
+    sau còn được xếp thêm job page_feed mỗi page qua Kafka. Trả về id các dòng KHÔNG xếp được vào job post_metrics (thiếu từ khoá, hoặc job lượt
+    trước còn chờ) để không ghi last_queued_at."""
     matched_urls: dict[str, str] = {}
     ids = [row["external_id"] for row in rows if row.get("external_id")]
 
@@ -320,7 +350,11 @@ async def _queue_facebook(rows: list[dict[str, Any]], stats: dict[str, Any]) -> 
         if slug and row.get("page"):
             slug_by_name.setdefault(row["page"].strip().lower(), slug)
     metrics_posts: list[dict[str, Any]] = []
-    deferred: set[str] = set()
+    deferred: set[str] = set()  # dòng chưa có trong D1 và không xếp được
+    unmatched = 0
+    queued_urls: set[str] = set()
+    job_row_ids: set[str] = set()  # dòng nằm trong job post_metrics lượt này
+    movie_keywords: dict[str, str | None] = {}
     oldest: dict[str, str] = {}  # slug -> ngày của bài chưa có trong D1 cũ nhất của page
     page_movie: dict[str, tuple[str, str]] = {}  # slug -> (movie_id, tên phim) để lấy keyword_id
 
@@ -329,7 +363,12 @@ async def _queue_facebook(rows: list[dict[str, Any]], stats: dict[str, Any]) -> 
         external_id = row.get("external_id") or ""
         known_url = matched_urls.get(external_id)
 
+        # Khớp gần đúng chưa được xác nhận: đọc lại theo link sheet để link_tracked_post ghi đúng bài.
+        if row.get("match_kind") != "exact":
+            known_url = None
+
         if known_url:
+            job_row_ids.add(row.get("id"))
             # Link đã lưu trong D1 (dạng chuẩn spider-hub tạo ra), không dùng link sheet (share/..., m.facebook...).
             metrics_posts.append(
                 {
@@ -339,7 +378,27 @@ async def _queue_facebook(rows: list[dict[str, Any]], stats: dict[str, Any]) -> 
                 }
             )
         else:
-            deferred.add(row.get("id"))
+            unmatched += 1
+            movie_id = row.get("movie_id") or ""
+
+            if movie_id and movie_id not in movie_keywords:
+                # Dòng đọc theo link không được tự bật tìm kiếm Facebook cho phim.
+                movie_keywords[movie_id] = await any_or_disabled_keyword_id(movie_id, "facebook")
+            keyword_id = movie_keywords.get(movie_id)
+
+            if not keyword_id:
+                deferred.add(row.get("id"))
+            else:
+                job_row_ids.add(row.get("id"))
+
+                if row["url"] not in queued_urls:
+                    queued_urls.add(row["url"])
+                    metrics_posts.append(
+                        {
+                            "url": row["url"],
+                            "keyword_id": keyword_id,
+                        }
+                    )
 
             if slug:
                 day = _oldest_floor_day(row)
@@ -350,9 +409,11 @@ async def _queue_facebook(rows: list[dict[str, Any]], stats: dict[str, Any]) -> 
             if not known_url:
                 stats["facebook_no_page"] = stats.get("facebook_no_page", 0) + 1
             continue
-    redis = get_redis_client()
-
-    if metrics_posts:
+    if metrics_posts and await _has_pending_metrics_job():
+        # Job lượt trước chưa chạy (spider-hub tắt / bận): không xếp chồng thêm.
+        stats["facebook_metrics_skipped_pending"] = len(metrics_posts)
+        deferred.update(job_row_ids)
+    elif metrics_posts:
         request = {
             "platform": "facebook",
             "type": "post_metrics",
@@ -362,13 +423,26 @@ async def _queue_facebook(rows: list[dict[str, Any]], stats: dict[str, Any]) -> 
             "published_at": time.time(),
             "priority": "tracked",
         }
-        await redis.lpush(IDLE_QUEUE_KEY, json.dumps(request, ensure_ascii=False))
+        await get_redis_client().lpush(IDLE_QUEUE_KEY, json.dumps(request, ensure_ascii=False))
         stats["facebook_metrics_posts"] = len(metrics_posts)
 
-    if deferred:
-        stats["facebook_deferred"] = len(deferred)
+        if queued_urls:
+            stats["facebook_url_posts"] = len(queued_urls)
 
-    if oldest and await crawl_setting("facebook_page_feed_enabled"):
+    if unmatched:
+        stats["facebook_unmatched"] = unmatched
+
+    confirmed_ids: list[str] = []
+
+    for row in rows:
+        if row.get("match_kind") == "exact" and row.get("external_id") in matched_urls:
+            confirmed_ids.append(row["external_id"])
+    commented = await queue_tracked_comments(confirmed_ids, limit=TRACKED_COMMENTS_PER_RUN)
+
+    if commented:
+        stats["facebook_comment_jobs"] = commented
+
+    if page_feed and oldest and await crawl_setting("facebook_page_feed_enabled"):
         keyword_ids: dict[str, str | None] = {}
 
         for slug, (movie_id, title) in page_movie.items():
@@ -378,8 +452,13 @@ async def _queue_facebook(rows: list[dict[str, Any]], stats: dict[str, Any]) -> 
     return deferred
 
 
-async def run_daily() -> dict[str, Any]:
-    """Một lượt cào lại mọi bài đang theo dõi (gọi mỗi ngày từ scheduler)."""
+async def run_refresh(*, daily: bool = True) -> dict[str, Any]:
+    """Một lượt cào lại bài đang theo dõi. Facebook (không đăng nhập) chạy ở mọi lượt; việc tốn tiền hoặc tài khoản (TikTok
+    qua Omar, page_feed Facebook) chỉ chạy khi daily=True - scheduler bật cờ này một lần mỗi ngày.
+
+    Args:
+        daily: Lượt này có gồm phần chỉ chạy mỗi ngày một lần không.
+    """
 
     if not locks.try_enter(_FLIGHT):
         return {"skipped": 1}
@@ -387,6 +466,9 @@ async def run_daily() -> dict[str, Any]:
 
     try:
         rows = [row for row in await _active_rows() if int(row.get("crawlable") or 0)]
+
+        if not daily:
+            rows = [row for row in rows if row["platform"] == "facebook"]
         by_platform: dict[str, list[dict[str, Any]]] = defaultdict(list)
 
         for row in rows:
@@ -395,17 +477,18 @@ async def run_daily() -> dict[str, Any]:
         deferred: set[str] = set()
 
         if by_platform.get("facebook"):
-            deferred = await _queue_facebook(by_platform["facebook"], stats)
+            deferred = await _queue_facebook(by_platform["facebook"], stats, page_feed=daily)
 
         if by_platform.get("tiktok"):
             await _refresh_tiktok(by_platform["tiktok"], stats)
         queued_at = datetime.now(tz=UTC).isoformat(timespec="seconds")
 
-        if rows and not deferred:
+        if rows and daily and not deferred:
             await d1_exec(
                 update(tracked).where(tracked.c.status == "active").values(last_queued_at=queued_at), quiet=True
             )
         elif rows:
+            # Lượt chỉ Facebook ghi theo id: các dòng nền tảng khác không được xếp.
             queued_ids = [row["id"] for row in rows if row["id"] not in deferred]
             await d1_exec(
                 update(tracked).where(tracked.c.id.in_(json_values(queued_ids))).values(last_queued_at=queued_at),
@@ -419,6 +502,23 @@ async def run_daily() -> dict[str, Any]:
 
 
 # Ingest: ép gán bài theo dõi vào phim
+
+
+async def link_tracked_post(tracked_url: str, external_id: str) -> None:
+    """Ghi mã bài vừa đọc từ link sheet vào dòng theo dõi: link ảnh / share không chứa mã bài nên cinemark không tự khớp được.
+    Chỉ đụng các dòng có đúng link đó, nên mã khớp gần đúng được ghi đè, còn mã 'exact' của link khác giữ nguyên.
+
+    Args:
+        tracked_url: Link đúng như trong sheet.
+        external_id: Mã bài trên nền tảng.
+    """
+    await d1_exec(
+        update(tracked)
+        .where(tracked.c.platform == "facebook", tracked.c.url == tracked_url)
+        .values(external_id=external_id, match_kind="exact"),
+        quiet=True,
+    )
+
 
 _TOKEN_TTL_SECONDS = 300
 _token_cache: tuple[float, dict[str, tuple[str, str]]] | None = None

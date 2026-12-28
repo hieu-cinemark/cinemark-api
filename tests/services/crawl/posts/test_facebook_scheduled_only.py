@@ -59,6 +59,7 @@ def test_tracked_posts_keep_logged_out_metrics_without_background_accounts(monke
             "platform": "facebook",
             "crawlable": 1,
             "external_id": "e1",
+            "match_kind": "exact",
             "page": "A23",
             "url": "https://www.facebook.com/a23/posts/1",
         },
@@ -79,13 +80,14 @@ def test_tracked_posts_keep_logged_out_metrics_without_background_accounts(monke
         updates.append((sql, params))
         return []
 
-    redis = SimpleNamespace(lpush=AsyncMock())
+    redis = SimpleNamespace(lpush=AsyncMock(), lrange=AsyncMock(return_value=[]))
     monkeypatch.setattr(tracked_posts, "crawl_setting", AsyncMock(return_value=False))
+    monkeypatch.setattr(tracked_posts, "queue_tracked_comments", AsyncMock(return_value=0))
     monkeypatch.setattr(tracked_posts, "_active_rows", AsyncMock(return_value=rows))
     monkeypatch.setattr(d1_sql, "d1_query", d1)
     monkeypatch.setattr(tracked_posts, "get_redis_client", lambda: redis)
 
-    stats = asyncio.run(tracked_posts.run_daily())
+    stats = asyncio.run(tracked_posts.run_refresh())
 
     redis.lpush.assert_awaited_once()
     queue, payload = redis.lpush.await_args.args
@@ -93,7 +95,7 @@ def test_tracked_posts_keep_logged_out_metrics_without_background_accounts(monke
     assert queue == tracked_posts.IDLE_QUEUE_KEY
     assert job["type"] == "post_metrics"
     assert "fallback_page_feeds" not in job
-    assert stats["facebook_deferred"] == 1
+    assert stats["facebook_unmatched"] == 1
     assert len(updates) == 1
     assert json.loads(updates[0][1][1]) == ["known"]  # bài chưa được xếp lượt nào không ghi last_queued_at
 
@@ -255,10 +257,14 @@ def _setup_page_feed(monkeypatch, *, enabled, pending, max_age_hours=36):
     monkeypatch.setattr(tracked_posts, "crawl_setting", AsyncMock(side_effect=setting))
     monkeypatch.setattr(tracked_posts, "today_vn", lambda: date(2026, 12, 22))
     monkeypatch.setattr(tracked_posts, "_active_rows", AsyncMock(return_value=rows))
-    monkeypatch.setattr(tracked_posts, "get_redis_client", lambda: SimpleNamespace(lpush=AsyncMock()))
+    monkeypatch.setattr(
+        tracked_posts, "get_redis_client", lambda: SimpleNamespace(lpush=AsyncMock(), lrange=AsyncMock(return_value=[]))
+    )
     monkeypatch.setattr(tracked_posts, "_keyword_id", AsyncMock(return_value="kw1"))
+    monkeypatch.setattr(tracked_posts, "any_or_disabled_keyword_id", AsyncMock(return_value="kw1"))
     monkeypatch.setattr(tracked_posts, "publish_action_request", publish)
     monkeypatch.setattr(tracked_posts, "list_pending", AsyncMock(return_value=pending))
+    monkeypatch.setattr(tracked_posts, "queue_tracked_comments", AsyncMock(return_value=0))
     monkeypatch.setattr(d1_sql, "d1_query", d1)
 
     return publish
@@ -267,7 +273,7 @@ def _setup_page_feed(monkeypatch, *, enabled, pending, max_age_hours=36):
 def test_tracked_page_feed_one_job_per_page(monkeypatch):
     publish = _setup_page_feed(monkeypatch, enabled=True, pending=[])
 
-    stats = asyncio.run(tracked_posts.run_daily())
+    stats = asyncio.run(tracked_posts.run_refresh())
 
     assert publish.await_count == 3
     assert all(call.kwargs["bypass_drain"] is False for call in publish.await_args_list)
@@ -288,14 +294,14 @@ def test_tracked_page_feed_one_job_per_page(monkeypatch):
     assert profile["page_id"] == "61580123456789"
     assert profile["since_days"] == 4
     assert stats["facebook_pages_queued"] == 3
-    assert stats["facebook_deferred"] == 4
+    assert stats["facebook_unmatched"] == 4
 
 
 def test_tracked_page_feed_skips_pending_page(monkeypatch):
     pending = [{"type": "page_feed", "page_url": "https://www.facebook.com/pagea"}]
     publish = _setup_page_feed(monkeypatch, enabled=True, pending=pending)
 
-    stats = asyncio.run(tracked_posts.run_daily())
+    stats = asyncio.run(tracked_posts.run_refresh())
 
     assert publish.await_count == 2
     urls = {call.args[2]["page_url"] for call in publish.await_args_list}
@@ -311,13 +317,13 @@ def test_tracked_page_feed_ignores_stale_pending(monkeypatch):
     old = time.time() - 40 * 3600
     pending = [{"type": "page_feed", "page_url": "https://www.facebook.com/pagea", "queued_at": old}]
     publish = _setup_page_feed(monkeypatch, enabled=True, pending=pending, max_age_hours=36)
-    stats = asyncio.run(tracked_posts.run_daily())
+    stats = asyncio.run(tracked_posts.run_refresh())
     assert publish.await_count == 3
     assert "facebook_pages_skipped_pending" not in stats
 
     fresh = [{"type": "page_feed", "page_url": "https://www.facebook.com/pagea", "queued_at": time.time() - 3600}]
     publish = _setup_page_feed(monkeypatch, enabled=True, pending=fresh, max_age_hours=36)
-    stats = asyncio.run(tracked_posts.run_daily())
+    stats = asyncio.run(tracked_posts.run_refresh())
     assert publish.await_count == 2
     assert stats["facebook_pages_skipped_pending"] == 1
 
@@ -325,11 +331,11 @@ def test_tracked_page_feed_ignores_stale_pending(monkeypatch):
 def test_tracked_page_feed_disabled_publishes_nothing(monkeypatch):
     publish = _setup_page_feed(monkeypatch, enabled=False, pending=[])
 
-    stats = asyncio.run(tracked_posts.run_daily())
+    stats = asyncio.run(tracked_posts.run_refresh())
 
     publish.assert_not_awaited()
     assert "facebook_pages_queued" not in stats
-    assert stats["facebook_deferred"] == 4
+    assert stats["facebook_unmatched"] == 4
 
 
 def test_tracked_page_feed_reads_dashboard_switch(monkeypatch):
@@ -337,7 +343,7 @@ def test_tracked_page_feed_reads_dashboard_switch(monkeypatch):
     publish = _setup_page_feed(monkeypatch, enabled=True, pending=[])
     switch = tracked_posts.crawl_setting
 
-    asyncio.run(tracked_posts.run_daily())
+    asyncio.run(tracked_posts.run_refresh())
 
     switch.assert_any_await("facebook_page_feed_enabled")
     assert publish.await_count == 3

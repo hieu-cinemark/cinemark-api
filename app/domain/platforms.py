@@ -36,6 +36,15 @@ def _quoted_media(payload: dict[str, Any]) -> dict[str, Any] | None:
     return out or None
 
 
+def _facebook_count(payload: dict[str, Any], key: str) -> int | None:
+    """Số tương tác của bài. Bài đọc từ trang không đăng nhập (source=tracked) thiếu số (reel không có share, trang ảnh không có số của bài) thì trả None
+    để persist_post giữ số đã có; nguồn khác thiếu số tính là 0."""
+    if payload.get("source") == "tracked" and payload.get(key) is None:
+        return None
+
+    return payload.get(key) or 0
+
+
 def _map_facebook_post(payload: dict[str, Any]) -> PostDraft:
     """Tên trường FacebookPostItem của spider-hub -> PostDraft. Cùng cách ánh xạ mà scraper
     facebook.ts của cinemark-scraper dùng (reactions = likes, comments = replies, shares
@@ -59,9 +68,9 @@ def _map_facebook_post(payload: dict[str, Any]) -> PostDraft:
             "duration_seconds": payload.get("duration_seconds"),
             **({"quoted": quoted} if (quoted := _quoted_media(payload)) else {}),
         },
-        "like_count": payload.get("reactions_count") or 0,
-        "reply_count": payload.get("comments_count") or 0,
-        "repost_count": payload.get("shares_count") or 0,
+        "like_count": _facebook_count(payload, "reactions_count"),
+        "reply_count": _facebook_count(payload, "comments_count"),
+        "repost_count": _facebook_count(payload, "shares_count"),
         "quote_count": 0,
         "reshare_count": 0,
         # Bài video có view_count từ Feedback.video_view_count (spider-hub extract_post, 12/11/2026); reel lấy từ tab

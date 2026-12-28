@@ -88,6 +88,34 @@ async def add_keyword(
     return keyword_id if inserted is not None else None
 
 
+async def any_or_disabled_keyword_id(movie_id: str, platform: str) -> str | None:
+    """Từ khoá chỉ để gắn bài vào phim: dùng một từ khoá sẵn có của phim trên nền tảng (ưu tiên đang bật); chưa có thì tạo
+    từ khoá TẮT mang tên phim, để không tự phát sinh việc tìm kiếm bằng tài khoản.
+
+    Args:
+        movie_id: Mã định danh phim.
+        platform: Nền tảng có dữ liệu cần xử lý.
+
+    Returns:
+        Id từ khoá, hoặc `None` khi phim đã ngừng theo dõi hay ghi lỗi.
+    """
+    existing = await d1_exec(
+        select(keywords.c.id)
+        .where(keywords.c.movie_id == movie_id, keywords.c.platform == platform)
+        .order_by(keywords.c.enabled.desc(), keywords.c.created_at)
+        .limit(1)
+    )
+
+    if existing:
+        return existing[0]["id"]
+    movie_rows = await d1_exec(select(movies.c.title).where(movies.c.id == movie_id, movies.c.enabled == 1))
+
+    if not movie_rows:
+        return None
+
+    return await add_keyword(movie_id, platform, str(movie_rows[0]["title"]), enabled=False)
+
+
 async def enable_keyword(keyword_id: str, enabled: bool) -> None:
     """Bật/tắt từ khoá theo id, không kiểm tra nền tảng (luồng tự dọn từ khoá)."""
     await d1_exec(update(keywords).where(keywords.c.id == keyword_id).values(enabled=1 if enabled else 0))
