@@ -187,15 +187,31 @@ _VI_RIME = (
     r"(?:ch|ng|nh|c|m|n|p|t)?"
 )
 _VI_SYLLABLE_RE = re.compile(rf"(?:{_VI_TEEN_ONSETS}|{_VI_ONSETS})?{_VI_RIME}")
-# Dùng cho hashtag: không nhận phụ âm đầu kiểu teen, vì chúng làm hashtag tiếng nước ngoài dễ tách được hơn.
-_VI_STANDARD_SYLLABLE_RE = re.compile(rf"(?:{_VI_ONSETS})?{_VI_RIME}")
+# Vần dùng cho hashtag, chặt hơn _VI_RIME: nguyên âm mở không nhận phụ âm cuối, mỗi vần chỉ nhận âm cuối đúng chính tả.
+_VI_HASHTAG_RIME = (
+    r"(?:ieu|yeu|oai|oay|oeo|uai|uay|uao|ueo|uoi|uou|uya|uyu|ai|ao|au|ay|eo|eu|ia|iu|oi|ui|uu|ue|y"
+    r"|(?:a|oa|e|oe)(?:ch|ng|nh|c|m|n|p|t)?"
+    r"|i(?:ch|nh|m|n|p|t)?"
+    r"|o(?:ng|c|m|n|p|t)?"
+    r"|oo(?:ng|c)"
+    r"|u(?:ng|c|m|n|p|t)?"
+    r"|uy(?:ch|nh|n|t)?"
+    r"|(?:ie|ye|uye|uo)(?:ng|c|m|n|p|t)"
+    r"|ua(?:ng|c|n|t)?)"
+)
+# Dùng cho hashtag: không nhận phụ âm đầu kiểu teen, vì chúng làm hashtag tiếng nước ngoài dễ tách được hơn. Nhóm 1 là phụ
+# âm đầu, nhóm 2 là vần.
+_VI_HASHTAG_SYLLABLE_RE = re.compile(rf"({_VI_ONSETS})?({_VI_HASHTAG_RIME})")
 
 # Hashtag được coi là tiếng Việt viết liền ("#quytuvuotgiau", "#AnMangXemHoanHao") khi tách được hết thành âm tiết từ 2 chữ
 # và có từ 3 âm tiết dài từ 3 chữ. Chặt như vậy vì hashtag tiếng Latinh rất dễ tách ("#pelicula", "#captainamerica"): đo
-# 29/12/2026, luật "từ 3 âm tiết bất kỳ" giữ lại 310 bài phim nước ngoài đã loại, luật này giữ lại 8.
+# 28/12/2026, luật "từ 3 âm tiết bất kỳ" giữ lại 310 bài phim nước ngoài đã loại, luật này giữ lại 8. Thêm luật chính tả
+# chặt hơn (_is_vi_hashtag_syllable) và phải có ít nhất một âm tiết từ 4 chữ trong cả hashtag (đo 28/12/2026: cả 58/58 bài
+# YouTube Avengers nước ngoài bị lọt nay bị loại, số bài tiếng Việt bị loại nhầm không đổi: 2/3.886).
 _VI_HASHTAG_MIN_LONG_SYLLABLES = 3
 _VI_SYLLABLE_MIN_LETTERS = 2
 _VI_SYLLABLE_LONG_LETTERS = 3
+_VI_HASHTAG_REQUIRED_SYLLABLE_LETTERS = 4
 _VI_SYLLABLE_MAX_LETTERS = 7
 
 # Mặt cười kiểu Việt từ 2 dấu ngoặc trở lên ("=))", ":)))"); một dấu ("=)", ":)") thì tiếng nào cũng dùng.
@@ -305,39 +321,93 @@ def _split_hashtag(tag: str) -> list[str]:
     return [part for part in parts if part]
 
 
-def _count_long_syllables(word: str) -> int | None:
-    """Số âm tiết dài (từ 3 chữ) nhiều nhất trong các cách tách hết `word` thành âm tiết tiếng Việt từ 2 chữ; None khi
-    không tách được.
+def _is_vi_hashtag_syllable(part: str) -> bool:
+    """Chuỗi (đã bỏ dấu, viết thường) có phải một âm tiết đúng chính tả tiếng Việt không, dùng riêng cho hashtag.
+
+    Args:
+        part: Chuỗi chữ cần kiểm tra.
+    """
+    match = _VI_HASHTAG_SYLLABLE_RE.fullmatch(part)
+
+    if match is None:
+        return False
+
+    onset = match.group(1) or ""
+    rime = match.group(2)
+    is_front = rime[0] in "eiy"
+
+    # Trước e, i, y phải viết "nghe", "ghe", không viết "nge", "ge" (trừ vần bắt đầu bằng "ia", như "gia").
+    if onset in ("ng", "g") and is_front and not rime.startswith("ia"):
+        return False
+
+    if onset in ("ngh", "gh") and not is_front:
+        return False
+
+    if onset == "c" and is_front:
+        return False
+
+    if onset == "k" and not is_front:
+        return False
+
+    # "iên" không đứng một mình, phải viết "yên".
+    if rime.startswith("ie") and not onset:
+        return False
+
+    if rime.startswith("ye") and onset not in ("", "qu"):
+        return False
+
+    # Vần "y" đứng một mình chỉ đi sau một số phụ âm đầu.
+    if rime == "y":
+        return onset in ("", "h", "k", "l", "m", "s", "t", "v", "qu")
+
+    return True
+
+
+def _count_long_syllables(word: str) -> tuple[int, bool] | None:
+    """Tách hết `word` thành âm tiết tiếng Việt từ 2 chữ, trả về (số âm tiết dài từ 3 chữ, có âm tiết từ 4 chữ hay không);
+    None khi không tách được. Trong các cách tách, ưu tiên cách có âm tiết từ 4 chữ, rồi đến nhiều âm tiết dài nhất.
 
     Args:
         word: Chuỗi chữ đã bỏ dấu, viết thường.
     """
-    best: list[int | None] = [None] * (len(word) + 1)
-    best[0] = 0
+    # Mỗi phần tử là (có âm tiết từ 4 chữ, số âm tiết dài) để so sánh tuple đúng thứ tự ưu tiên.
+    best: list[tuple[bool, int] | None] = [None] * (len(word) + 1)
+    best[0] = (False, 0)
 
     for start in range(len(word)):
-        count = best[start]
+        current = best[start]
 
-        if count is None:
+        if current is None:
             continue
 
         last = min(len(word), start + _VI_SYLLABLE_MAX_LETTERS)
 
         for end in range(start + _VI_SYLLABLE_MIN_LETTERS, last + 1):
-            if _VI_STANDARD_SYLLABLE_RE.fullmatch(word[start:end]) is None:
+            if not _is_vi_hashtag_syllable(word[start:end]):
                 continue
 
-            total = count
+            has_required, long_count = current
 
             if end - start >= _VI_SYLLABLE_LONG_LETTERS:
-                total += 1
+                long_count += 1
 
+            if end - start >= _VI_HASHTAG_REQUIRED_SYLLABLE_LETTERS:
+                has_required = True
+
+            candidate = (has_required, long_count)
             previous = best[end]
 
-            if previous is None or total > previous:
-                best[end] = total
+            if previous is None or candidate > previous:
+                best[end] = candidate
 
-    return best[len(word)]
+    result = best[len(word)]
+
+    if result is None:
+        return None
+
+    has_required, long_count = result
+
+    return long_count, has_required
 
 
 def _is_vi_hashtag(tag: str) -> bool:
@@ -347,6 +417,7 @@ def _is_vi_hashtag(tag: str) -> bool:
         tag: Nội dung hashtag.
     """
     long_syllables = 0
+    has_required_syllable = False
 
     for part in _split_hashtag(tag):
         folded = _ascii_fold(part)
@@ -355,14 +426,18 @@ def _is_vi_hashtag(tag: str) -> bool:
         if len(folded) != len(part):
             return False
 
-        count = _count_long_syllables(folded)
+        counted = _count_long_syllables(folded)
 
-        if count is None:
+        if counted is None:
             return False
 
-        long_syllables += count
+        long_count, has_required = counted
+        long_syllables += long_count
 
-    return long_syllables >= _VI_HASHTAG_MIN_LONG_SYLLABLES
+        if has_required:
+            has_required_syllable = True
+
+    return has_required_syllable and long_syllables >= _VI_HASHTAG_MIN_LONG_SYLLABLES
 
 
 def _has_vi_hashtag_or_emoticon(text: str | None) -> bool:

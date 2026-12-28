@@ -35,7 +35,7 @@ def test_foreign_posts_are_flagged(text: str) -> None:
     [
         "Phim hay qua di xem di moi nguoi oi #memin",  # tiếng Việt không dấu
         "𝐞𝐛𝐞́ 🍓 𝟖 𝐭𝐮𝐨̂̉𝐢 𝐜𝐮̉𝐚 𝐭𝐮𝐢 𝐯𝐚̀𝐨 𝐯𝐚𝐢 𝐇𝐨𝐚̀𝐧𝐠 𝐇𝐚̣̂𝐮",  # tiếng Việt bằng Unicode trang trí
-        # Caption tiếng Anh kèm hashtag tên phim Việt viết liền: là bài của người Việt (29/12/2026).
+        # Caption tiếng Anh kèm hashtag tên phim Việt viết liền: là bài của người Việt (28/12/2026).
         "One more time for cinetourrr😭 “ a memory to keep “ ❤️ #nghihesonghihuu",
         "#memin #fyp",  # chỉ có hashtag: không có phán quyết nếu không có ngôn ngữ của nền tảng
         "Pass vé ngày mai 100k 2 vé PHIM TRẠI BUÔN NGƯỜIIIII 22H30",

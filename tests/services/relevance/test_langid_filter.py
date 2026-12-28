@@ -277,7 +277,7 @@ def test_teen_code_texts_are_kept(text):
     assert foreign_language_reason(text) is None
 
 
-# Trích ba bài prod (29/12/2026): mô tả YouTube dài của phim nước ngoài lọt vì đúng một từ trùng tiếng Việt.
+# Trích ba bài prod (28/12/2026): mô tả YouTube dài của phim nước ngoài lọt vì đúng một từ trùng tiếng Việt.
 _LONG_ENGLISH = (
     "Avengers: Doomsday is one of the most anticipated Marvel movies, and today we're discussing the latest opening scene "
     "leaks, rumored post-credit scene, Doctor Doom theories, and major connections. Could the opening scene reveal the "
@@ -348,7 +348,17 @@ def test_vietnamese_hashtags_and_emoticons_are_kept(text, language):
     assert foreign_film_reason(text, language) is None
 
 
-@pytest.mark.parametrize("tag", ["AnMangXemHoanHao", "quytuvuotgiau", "traibuonnguoi", "hoanghaucuoicung"])
+@pytest.mark.parametrize(
+    "tag",
+    [
+        "AnMangXemHoanHao",
+        "quytuvuotgiau",
+        "traibuonnguoi",
+        "hoanghaucuoicung",
+        "nghihesonghihuu",
+        "chuyencuanhatoi",
+    ],
+)
 def test_run_together_vietnamese_hashtags_are_recognised(tag):
     assert _is_vi_hashtag(tag)
 
@@ -364,6 +374,16 @@ def test_run_together_vietnamese_hashtags_are_recognised(tag):
         "IronMan",
         "jumanjimovie",
         "banana",
+        "thorodinson",
+        "trendingedit",
+        "upcomingmovie",
+        "anthonymackie",
+        "trendingvideo",
+        "channingtatum",
+        "TheComicCut",
+        "Santhanam",
+        "thesentry",
+        "entretenimiento",
         "ธี่หยด",
         "",
     ],
@@ -374,6 +394,12 @@ def test_foreign_hashtags_are_not_vietnamese(tag):
 
 def test_foreign_film_foreign_hashtags_are_still_dropped():
     assert foreign_film_reason("#avengersdoomsday #marvel") == "foreign_film_no_vietnamese_signal"
+
+
+def test_foreign_film_english_youtube_post_with_splittable_hashtag_is_dropped():
+    text = "Thor vs Loki S2  Tags: #marvel #mcu #thorodinson #avengersdoomsday"
+
+    assert foreign_film_reason(text) == "foreign_film_no_vietnamese_signal"
 
 
 def test_single_parenthesis_smiley_is_not_vietnamese():
