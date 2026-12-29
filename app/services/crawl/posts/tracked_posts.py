@@ -19,7 +19,7 @@ nhập từ link Google Sheet, xem cinemark api/lib/trackedPosts.ts).
 - Threads / group / trang cá nhân / YouTube: chưa cào (nhập số tay trên trang).
 
 Ingest ép gán bài khớp danh sách theo dõi vào phim (tracked_keyword_for) - bỏ cổng tên phim/liên quan, vì người dùng đã
-xác nhận đây là bài booking của phim. Theo dõi tới TRACK_DAYS_AFTER_RELEASE ngày sau công chiếu hoặc tới khi bấm dừng.
+xác nhận đây là bài booking của phim. Theo dõi tới TRACK_DAYS_AFTER_RELEASE ngày sau công chiếu, tới khi bấm dừng, hoặc khi phim bị tắt (movies.enabled = 0).
 """
 
 from __future__ import annotations
@@ -91,11 +91,13 @@ def is_running() -> bool:
 
 
 async def _active_rows() -> list[dict[str, Any]]:
+    """Dòng còn theo dõi: status active, phim đang bật trong bộ lọc phim và chưa quá TRACK_DAYS_AFTER_RELEASE ngày.
+    Phim bị tắt thì ngừng cả cào lại lẫn gán bài ở ingest, dữ liệu theo dõi giữ nguyên."""
     try:
         rows = await d1_exec(
             select(tracked, movies.c.title.label("movie_title"), movies.c.released_at)
             .select_from(tracked.join(movies, movies.c.id == tracked.c.movie_id))
-            .where(tracked.c.status == "active"),
+            .where(tracked.c.status == "active", movies.c.enabled == 1),
             quiet=True,
         )
     except Exception as exc:  # noqa: BLE001 - bảng chưa có (chưa ai nhập sheet) hoặc D1 lỗi: bỏ lượt này, lượt sau thử lại
@@ -513,8 +515,12 @@ async def run_refresh(*, daily: bool = True) -> dict[str, Any]:
         queued_at = datetime.now(tz=UTC).isoformat(timespec="seconds")
 
         if rows and daily and not deferred:
+            enabled_movie_ids = select(movies.c.id).where(movies.c.enabled == 1)
             await d1_exec(
-                update(tracked).where(tracked.c.status == "active").values(last_queued_at=queued_at), quiet=True
+                update(tracked)
+                .where(tracked.c.status == "active", tracked.c.movie_id.in_(enabled_movie_ids))
+                .values(last_queued_at=queued_at),
+                quiet=True,
             )
         elif rows:
             # Lượt trong ngày hoặc có dòng chưa xếp được thì ghi theo id: các dòng còn lại không được xếp.
