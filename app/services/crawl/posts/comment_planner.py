@@ -62,6 +62,9 @@ REFRESH_EVERY_BY_PLATFORM = {
 # Số comment nền tảng báo phải tăng ít nhất chừng này (tuyệt đối hoặc tỷ lệ) mới đáng quét lại.
 MIN_NEW_REPLIES = 5
 MIN_NEW_REPLIES_RATIO = 0.1
+# Ngưỡng số reply tối thiểu riêng của Threads (thấp hơn comments_min_count): bài Threads ít reply hơn hẳn và số reply chỉ
+# được cập nhật khi tìm kiếm gặp lại bài, giữ ngưỡng chung thì gần như không bài nào được cào (29/12/2026).
+THREADS_MIN_COMMENTS = 3
 # reply_count của bài chỉ được cập nhật khi lượt crawl BÀI tìm lại đúng bài đó (lượt crawl comment không cập nhật nó),
 # nên không thể chỉ dựa vào nó: bài dưới YOUNG_POST_AGE thì cứ YOUNG_REFRESH_EVERY (theo nền tảng) lại quét lại dù reply_count chưa đổi.
 YOUNG_POST_AGE = timedelta(hours=24)
@@ -174,6 +177,19 @@ def enough_comments(rows: list[dict[str, Any]], min_count: int) -> list[dict[str
     floor = max(1, int(min_count))
 
     return [row for row in rows if _num(row.get("reply_count")) >= floor]
+
+
+def min_comments_for(platform: str, setting: int) -> int:
+    """Số bình luận tối thiểu để một bài được xếp cào theo nền tảng.
+
+    Args:
+        platform: Nền tảng có dữ liệu cần xử lý.
+        setting: Giá trị comments_min_count trên dashboard.
+    """
+    if platform == "threads":
+        return min(int(setting), THREADS_MIN_COMMENTS)
+
+    return int(setting)
 
 
 def velocity(row: dict[str, Any], now: datetime) -> float:
@@ -484,7 +500,8 @@ async def run_comment_round(platform: str, *, hot_per_movie: int, with_sample: b
     """Một lượt mỗi giờ cho một nền tảng: lớp bài nóng, và lớp mẫu nếu `with_sample`. Trả về thống kê."""
     now = datetime.now(tz=UTC)
     loaded = await _candidates(platform, VALUE_WINDOW, now)
-    all_rows = enough_comments(loaded, int(await crawl_setting("comments_min_count")))
+    min_count = min_comments_for(platform, int(await crawl_setting("comments_min_count")))
+    all_rows = enough_comments(loaded, min_count)
     week_rows = [row for row in all_rows if not queued_recently(row, now)]
     scores: dict[str, int] = {}
 

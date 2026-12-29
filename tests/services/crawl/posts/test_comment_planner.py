@@ -152,6 +152,18 @@ def test_posts_with_fewer_than_min_comments_are_skipped():
     assert cp.enough_comments([_post(5, replies=None)], 10) == []
 
 
+def test_threads_uses_lower_min_comments_than_other_platforms():
+    rows = [_post(1, replies=2), _post(2, replies=3), _post(3, replies=10)]
+
+    threads = cp.enough_comments(rows, cp.min_comments_for("threads", 10))
+    facebook = cp.enough_comments(rows, cp.min_comments_for("facebook", 10))
+
+    assert [r["id"] for r in threads] == ["p2", "p3"]
+    assert [r["id"] for r in facebook] == ["p3"]
+    assert cp.min_comments_for("threads", 1) == 1
+    assert cp.min_comments_for("tiktok", 10) == cp.min_comments_for("youtube", 10) == 10
+
+
 def _crawled(hours: float) -> str:
     return (NOW - timedelta(hours=hours)).isoformat()
 
