@@ -1,10 +1,11 @@
 [Unit]
-Description=Run cinemark-aspects every 3 hours
+Description=Run cinemark-aspects every 30 minutes
 
 [Timer]
-# every 3 hours at :50 (ViSoBERT sentiment :20, cover images :40), up to 5 min jitter; runs a missed slot after a reboot
-OnCalendar=*-*-* 00/3:50:00
-RandomizedDelaySec=300
+# every 30 minutes at :05 and :35 (29/12/2026, was every 3 hours), up to 2 min jitter; a run still going makes systemd skip the
+# next slot (oneshot), so runs never overlap; runs a missed slot after a reboot
+OnCalendar=*-*-* *:05/30:00
+RandomizedDelaySec=120
 Persistent=true
 
 [Install]

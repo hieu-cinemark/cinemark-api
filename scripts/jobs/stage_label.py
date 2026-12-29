@@ -13,7 +13,7 @@ models/visobert-stage (scripts/ml/stage_finetune.py), 2026-11-09. Thay nhãn c�
 
     python -m scripts.jobs.stage_label --movie-id <id> --dry-run
     python -m scripts.jobs.stage_label --movie-id <id>
-    python -m scripts.jobs.stage_label --days 0.25              # timer: bình luận 6 giờ qua
+    python -m scripts.jobs.stage_label --days 3                 # timer (mỗi 30 phút): bình luận 3 ngày qua chưa xét
     python -m scripts.jobs.stage_label --days 10                # bù khoảng trống
     python -m scripts.jobs.stage_label --days 14 --relabel --dry-run   # model mới gán đè nhãn model cũ (stage_source='model')
 

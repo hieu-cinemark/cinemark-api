@@ -12,7 +12,7 @@ Cần torch + transformers (requirements-ml.txt) và thư mục model ở models
 
 Cách dùng:
     python -m scripts.jobs.aspect_label --dry-run --limit 50     # in thử, không ghi
-    python -m scripts.jobs.aspect_label --days 0.25              # comment thu trong 6 giờ qua (timer)
+    python -m scripts.jobs.aspect_label --days 3 --reprocess-ai  # timer (mỗi 30 phút): comment 3 ngày qua chưa qua model
     python -m scripts.jobs.aspect_label --table posts --days 30  # nội dung bài liên quan tới phim
     python -m scripts.jobs.aspect_label --days 30 --reprocess-ai  # cả comment mang nhãn AI cũ hoặc [] chưa qua model
     python -m scripts.jobs.aspect_label --days 30 --relabel-model # gán lại cả dòng model cũ đã gán (sau khi thay model)

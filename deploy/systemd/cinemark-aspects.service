@@ -1,5 +1,5 @@
 [Unit]
-Description=cinemark-api comment labelling with local ViSoBERT models: aspects (Review Angles, khía cạnh kéo/dìm) and audience stage (hóng / đã xem), comments of the last few hours
+Description=cinemark-api comment labelling with local ViSoBERT models: aspects (Review Angles, khía cạnh kéo/dìm) and audience stage (hóng / đã xem), unlabelled comments of the last 3 days
 After=network-online.target
 Wants=network-online.target
 
@@ -11,9 +11,11 @@ EnvironmentFile=/opt/cinemark-api/.env
 Environment=OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 TOKENIZERS_PARALLELISM=false
 # --reprocess-ai: pipeline cảm xúc (ViSoBERT) ghi sẵn aspects = [] cho bình luận mới, chế độ mặc định (aspects IS NULL) bỏ qua
 # hết - đo 16/11/2026: 56 nghìn / 99 nghìn bình luận 10 ngày qua mang [] mà chưa qua model.
-ExecStart=/opt/cinemark-api/.venv/bin/python -m scripts.jobs.aspect_label --days 0.25 --batch-size 32 --reprocess-ai
+# --days 3 (29/12/2026): timer chạy mỗi 30 phút và chỉ chọn dòng chưa qua model (aspects_source / stage_source), nên cửa sổ
+# rộng không tốn thêm; bình luận về dồn một lúc (vd. Omar lấy 3.600 bình luận) hay lượt bị lỡ vẫn được gán ở lượt sau thay vì bị bỏ sót.
+ExecStart=/opt/cinemark-api/.venv/bin/python -m scripts.jobs.aspect_label --days 3 --batch-size 32 --reprocess-ai
 # Giai đoạn khán giả (16/11/2026): trước đó chỉ chạy tay theo phim nên bình luận mới đều mang "khac".
-ExecStart=/opt/cinemark-api/.venv/bin/python -m scripts.jobs.stage_label --days 0.25 --batch-size 32
+ExecStart=/opt/cinemark-api/.venv/bin/python -m scripts.jobs.stage_label --days 3 --batch-size 32
 User=app
 Group=app
 Nice=10
