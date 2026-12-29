@@ -18,8 +18,9 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from app.clients.databases.d1 import D1_DATABASES, d1_query, get_database_size
+from app.clients.databases.d1 import D1_DATABASES, d1_query, database_configured, get_database_size
 from app.clients.databases.lake import lake_configured, put_object
+from app.clients.utils.telegram import send_telegram_message
 from app.core.logging import get_logger
 from app.core.time import vn_day
 
@@ -27,6 +28,36 @@ logger = get_logger(__name__)
 
 _PAGE_SIZE = 2000
 _SCRAPER_INCREMENTAL_TABLES = ("posts", "comments")
+# Số giây chờ trước mỗi lần thử lại một câu đọc D1 bị lỗi.
+_RETRY_DELAYS = (2.0, 5.0, 15.0)
+
+
+class BackupQueryError(Exception):
+    """D1 vẫn không trả lời sau khi đã thử lại: dữ liệu đang đọc dở không được coi là đủ."""
+
+
+async def _query_with_retry(sql: str, params: list[Any] | None = None, *, database: str) -> list[dict[str, Any]]:
+    """d1_query trả None khi lỗi (khác [] là hết dòng): thử lại theo _RETRY_DELAYS, hết lượt thì raise BackupQueryError.
+
+    Args:
+        sql: Câu lệnh SQL chỉ đọc.
+        params: Các tham số kèm theo.
+        database: Tên cơ sở dữ liệu đích.
+    """
+    attempt = 0
+
+    while True:
+        rows = await d1_query(sql, params=params, database=database, timeout=30.0)
+
+        if rows is not None:
+            return rows
+
+        if attempt >= len(_RETRY_DELAYS):
+            raise BackupQueryError(f"D1 query failed after {attempt + 1} attempts on database {database}")
+        delay = _RETRY_DELAYS[attempt]
+        attempt += 1
+        logger.warning("d1_backup_page_retry", database=database, attempt=attempt, sleep_seconds=delay)
+        await asyncio.sleep(delay)
 
 
 def _gzip_ndjson(rows: list[dict[str, Any]]) -> bytes:
@@ -41,14 +72,41 @@ async def _list_user_tables(database: str) -> list[str]:
     Args:
         database: Tên cơ sở dữ liệu đích.
     """
-    rows = await d1_query(
+    rows = await _query_with_retry(
         "SELECT name FROM sqlite_master WHERE type = 'table' "
         "AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' ORDER BY name",
         database=database,
     )
-    if not rows:
-        return []
     return [str(row["name"]) for row in rows if row.get("name")]
+
+
+async def _key_columns(database: str, table: str) -> list[str]:
+    """Cột khoá dùng để phân trang của bảng: rỗng là bảng thường (phân trang theo rowid), bảng WITHOUT ROWID thì trả các cột
+    khoá chính theo đúng thứ tự khai báo.
+
+    Args:
+        database: Tên cơ sở dữ liệu đích.
+        table: Tên bảng.
+    """
+    rows = await _query_with_retry(
+        "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?",
+        params=[table],
+        database=database,
+    )
+    create_sql = ""
+
+    if rows:
+        create_sql = str(rows[0].get("sql") or "")
+    # Tuỳ chọn WITHOUT ROWID nằm sau dấu ")" cuối cùng của CREATE TABLE.
+    table_options = create_sql[create_sql.rfind(")") + 1 :].upper().split()
+
+    if "WITHOUT" not in table_options:
+        return []
+    columns = await _query_with_retry(f'PRAGMA table_info("{table}")', database=database)
+    primary_key = [column for column in columns if column.get("pk")]
+    primary_key.sort(key=lambda column: column["pk"])
+
+    return [str(column["name"]) for column in primary_key]
 
 
 async def _export_table_rows(
@@ -57,24 +115,80 @@ async def _export_table_rows(
     *,
     since_iso: str | None = None,
 ) -> list[dict[str, Any]]:
-    """Xuất `table_rows`."""
+    """Xuất `table_rows`.
+
+    Phân trang theo khoá (keyset), không dùng OFFSET: OFFSET đọc lại mọi dòng phía trước ở mỗi trang, D1 tính tiền theo dòng đọc.
+    Bảng xuất tăng dần đi theo index scraped_at (mới trước, cũ sau), khoá của bảng chỉ để tách các dòng trùng scraped_at.
+
+    Args:
+        database: Tên cơ sở dữ liệu đích.
+        table: Tên bảng.
+        since_iso: Chỉ lấy dòng có scraped_at từ mốc này; None là lấy cả bảng.
+    """
+    primary_key = await _key_columns(database, table)
+
+    if primary_key:
+        select_columns = "*"
+        key_sql = ", ".join(f'"{column}"' for column in primary_key)
+        key_fields = primary_key
+    else:
+        select_columns = "rowid AS _backup_rowid, *"
+        key_sql = "rowid"
+        key_fields = ["_backup_rowid"]
+    marks = ", ".join("?" for _ in key_fields)
+
+    if len(key_fields) > 1:
+        after_key = f"({key_sql}) > ({marks})"
+    else:
+        after_key = f"{key_sql} > {marks}"
+    order_by = key_sql
+
+    if since_iso is not None:
+        order_by = f"scraped_at DESC, {key_sql}"
+
     all_rows: list[dict[str, Any]] = []
-    offset = 0
-    where = " WHERE scraped_at >= ?" if since_iso is not None else ""
+    last_key: list[Any] | None = None
+    last_scraped_at: str | None = None
+
     while True:
-        params: list[Any] = [since_iso, _PAGE_SIZE, offset] if since_iso is not None else [_PAGE_SIZE, offset]
-        batch = await d1_query(
-            f'SELECT * FROM "{table}"{where} LIMIT ? OFFSET ?',
-            params=params,
+        conditions: list[str] = []
+        params: list[Any] = []
+
+        if since_iso is not None:
+            conditions.append("scraped_at >= ?")
+            params.append(since_iso)
+
+        if last_key is not None:
+            if since_iso is not None:
+                # Chặn trên bằng scraped_at của dòng cuối để trang sau bắt đầu đúng chỗ đó trong index.
+                conditions.append(f"scraped_at <= ? AND (scraped_at < ? OR {after_key})")
+                params.extend([last_scraped_at, last_scraped_at])
+            else:
+                conditions.append(after_key)
+            params.extend(last_key)
+        where = ""
+
+        if conditions:
+            where = " WHERE " + " AND ".join(conditions)
+        params.append(_PAGE_SIZE)
+        batch = await _query_with_retry(
+            f'SELECT {select_columns} FROM "{table}"{where} ORDER BY {order_by} LIMIT ?',
+            params,
             database=database,
-            timeout=30.0,
         )
+
         if not batch:
             break
+        last_key = [batch[-1].get(field) for field in key_fields]
+        last_scraped_at = batch[-1].get("scraped_at")
+
+        for row in batch:
+            row.pop("_backup_rowid", None)
         all_rows.extend(batch)
+
         if len(batch) < _PAGE_SIZE:
             break
-        offset += _PAGE_SIZE
+
     return all_rows
 
 
@@ -115,10 +229,21 @@ async def backup_database(
 
     prefix = f"backups/d1/{mode}/{database}/{day}"
     manifest_tables: dict[str, dict[str, Any]] = {}
+    failed_tables: list[str] = []
     total_rows = 0
 
     for table, table_since in tables:
-        rows = await _export_table_rows(database, table, since_iso=table_since)
+        try:
+            rows = await _export_table_rows(database, table, since_iso=table_since)
+        except BackupQueryError as exc:
+            # Không ghi file cụt: chỉ đánh dấu bảng lỗi trong manifest rồi làm tiếp bảng khác.
+            logger.error("d1_backup_table_failed", database=database, table=table, error=exc)
+            failed_tables.append(table)
+            manifest_tables[table] = {
+                "status": "failed",
+                "since": table_since,
+            }
+            continue
         compressed = _gzip_ndjson(rows)
         sha256 = hashlib.sha256(compressed).hexdigest()
         total_rows += len(rows)
@@ -143,6 +268,7 @@ async def backup_database(
         "created_at": datetime.now(tz=UTC).isoformat(),
         "database_size_bytes": size_bytes,
         "total_rows": total_rows,
+        "failed_tables": failed_tables,
         "tables": manifest_tables,
     }
     if not dry_run:
@@ -173,7 +299,7 @@ async def run_backup(
     dry_run: bool = False,
     local_dir: Path | None = None,
 ) -> list[dict[str, Any]]:
-    """Chạy `backup`."""
+    """Chạy `backup`. DB hoặc bảng nào lỗi thì có trong `failed_tables` của kết quả và được báo qua Telegram."""
     now = datetime.now(tz=UTC)
     day = vn_day(now)
     since_iso = (now - timedelta(days=since_days)).isoformat()
@@ -185,6 +311,11 @@ async def run_backup(
 
     results: list[dict[str, Any]] = []
     for target in targets:
+        # DB chưa cấu hình (thiếu database_id) thì bỏ qua như trước, không coi là lỗi sao lưu.
+        if not database_configured(target):
+            logger.info("d1_backup_skipped", database=target)
+            continue
+
         try:
             results.append(
                 await backup_database(
@@ -197,7 +328,24 @@ async def run_backup(
             )
         except Exception as exc:  # noqa: BLE001 - một DB lỗi không chặn các DB còn lại
             logger.error("d1_backup_failed", database=target, error=exc)
+            results.append({"database": target, "failed_tables": ["*"]})
+    failures = _failed_names(results)
+
+    if failures and not dry_run:
+        await send_telegram_message(f"Sao lưu D1 ngày {day} thất bại: {', '.join(failures)}")
+
     return results
+
+
+def _failed_names(results: list[dict[str, Any]]) -> list[str]:
+    """Danh sách "database.bảng" bị lỗi trong một lượt ("database.*" là lỗi cả database)."""
+    names: list[str] = []
+
+    for result in results:
+        for table in result.get("failed_tables") or []:
+            names.append(f"{result['database']}.{table}")
+
+    return names
 
 
 def main() -> int:
@@ -211,7 +359,7 @@ def main() -> int:
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
 
-    asyncio.run(
+    results = asyncio.run(
         run_backup(
             db=args.db,
             since_days=max(1, args.since_days),
@@ -219,6 +367,10 @@ def main() -> int:
             local_dir=args.local_dir,
         )
     )
+
+    if _failed_names(results):
+        return 1
+
     return 0
 
 

@@ -140,6 +140,15 @@ def _database_id(database: str) -> str | None:
     }.get(database)
 
 
+def database_configured(database: str) -> bool:
+    """Database D1 này đã có `database_id` trong cấu hình chưa (chưa có thì mọi truy vấn tới nó trả None).
+
+    Args:
+        database: Tên cơ sở dữ liệu đích.
+    """
+    return bool(_database_id(database))
+
+
 def _configured() -> bool:
     if settings.db_mode == "local":
         return Path(settings.local_db_path).exists()

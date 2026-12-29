@@ -217,6 +217,9 @@ MESSAGES: dict[str, str] = {
     # D1
     "d1_backup_done": "D1: sao lưu hoàn tất",
     "d1_backup_failed": "D1: sao lưu thất bại",
+    "d1_backup_page_retry": "D1: đọc trang sao lưu lỗi, chờ rồi thử lại",
+    "d1_backup_skipped": "D1: bỏ qua sao lưu database chưa cấu hình",
+    "d1_backup_table_failed": "D1: sao lưu một bảng thất bại",
     "d1_post_engagement_update_failed": "D1: cập nhật tương tác bài thất bại",
     "d1_post_insert_failed": "D1: thêm bài thất bại",
     "d1_post_update_failed": "D1: cập nhật bài thất bại",
