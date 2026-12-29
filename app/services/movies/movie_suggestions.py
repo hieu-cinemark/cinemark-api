@@ -5,8 +5,8 @@ Luồng một lượt (`run_once`):
 1. Lịch chiếu TMDB (discover, region VN) trong [hôm nay - past_days, hôm nay + future_days].
 2. Phim mới hoặc dữ liệu TMDB đã quá 7 ngày thì gọi chi tiết (đạo diễn, diễn viên, độ tuổi, trailer...), tối đa `tmdb_cap`
    phim mỗi lượt; phim còn lại giữ dữ liệu chi tiết cũ trong D1.
-3. Ghép với phim đang theo dõi theo tên (không dấu) + ngày chiếu lệch tối đa 45 ngày: điền trường trống, ghi chỗ lệch vào
-   conflicts_json. KHÔNG ghi đè giá trị có sẵn.
+3. Ghép với phim đang theo dõi theo tên (tên chính / tên khác, không phân biệt hoa thường; nhiều phim trùng thì lấy ngày
+   chiếu gần nhất): điền trường trống, ghi chỗ lệch vào conflicts_json. KHÔNG ghi đè giá trị có sẵn.
 4. Upsert gợi ý; trạng thái dismissed / followed không bao giờ bị đổi lại.
 
 Nhà phát hành luôn để trống: TMDB không có nhà phát hành tại Việt Nam, không đoán.

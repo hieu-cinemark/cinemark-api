@@ -1,5 +1,7 @@
 """Ghép gợi ý với phim đang theo dõi (1-1, không ghép nhầm phần 2 / bản làm lại), điền chỗ trống, ghi chỗ lệch."""
 
+import unicodedata
+
 from app.services.movies import tracked_match as match
 
 
@@ -19,61 +21,36 @@ def matched_ids(suggestions, tracked):
     return {sid: m["id"] for sid, m in match.match_run(suggestions, tracked).items()}
 
 
-def test_match_by_title_without_accents_slug_and_original_title():
+def test_match_by_title_or_original_title_ignoring_case_spaces_and_unicode_form():
     s = [suggestion("s1", "Mẹ Mìn", original="Kidnapper")]
     assert matched_ids(s, [movie()]) == {"s1": "m1"}
-    assert matched_ids(s, [movie(title="Phim khác", slug="me-min")]) == {"s1": "m1"}
-    assert matched_ids(s, [movie(title="ME MIN")]) == {"s1": "m1"}
-    assert matched_ids(s, [movie(title="Kidnapper", slug="kidnapper")]) == {"s1": "m1"}
-    assert matched_ids(s, [movie(title="Đất Rừng", slug="dat-rung")]) == {}
+    assert matched_ids(s, [movie(title="  MẸ   MÌN ")]) == {"s1": "m1"}
+    assert matched_ids(s, [movie(title=unicodedata.normalize("NFD", "Mẹ Mìn"))]) == {"s1": "m1"}
+    assert matched_ids(s, [movie(title="kidnapper")]) == {"s1": "m1"}
 
 
-def test_date_window_is_45_days():
+def test_no_accent_stripping_slug_or_fuzzy_matching():
     s = [suggestion("s1", "Mẹ Mìn")]
-    assert matched_ids(s, [movie(released_at="2027-02-08")]) == {"s1": "m1"}
-    assert matched_ids(s, [movie(released_at="2027-02-09")]) == {}
-    assert matched_ids(s, [movie(released_at="2026-11-10")]) == {"s1": "m1"}
-    assert matched_ids(s, [movie(released_at="2026-11-09")]) == {}
+    assert matched_ids(s, [movie(title="Me Min")]) == {}
+    assert matched_ids(s, [movie(title="Phim khác", slug="mẹ mìn")]) == {}
+    assert matched_ids(s, [movie(title="Mẹ Mìn (Kidnapper)")]) == {}
+    assert matched_ids(s, [movie(title="Mẹ Mìn 2")]) == {}
 
 
-def test_sequel_does_not_match_original():
-    tracked = [movie(title="Kẻ Trộm Mặt Trăng", slug="ke-trom-mat-trang")]
-    assert matched_ids([suggestion("s2", "Kẻ Trộm Mặt Trăng (Phần 2)")], tracked) == {}
-    assert matched_ids([suggestion("s2", "Kẻ Trộm Mặt Trăng 2")], tracked) == {}
-    assert matched_ids([suggestion("s2", "Kẻ Trộm Mặt Trăng II")], tracked) == {}
-    sequel = [movie(title="Kẻ Trộm Mặt Trăng 2", slug="ke-trom-mat-trang-2")]
-    assert matched_ids([suggestion("s1", "Kẻ Trộm Mặt Trăng")], sequel) == {}
-    assert matched_ids([suggestion("s2", "Kẻ Trộm Mặt Trăng (Phần 2)")], sequel) == {}
-    assert matched_ids([suggestion("s2", "Kẻ Trộm Mặt Trăng 2")], sequel) == {"s2": "m1"}
-
-
-def test_remake_with_same_title_years_apart_does_not_match():
-    assert matched_ids([suggestion("s1", "Mẹ Mìn", day="2026-12-25")], [movie(released_at="2019-06-01")]) == {}
-
-
-def test_missing_date_matches_only_when_vietnamese_title_is_unique():
+def test_date_is_only_a_tiebreak_never_a_rejection():
+    s = [suggestion("s1", "Mẹ Mìn")]
+    assert matched_ids(s, [movie(released_at="2019-06-01")]) == {"s1": "m1"}
+    assert matched_ids(s, [movie(released_at=None)]) == {"s1": "m1"}
     assert matched_ids([suggestion("s1", "Mẹ Mìn", day=None)], [movie()]) == {"s1": "m1"}
-    assert matched_ids([suggestion("s1", "Mẹ Mìn")], [movie(released_at=None)]) == {"s1": "m1"}
-    # Hai gợi ý cùng tên trong lượt: không biết gắn cái nào.
-    two = [suggestion("s1", "Mẹ Mìn", day=None), suggestion("s2", "Mẹ Mìn", day="2019-01-01")]
-    assert matched_ids(two, [movie(released_at=None)]) == {}
-    # Hai phim theo dõi cùng khoá tên.
-    assert matched_ids([suggestion("s1", "Mẹ Mìn", day=None)], [movie("a"), movie("b", slug="me-min-2")]) == {}
-    # Khớp chỉ qua tên gốc (không phải tên Việt) mà thiếu ngày: không nhận.
-    assert (
-        matched_ids(
-            [suggestion("s1", "Tên Việt", original="Kidnapper", day=None)], [movie(title="Kidnapper", slug="k")]
-        )
-        == {}
-    )
+    tracked = [movie("old", released_at="2019-06-01"), movie("new", released_at="2027-03-01")]
+    assert matched_ids(s, tracked) == {"s1": "new"}
+    tracked = [movie("none", released_at=None), movie("dated", released_at="2019-06-01")]
+    assert matched_ids(s, tracked) == {"s1": "dated"}
 
 
-def test_short_generic_titles_need_dates_and_uniqueness():
-    tracked = [movie(title="Mẹ", slug="me", released_at="2026-12-20")]
-    assert matched_ids([suggestion("s1", "Mẹ", day="2026-12-25")], tracked) == {"s1": "m1"}
-    assert matched_ids([suggestion("s1", "Mẹ", day="2025-12-25")], tracked) == {}
-    ambiguous = [suggestion("s1", "Mẹ", day=None), suggestion("s2", "Mẹ", day=None)]
-    assert matched_ids(ambiguous, [movie(title="Mẹ", slug="me", released_at=None)]) == {}
+def test_ties_without_a_nearer_date_are_skipped():
+    s = [suggestion("s1", "Mẹ Mìn", day=None)]
+    assert matched_ids(s, [movie("a"), movie("b")]) == {}
 
 
 def test_one_movie_is_attached_to_at_most_one_suggestion_nearest_wins():
@@ -140,3 +117,12 @@ def test_conflicts_only_when_both_sides_have_different_values():
         "age_rating": {"current": "T16", "suggested": "T18"},
     }
     assert match.plan_conflicts(movie(), sug) == {}
+
+
+def test_match_by_movie_alias_and_bad_json_is_ignored():
+    s = [suggestion("s1", "Tên TMDB", original="Kidnapper")]
+    assert matched_ids(s, [movie(aliases='["Kidnapper"]')]) == {"s1": "m1"}
+    assert matched_ids(s, [movie(aliases='["TÊN TMDB"]')]) == {"s1": "m1"}
+
+    for bad in ("không phải json", '{"a": "Kidnapper"}', "[1, null]", None):
+        assert matched_ids(s, [movie(aliases=bad)]) == {}

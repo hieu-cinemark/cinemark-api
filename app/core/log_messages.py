@@ -187,7 +187,7 @@ MESSAGES: dict[str, str] = {
     "movie_suggestions_filled": "Gợi ý phim: đã tự điền các trường còn trống của một phim đang theo dõi",
     "movie_suggestions_finished": "Gợi ý phim: xong một lượt",
     "movie_suggestions_firing": "Đến giờ chạy gợi ý phim sắp chiếu",
-    "movie_suggestions_match_skipped": "Gợi ý phim: bỏ qua ghép vì hoà / tranh chấp hoặc thiếu ngày không đủ chắc chắn",
+    "movie_suggestions_match_skipped": "Gợi ý phim: bỏ qua ghép vì hoà / tranh chấp",
     "movie_suggestions_movie_failed": "Gợi ý phim: xử lý một phim lỗi, bỏ qua",
     "movie_suggestions_tmdb_failed": "Gợi ý phim: không lấy được chi tiết TMDB của một phim",
     "post_dropped_foreign_language": "Bỏ bài không phải tiếng Việt",

@@ -1,7 +1,7 @@
 """Ghép gợi ý phim với phim đang theo dõi (bảng movies), tự điền trường còn trống và ghi chỗ lệch.
 
 Toàn hàm thuần. Quy tắc cứng: KHÔNG BAO GIỜ ghi đè giá trị có sẵn của phim; chỗ khác nhau chỉ được ghi vào `conflicts`.
-Thà không ghép còn hơn ghép nhầm: phần 2 / bản làm lại / phim trùng tên không được dính vào phim gốc.
+Ghép theo tên: một tên bất kỳ của phim (tên chính, tên khác) trùng tên Việt hoặc tên gốc của gợi ý, không phân biệt hoa thường.
 """
 
 from __future__ import annotations
@@ -10,14 +10,13 @@ from datetime import date
 from typing import Any
 
 from app.core.logging import get_logger
-from app.services.movies.suggestion_fields import clean_text, title_key
+from app.domain.movie_aliases import movie_name_key, parse_aliases
+from app.services.movies.suggestion_fields import clean_text
 
 logger = get_logger(__name__)
 
-MATCH_DAYS = 45
-
-# Khoảng cách xếp sau mọi cặp có ngày: dùng cho cặp thiếu ngày (chỉ ghép được khi tên Việt trùng và duy nhất).
-UNDATED_DISTANCE = MATCH_DAYS + 1
+# Khoảng cách của cặp thiếu ngày: lớn hơn mọi độ lệch ngày thật, nên xếp sau mọi cặp có ngày.
+UNDATED_DISTANCE = date.max.toordinal()
 
 # (cột của movies, cột của movie_suggestions) được tự điền khi phim còn trống. Không có nhà phát hành: TMDB không có.
 FILL_FIELDS: tuple[tuple[str, str], ...] = (
@@ -70,7 +69,7 @@ def _suggestion_keys(suggestion: dict[str, Any]) -> set[str]:
     keys: set[str] = set()
 
     for name in (suggestion.get("title"), suggestion.get("original_title")):
-        key = title_key(name)
+        key = movie_name_key(name)
 
         if key:
             keys.add(key)
@@ -81,8 +80,8 @@ def _suggestion_keys(suggestion: dict[str, Any]) -> set[str]:
 def _movie_keys(movie: dict[str, Any]) -> set[str]:
     keys: set[str] = set()
 
-    for name in (movie.get("title"), movie.get("slug")):
-        key = title_key(name)
+    for name in (movie.get("title"), *parse_aliases(movie.get("aliases"))):
+        key = movie_name_key(name)
 
         if key:
             keys.add(key)
@@ -93,10 +92,8 @@ def _movie_keys(movie: dict[str, Any]) -> set[str]:
 def match_run(suggestions: list[dict[str, Any]], tracked: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     """Ghép một lượt: {id gợi ý: phim đang theo dõi}, mỗi phim và mỗi gợi ý nằm trong tối đa MỘT cặp.
 
-    Một cặp là ứng viên khi tên khớp (không dấu, so cả tên lẫn slug; gợi ý so cả tên Việt lẫn tên gốc) VÀ:
-    - cả hai có ngày: lệch tối đa MATCH_DAYS ngày;
-    - một bên thiếu ngày: tên Việt của gợi ý trùng khít tên / slug phim, và trong lượt này chỉ có đúng một gợi ý và đúng một
-      phim mang khoá tên đó.
+    Một cặp là ứng viên khi một tên của phim (tên chính hoặc tên khác) trùng tên Việt hoặc tên gốc của gợi ý (xem
+    `movie_name_key`). Nhiều ứng viên thì lấy cặp có ngày chiếu gần nhau nhất; cặp thiếu ngày xếp sau cặp có ngày.
     Cặp được nhận khi hai bên là lựa chọn gần nhất của nhau và không hoà; hoà hoặc tranh chấp thì bỏ cả hai và log.
 
     Args:
@@ -104,49 +101,22 @@ def match_run(suggestions: list[dict[str, Any]], tracked: list[dict[str, Any]]) 
         tracked: Các phim đang theo dõi (dòng của bảng movies).
     """
 
-    suggestion_title_count: dict[str, int] = {}
-
-    for suggestion in suggestions:
-        key = title_key(suggestion.get("title"))
-
-        if key:
-            suggestion_title_count[key] = suggestion_title_count.get(key, 0) + 1
-    movie_key_count: dict[str, int] = {}
-
-    for movie in tracked:
-        for key in _movie_keys(movie):
-            movie_key_count[key] = movie_key_count.get(key, 0) + 1
     # candidates: danh sách (khoảng cách, id gợi ý, id phim)
     candidates: list[tuple[int, str, str]] = []
 
     for suggestion in suggestions:
         suggestion_keys = _suggestion_keys(suggestion)
         suggestion_day = _day(suggestion.get("release_date"))
-        vietnamese_key = title_key(suggestion.get("title"))
 
         for movie in tracked:
-            shared = suggestion_keys & _movie_keys(movie)
-
-            if not shared:
+            if not suggestion_keys & _movie_keys(movie):
                 continue
             movie_day = _day(movie.get("released_at"))
+            distance = UNDATED_DISTANCE
 
             if suggestion_day is not None and movie_day is not None:
                 distance = abs((movie_day - suggestion_day).days)
-
-                if distance > MATCH_DAYS:
-                    continue
-                candidates.append((distance, suggestion["id"], movie["id"]))
-
-                continue
-
-            # Thiếu ngày một bên: chỉ nhận khi tên Việt trùng khít và duy nhất cả hai phía.
-            if vietnamese_key not in shared:
-                continue
-
-            if suggestion_title_count.get(vietnamese_key, 0) != 1 or movie_key_count.get(vietnamese_key, 0) != 1:
-                continue
-            candidates.append((UNDATED_DISTANCE, suggestion["id"], movie["id"]))
+            candidates.append((distance, suggestion["id"], movie["id"]))
 
     best_for_suggestion = _best_partner(candidates, by_suggestion=True)
     best_for_movie = _best_partner(candidates, by_suggestion=False)
