@@ -20,6 +20,13 @@ from datetime import timedelta
 from functools import lru_cache
 
 from app.core.time import parse_day
+from app.domain.keywords import (
+    has_all_hashtags,
+    is_multi_hashtag,
+    keyword_hashtags,
+    normalize_hashtag,
+    text_hashtags,
+)
 from app.services.relevance.film_phrases import STRONG_FILM_PHRASES
 from app.services.relevance.release_window import (
     FRANCHISE_DISTINCT_BEFORE_DAYS,
@@ -548,7 +555,11 @@ def mentions_keyword_or_title(content: str | None, keywords: Iterable[str | None
     tags = extract_hashtags(content) | _mention_handles(content)
 
     for keyword in keywords:
-        parts = [squash(normalize_title(part)) for part in (keyword or "").split("+")]
+        if is_multi_hashtag(keyword):
+            raw_parts = keyword_hashtags(keyword)
+        else:
+            raw_parts = (keyword or "").split("+")
+        parts = [squash(normalize_title(part)) for part in raw_parts]
         parts = [part for part in parts if part]
 
         if parts and all(contains_compact(spaced, part, tags) for part in parts):
@@ -726,7 +737,9 @@ NO_MENTION_REASON = "no_mention"
 
 BEFORE_CAMPAIGN_REASON = "before_campaign"
 # Lý do giữ của mention_check coi là nhắc RÕ phim: bài cũ (casting, công bố dự án từ sớm) vẫn giữ, không ẩn before_campaign.
-STRONG_MENTION_KEEPS = ("plain_mention", "film_hashtag")
+# Bài có ĐỦ mọi hashtag của một từ khoá nhiều hashtag, trong đó có hashtag riêng của phim (vd. tên phim + tên diễn viên).
+MULTI_HASHTAG_REASON = "keyword_hashtags_all"
+STRONG_MENTION_KEEPS = ("plain_mention", "film_hashtag", MULTI_HASHTAG_REASON)
 
 # Bài đăng sớm hơn ngày công chiếu chừng này ngày thì không thể nói về phim (quảng bá thường chỉ vài tháng trước chiếu).
 BEFORE_CAMPAIGN_DAYS = 365
@@ -820,9 +833,12 @@ def _contains_compact_accented(plain: str, name: str) -> bool:
 
 
 def _plain_mentions_name(plain: str, name: str | None) -> bool:
-    """Phần chữ có chứa `name` (tên phim hoặc từ khoá, nối bằng "+" thì cần đủ mọi phần). Khớp theo dạng viết liền: có dấu
+    """Phần chữ có chứa `name` (tên phim hoặc từ khoá, nối bằng "+" hoặc nhiều hashtag thì cần đủ mọi phần). Khớp theo dạng viết liền: có dấu
     thì phải đúng dấu; phần chữ hoàn toàn không có dấu tiếng Việt (gõ không dấu) thì so theo dạng bỏ dấu."""
-    parts = [part for part in str(name or "").split("+") if part.strip()]
+    if is_multi_hashtag(name):
+        parts = keyword_hashtags(name)
+    else:
+        parts = [part for part in str(name or "").split("+") if part.strip()]
 
     if not parts:
         return False
@@ -1087,6 +1103,53 @@ def cast_name_mentioned(content: str | None, movie: dict | None) -> bool:
     return False
 
 
+def shared_hashtag_forms(title: str | None, other_titles: Iterable[str | None] = ()) -> frozenset[str]:
+    """Các dạng hashtag chỉ là phần tên dùng chung với phim khác trong loạt; phim không thuộc loạt thì rỗng."""
+    shared_names = franchise_shared_names(title, other_titles)
+
+    if not shared_names:
+        return frozenset()
+
+    return _shared_tag_forms(_squashed_shared(shared_names))
+
+
+def matches_multi_hashtag_keyword(
+    content: str | None,
+    keywords: Iterable[str | None],
+    title: str | None,
+    shared_forms: frozenset[str] = frozenset(),
+) -> bool:
+    """Bài có đủ mọi hashtag của một từ khoá nhiều hashtag, và từ khoá đó có hashtag riêng của phim: trùng tên phim hoặc trùng
+    một từ khoá một hashtag của phim, đồng thời không phải phần tên dùng chung trong loạt (`shared_forms`). Từ khoá kiểu
+    "#phimviet #TenDienVien" không đủ, bài đi theo luật thường.
+
+    Args:
+        content: Nội dung bài.
+        keywords: Các từ khoá của phim.
+        title: Tên phim.
+        shared_forms: Dạng hashtag của phần tên dùng chung (mặc định rỗng).
+    """
+    keyword_list = [str(keyword).strip() for keyword in keywords if keyword]
+    film_forms = {normalize_hashtag(title)}
+
+    for keyword in keyword_list:
+        if keyword.startswith("#") and not is_multi_hashtag(keyword):
+            film_forms.add(normalize_hashtag(keyword))
+    film_forms -= shared_forms
+    film_forms.discard("")
+    found = text_hashtags(content)
+
+    for keyword in keyword_list:
+        if not has_all_hashtags(keyword, found):
+            continue
+
+        for tag in keyword_hashtags(keyword):
+            if normalize_hashtag(tag) in film_forms:
+                return True
+
+    return False
+
+
 def mention_check(
     content: str | None,
     movie: dict | None,
@@ -1096,6 +1159,7 @@ def mention_check(
     other_titles: Iterable[str | None] = (),
 ) -> tuple[str | None, str | None]:
     """(lý do ẩn, lý do giữ) của bài theo bằng chứng nói về phim; đúng một trong hai khác None. Theo thứ tự:
+      0. bài có đủ mọi hashtag của một từ khoá nhiều hashtag có hashtag riêng của phim -> giữ "keyword_hashtags_all";
       1. phần chữ (bỏ URL, @mention, hashtag) có tên phim đầy đủ, từ khoá không phải hashtag, tên viết tắt hoặc tên rút gọn
          (cùng cửa sổ ngày với mentions_short_title) -> giữ "plain_mention";
       2. phim không được nhắc ở đâu cả, kể cả hashtag: giữ "affinity" nếu tác giả hay nhắc phim (author_affinity), không
@@ -1113,6 +1177,7 @@ def mention_check(
     title = movie.get("title")
     keyword_list = [str(keyword).strip() for keyword in keywords if keyword and str(keyword).strip()]
     shared_names = franchise_shared_names(title, other_titles)
+    shared_forms: frozenset[str] = frozenset()
 
     if shared_names:
         # Từ khoá chỉ gồm phần dùng chung (hay viết tắt của nó) không chứng tỏ bài nói về phim này; từ khoá có thêm chữ phân
@@ -1124,6 +1189,9 @@ def mention_check(
             if "+" in keyword or squash(normalize_title(keyword.lstrip("#"))) not in shared_forms:
                 kept_keywords.append(keyword)
         keyword_list = kept_keywords
+
+    if matches_multi_hashtag_keyword(content, keyword_list, title, shared_forms):
+        return None, MULTI_HASHTAG_REASON
 
     if _plain_mentions_name(plain, title):
         return None, "plain_mention"

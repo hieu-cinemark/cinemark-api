@@ -10,6 +10,7 @@ from typing import Any
 from app.clients.databases.redis import REDIS_KEY_PREFIX, get_redis_client
 from app.core.config import settings
 from app.core.logging import get_logger
+from app.domain.keywords import is_multi_hashtag, keyword_hashtags, normalize_hashtag
 from app.repositories.d1.movies.overview import OMAR_COOCCUR_KEY_TMPL
 
 logger = get_logger(__name__)
@@ -91,7 +92,12 @@ _COOCCUR_TTL_SECONDS = 14 * 24 * 3600
 async def count_cooccur(keyword: str, keyword_id: str, videos: list[dict[str, Any]]) -> None:
     """Cộng số video có mỗi hashtag đi kèm (khác chính hashtag đang cào). Giữ nguyên dấu, chỉ hạ chữ thường: TikTok không
     phân biệt hoa thường nhưng #trạibuônngười và #traibuonnguoi là hai hashtag khác nhau."""
-    own = keyword.lstrip("#").strip().lower()
+    own = {keyword.lstrip("#").strip().lower()}
+    own_multi = set()
+
+    if is_multi_hashtag(keyword):
+        for tag in keyword_hashtags(keyword):
+            own_multi.add(normalize_hashtag(tag))
     counts: dict[str, int] = {}
 
     for video in videos:
@@ -102,7 +108,10 @@ async def count_cooccur(keyword: str, keyword_id: str, videos: list[dict[str, An
                 video_tags.add(str(raw_tag).strip().lower())
 
         for tag in video_tags:
-            if tag != own and 3 <= len(tag) <= 60:
+            if tag in own or normalize_hashtag(tag) in own_multi:
+                continue
+
+            if 3 <= len(tag) <= 60:
                 counts[tag] = counts.get(tag, 0) + 1
 
     if not counts:

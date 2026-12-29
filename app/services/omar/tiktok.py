@@ -35,6 +35,7 @@ from app.core.config import settings
 from app.core.jsonutil import loads_or_none
 from app.core.logging import get_logger
 from app.core.time import VN_TZ, vn_day, vn_day_key
+from app.domain.keywords import is_multi_hashtag, keyword_hashtags, query_hashtag
 from app.repositories.d1.movies.keywords import get_enabled_keywords
 from app.repositories.d1.sql import d1_exec
 from app.repositories.d1.tables import movies
@@ -45,7 +46,14 @@ logger = get_logger(__name__)
 
 from app.services.hashtags.hashtag import MAX_PAGE_FAILURES, RESET_KEEP, STATE_KEY, manual_running
 from app.services.omar.budget import Budget, Pacer
-from app.services.omar.fetch import fetch_hashtag_info, fetch_page, publish_videos
+from app.services.omar.fetch import (
+    apply_query_tag,
+    choose_query_tag,
+    fetch_hashtag_info,
+    fetch_page,
+    keep_matching_videos,
+    publish_videos,
+)
 from app.services.omar.pause import (
     LAST_ROUND_KEY,
     RESUME_SLACK_SECONDS,
@@ -336,6 +344,8 @@ class _OmarRound:
         self.entries: dict[str, dict[str, Any]] = {}  # con trỏ đang cào trong lượt này (crawl_page)
         self.failures: dict[str, int] = {}
         self.empty_tries: dict[str, int] = {}
+        # Từ khoá nhiều hashtag chưa chọn được hashtag đem đi cào ở lượt này: không hỏi lại mỗi trang.
+        self.unchosen: set[str] = set()
         # Ngày VN của lượt (đổi khi lượt chạy qua nửa đêm VN -> lập lại danh sách hashtag, xem replan).
         self.plan_day = vn_day(now)
         self.keywords: list[dict[str, Any]] = []
@@ -484,13 +494,29 @@ class _OmarRound:
         Args:
             keyword: Từ khoá cần xử lý.
         """
+        entry = self.entry_of(keyword)
+
+        if is_multi_hashtag(keyword["keyword"]) and (entry.get("info_at") or "") >= self.info_before:
+            return  # vừa hỏi hashtag_info lúc chọn hashtag đem đi cào
+
+        if is_multi_hashtag(keyword["keyword"]) and not entry.get("query_tag"):
+            # Chưa chọn hashtag đem đi cào: chọn luôn ở đây để hashtag_id lưu lại đúng là của hashtag đó.
+            if self.should_stop():
+                return
+            entry = dict(entry)
+            await self._choose_query_tag(keyword, entry)
+
+            if entry.get("query_tag"):
+                await self.save(keyword["id"], entry)
+            return
 
         if self.should_stop() or not self.spend.take():
             return
         self.stats["requests"] += 1
+        tag = query_hashtag(str(keyword["keyword"]), entry.get("query_tag"))
 
         try:
-            info = await fetch_hashtag_info(self.client, self.pacer, self.api_key, str(keyword["keyword"]).lstrip("#"))
+            info = await fetch_hashtag_info(self.client, self.pacer, self.api_key, tag)
         except OmarStop:
             raise
         except Exception as exc:  # noqa: BLE001 - thử lại sau một ngày (lùi info_at), không phải mỗi lượt
@@ -499,6 +525,35 @@ class _OmarRound:
             await self.save(keyword["id"], {**self.entry_of(keyword), "info_at": retry_at.isoformat()})
             return
         await self.save(keyword["id"], {**self.entry_of(keyword), **info, "info_at": datetime.now(tz=UTC).isoformat()})
+
+    async def _choose_query_tag(self, keyword: dict[str, Any], entry: dict[str, Any]) -> None:
+        """Từ khoá nhiều hashtag: chọn hashtag đem đi cào và ghi vào `entry` (query_tag + hashtag_info của nó). Không lấy được
+        hashtag_info nào (lỗi, hết ngân sách) thì để nguyên: lượt này cào tạm hashtag đầu tiên, lượt sau chọn lại.
+
+        Args:
+            keyword: Từ khoá cần xử lý.
+            entry: Con trỏ của hashtag, được cập nhật tại chỗ.
+        """
+        if keyword["id"] in self.unchosen:
+            return
+
+        def take() -> bool:
+            """Xin một request từ ngân sách của lượt."""
+
+            if not self.spend.take():
+                return False
+            self.stats["requests"] += 1
+
+            return True
+
+        tags = keyword_hashtags(keyword["keyword"])
+        tag, info = await choose_query_tag(self.client, self.pacer, self.api_key, tags, take)
+
+        if not info:
+            self.unchosen.add(keyword["id"])
+            return
+        apply_query_tag(entry, tags, tag, info)
+        entry["info_at"] = datetime.now(tz=UTC).isoformat()
 
     async def fetch(
         self, keyword: dict[str, Any], cursor: str, hashtag_id: str | None = None
@@ -511,9 +566,12 @@ class _OmarRound:
             hashtag_id: Mã định danh của `hashtag` (mặc định `None`).
         """
 
+        entry = self.entries.get(keyword["id"]) or self.entry_of(keyword)
+        tag = query_hashtag(str(keyword["keyword"]), entry.get("query_tag"))
+
         try:
             videos, next_cursor, hashtag_id = await fetch_page(
-                self.client, self.pacer, self.api_key, str(keyword["keyword"]).lstrip("#"), cursor, hashtag_id
+                self.client, self.pacer, self.api_key, tag, cursor, hashtag_id
             )
         except OmarStop:
             raise
@@ -524,7 +582,7 @@ class _OmarRound:
         self.stats["requests"] += 1
         mapped = []
 
-        for raw_video in videos:
+        for raw_video in keep_matching_videos(str(keyword["keyword"]), videos, self.stats):
             video = map_video(raw_video)
             if video is not None:
                 mapped.append(video)
@@ -582,6 +640,13 @@ class _OmarRound:
         if keyword_id in manual_running:
             return None  # đang được cào riêng (crawl_hashtag_now)
         entry = self._entry_for_crawl(keyword_id)
+
+        if is_multi_hashtag(keyword["keyword"]) and not entry.get("query_tag") and not self.should_stop():
+            try:
+                await self._choose_query_tag(keyword, entry)
+            except OmarStop as exc:
+                self.halt(exc)
+                return None
 
         if self.should_stop() or not self.spend.take():
             return None

@@ -13,6 +13,7 @@ from typing import Any
 from app.core.config import settings
 from app.services.relevance.relevance_rules import (
     BEFORE_CAMPAIGN_REASON,
+    MULTI_HASHTAG_REASON,
     STRONG_MENTION_KEEPS,
     before_campaign_reason,
     common_phrase_reason,
@@ -63,6 +64,10 @@ def final_relevance(
 
     if weak_reason:
         return False, "uncertain", weak_reason
+
+    # Đủ mọi hashtag của từ khoá nhiều hashtag là tín hiệu mạnh: nhận luôn, không cần AI / ngữ cảnh phim.
+    if kept_by == MULTI_HASHTAG_REASON and not youtube_noise_reason(draft.get("content"), platform):
+        return True, "related", MULTI_HASHTAG_REASON
 
     if settings.relevance_rules_only:
         # Video YouTube rác (phim bộ/nhạc/truyện/văn nghệ): cùng kết quả với nhánh noise của resolve_relevance - lưu ẩn.

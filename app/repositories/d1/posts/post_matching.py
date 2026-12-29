@@ -10,6 +10,7 @@ import unicodedata
 
 from app.core.logging import get_logger
 from app.core.text import contains_compact, fold_vietnamese
+from app.domain.keywords import keyword_hashtags
 
 logger = get_logger(__name__)
 
@@ -64,11 +65,15 @@ def _spaced_fold(text: str) -> str:
 def _keyword_match_parts(keyword: str) -> list[str]:
     """Từ khoá thường -> một cụm phải xuất hiện đầy đủ; từ khoá nối bằng `+` -> mọi phần
     đều phải xuất hiện (thứ tự nào cũng được) - giống keywordMatchParts() trong
-    keyword-match.ts.
+    keyword-match.ts. Từ khoá nhiều hashtag ("#A #B") -> mỗi hashtag là một phần, bài phải có đủ.
 
     Args:
         keyword: Từ khoá cần xử lý.
     """
+    tags = keyword_hashtags(keyword)
+
+    if tags:
+        return [f"#{tag}" for tag in tags]
 
     if "+" in keyword:
         return [part.strip() for part in keyword.split("+") if part.strip()]

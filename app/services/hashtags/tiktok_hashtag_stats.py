@@ -16,6 +16,7 @@ from app.clients.databases.redis import get_redis_client
 from app.core.config import settings
 from app.core.logging import get_logger
 from app.core.time import VN_TZ
+from app.domain.keywords import is_multi_hashtag
 from app.repositories.d1.hashtags import hashtag_stats
 from app.repositories.d1.movies.keywords import get_enabled_keywords
 from app.services.accounts.config_db.omar import omar_api_key
@@ -101,7 +102,8 @@ async def snapshot_all(now: datetime | None = None) -> dict[str, int]:
     keywords = []
 
     for enabled_keyword in await get_enabled_keywords(platform="tiktok"):
-        if str(enabled_keyword["keyword"]).startswith("#"):
+        # Từ khoá nhiều hashtag bị bỏ qua: quy mô của riêng một hashtag (vd. tên diễn viên) không phải quy mô của phim.
+        if str(enabled_keyword["keyword"]).startswith("#") and not is_multi_hashtag(enabled_keyword["keyword"]):
             keywords.append(enabled_keyword)
     stats["hashtags"] = len(keywords)
     pacer = Pacer(settings.omar_requests_per_minute)

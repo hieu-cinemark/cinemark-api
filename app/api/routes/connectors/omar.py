@@ -13,6 +13,7 @@ from app.clients.connectors.omar import OmarStop
 from app.core.config import settings
 from app.core.errors import NotFoundError, UpstreamError, ValidationError
 from app.core.logging import get_logger
+from app.domain.keywords import is_multi_hashtag, keyword_hashtags
 from app.repositories.d1.config.d1_ops import get_omar_api_settings
 from app.repositories.d1.movies.keywords import get_enabled_keywords, get_or_create_keyword, set_keyword_enabled
 from app.schemas.omar import OmarCommentKeywordsRequest, OmarHashtagRequest
@@ -162,22 +163,37 @@ async def omar_add_hashtag(payload: OmarHashtagRequest) -> dict[str, Any]:
     Args:
         payload: Dữ liệu được chuyển cho thao tác.
     """
-    tag = payload.hashtag.strip().lstrip("#").replace(" ", "")
+    text = payload.hashtag.strip()
 
-    if len(tag) < 2:
-        raise ValidationError("Invalid hashtag", error_code="hashtag_invalid")
+    # "#TenPhim #DienVien": từ khoá nhiều hashtag, giữ từng hashtag. Còn lại như cũ: bỏ "#" đầu rồi viết dính liền.
+    if is_multi_hashtag(text):
+        tags = keyword_hashtags(text)
+    else:
+        tags = [text.lstrip("#").replace(" ", "")]
+
+    for tag in tags:
+        if len(tag) < 2:
+            raise ValidationError("Invalid hashtag", error_code="hashtag_invalid")
     # Kiểm tra trên TikTok qua Omar có lúc >12 giây (đi chung bộ giãn nhịp với lượt Omar đang chạy) - dashboard chỉ chờ
     # 15 giây. Quá EXISTS_CHECK_SECONDS thì coi như chưa biết: vẫn tạo từ khoá và cào; hashtag rỗng thì lượt cào dừng ở trang 1.
-    try:
-        exists = await asyncio.wait_for(fetch.hashtag_exists(tag), timeout=EXISTS_CHECK_SECONDS)
-    except TimeoutError:
-        exists = None
+    # Nhiều hashtag thì chia đều thời gian chờ cho từng cái.
+    verified = True
 
-    if exists is False:
-        raise ValidationError(
-            f"#{tag} has no videos on TikTok", error_code="tiktok_hashtag_no_videos", params={"tag": tag}
-        )
-    row = await get_or_create_keyword(payload.movie_id, "tiktok", f"#{tag}")
+    for tag in tags:
+        try:
+            exists = await asyncio.wait_for(fetch.hashtag_exists(tag), timeout=EXISTS_CHECK_SECONDS / len(tags))
+        except TimeoutError:
+            exists = None
+
+        if exists is False:
+            raise ValidationError(
+                f"#{tag} has no videos on TikTok", error_code="tiktok_hashtag_no_videos", params={"tag": tag}
+            )
+
+        if exists is not True:
+            verified = False
+    keyword_text = " ".join(f"#{tag}" for tag in tags)
+    row = await get_or_create_keyword(payload.movie_id, "tiktok", keyword_text)
 
     if row is None:
         raise UpstreamError(
@@ -188,7 +204,7 @@ async def omar_add_hashtag(payload: OmarHashtagRequest) -> dict[str, Any]:
     started = omar_hashtag.crawl_hashtag_now(row)
     logger.info("omar_hashtag_added", hashtag=row["keyword"], movie_id=payload.movie_id, started=started)
 
-    return {"keyword": row, "started": started, "verified": exists is True}
+    return {"keyword": row, "started": started, "verified": verified}
 
 
 @router.get("/hashtags/search")

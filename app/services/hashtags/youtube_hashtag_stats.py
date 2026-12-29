@@ -15,6 +15,7 @@ from app.clients.connectors import youtube
 from app.clients.databases.redis import get_redis_client
 from app.core.logging import get_logger
 from app.core.time import VN_TZ
+from app.domain.keywords import is_multi_hashtag
 from app.repositories.d1.hashtags import youtube_hashtag_stats
 from app.repositories.d1.movies.keywords import get_enabled_keywords
 from app.services.hashtags.tiktok_hashtag_stats import clean_name
@@ -38,7 +39,12 @@ async def snapshot_all(now: datetime | None = None, pause_seconds: float = PAUSE
     """
     moment = (now or datetime.now(tz=UTC)).astimezone(VN_TZ)
     day, captured_at = moment.date().isoformat(), datetime.now(tz=UTC).isoformat()
-    keywords = [k for k in await get_enabled_keywords(platform="tiktok") if str(k["keyword"]).startswith("#")]
+    keywords = []
+
+    for enabled_keyword in await get_enabled_keywords(platform="tiktok"):
+        # Từ khoá nhiều hashtag bị bỏ qua: quy mô của riêng một hashtag (vd. tên diễn viên) không phải quy mô của phim.
+        if str(enabled_keyword["keyword"]).startswith("#") and not is_multi_hashtag(enabled_keyword["keyword"]):
+            keywords.append(enabled_keyword)
     stats = {"hashtags": len(keywords), "saved": 0, "missing": 0, "failed": 0}
     async with httpx.AsyncClient(timeout=httpx.Timeout(TIMEOUT_SECONDS)) as client:
         for i, kw in enumerate(keywords):

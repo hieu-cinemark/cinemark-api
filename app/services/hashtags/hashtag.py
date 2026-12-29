@@ -15,6 +15,7 @@ from app.clients.databases.redis import REDIS_KEY_PREFIX, get_redis_client
 from app.core.config import settings
 from app.core.jsonutil import loads_or_none
 from app.core.logging import get_logger
+from app.domain.keywords import is_multi_hashtag, keyword_hashtags, query_hashtag
 from app.repositories.d1.hashtags import hashtag_stats
 from app.repositories.d1.movies.keywords import get_enabled_keywords
 from app.repositories.d1.sql import d1_exec
@@ -22,7 +23,13 @@ from app.repositories.d1.tables import movies
 from app.repositories.stats.stats_tables import keyword_daily
 from app.services.accounts.config_db.omar import omar_api_key
 from app.services.omar.budget import Pacer
-from app.services.omar.fetch import fetch_page, publish_videos
+from app.services.omar.fetch import (
+    apply_query_tag,
+    choose_query_tag,
+    fetch_page,
+    keep_matching_videos,
+    publish_videos,
+)
 from app.services.omar.seen import count_cooccur
 
 logger = get_logger(__name__)
@@ -36,7 +43,7 @@ manual_running: set[str] = set()
 
 _manual_tasks: set[asyncio.Task] = set()
 
-RESET_KEEP = ("video_count", "view_count", "info_at", "hashtag_id")
+RESET_KEEP = ("video_count", "view_count", "info_at", "hashtag_id", "query_tag")
 
 
 async def _crawl_hashtag_now(keyword: dict[str, Any]) -> None:
@@ -68,10 +75,25 @@ async def _crawl_hashtag_now(keyword: dict[str, Any]) -> None:
     pacer = Pacer(settings.omar_manual_requests_per_minute)
     failed = 0
     async with httpx.AsyncClient(timeout=httpx.Timeout(60.0)) as client:
+        if is_multi_hashtag(keyword["keyword"]) and not entry.get("query_tag"):
+            tags = keyword_hashtags(keyword["keyword"])
+
+            try:
+                tag, info = await choose_query_tag(client, pacer, api_key, tags, lambda: True)
+            except OmarStop as exc:
+                logger.error("omar_manual_stopped", hashtag=keyword["keyword"], error=exc)
+
+                return
+            # Không lấy được hashtag_info nào thì không lưu lựa chọn, lần sau chọn lại.
+            if info:
+                apply_query_tag(entry, tags, tag, info)
+                cursor = entry.get("cursor") or "0"
+        query_tag = query_hashtag(str(keyword["keyword"]), entry.get("query_tag"))
+
         while True:
             try:
                 videos, following, hashtag_id = await fetch_page(
-                    client, pacer, api_key, str(keyword["keyword"]).lstrip("#"), cursor, entry.get("hashtag_id")
+                    client, pacer, api_key, query_tag, cursor, entry.get("hashtag_id")
                 )
             except OmarStop as exc:
                 logger.error("omar_manual_stopped", hashtag=keyword["keyword"], error=exc)
@@ -88,7 +110,8 @@ async def _crawl_hashtag_now(keyword: dict[str, Any]) -> None:
             failed = 0
             if hashtag_id:
                 entry["hashtag_id"] = hashtag_id
-            mapped = [video for video in (map_video(item) for item in videos) if video is not None]
+            matching = keep_matching_videos(str(keyword["keyword"]), videos, stats)
+            mapped = [video for video in (map_video(item) for item in matching) if video is not None]
             stats["pages"] += 1
             stats["videos"] += len(mapped)
             await count_cooccur(str(keyword["keyword"]), kw_id, mapped)

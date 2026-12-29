@@ -52,6 +52,7 @@ from app.services.relevance.relevance_rules import (
     HASHTAG_ONLY_REASON,
     NO_MENTION_REASON,
     find_film,
+    matches_multi_hashtag_keyword,
     mentions_distinct_keyword,
     mentions_film_manual,
     mentions_full_title_or_part,
@@ -59,6 +60,7 @@ from app.services.relevance.relevance_rules import (
     mentions_other_film,
     mentions_short_title,
     resolve_relevance,
+    shared_hashtag_forms,
 )
 from app.services.relevance.text_rules import foreign_film_reason, foreign_language_reason, no_diacritics_reason
 from app.services.relevance.transcript import transcript_has_film_context
@@ -672,6 +674,12 @@ def names_full_title_signal(
     job gán lại nhãn dùng chung). Như resolve_relevance: phim "chặt" và phim tên mơ hồ không dùng các tín hiệu này."""
 
     full_title_rule = movie.get("slug") not in settings.ambiguous_title_movies
+
+    other_titles = tuple(other_titles)
+    shared_forms = shared_hashtag_forms(movie.get("title"), other_titles)
+
+    if matches_multi_hashtag_keyword(content, movie.get("keywords") or (), movie.get("title"), shared_forms):
+        return True
 
     if strict:
         return False
