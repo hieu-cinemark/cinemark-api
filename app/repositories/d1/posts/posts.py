@@ -438,7 +438,11 @@ class PostRepository:
         # văn cụm từ khoá đã cấu hình, nên chặn việc lưu theo kiểu khớp đó sẽ âm thầm làm mất
         # bài thật. keyword_match vẫn được tính và lưu bên dưới như một cờ để chỗ gọi tự lọc
         # nếu muốn, như trước - chỉ là nó không phải lý do để bỏ hẳn việc lưu bài.
-        if not content or len(content.strip()) < MIN_CONTENT_LENGTH:
+        # Riêng bài booking theo dõi từ sheet (source=tracked) được lưu và cập nhật kể cả khi caption trống hay chỉ có
+        # emoji: người dùng cần số tương tác của đúng link đó. Mapper để payload thô ở draft["raw"].
+        is_tracked = (draft.get("raw") or {}).get("source") == "tracked"
+
+        if not is_tracked and (not content or len(content.strip()) < MIN_CONTENT_LENGTH):
             logger.info("post_skipped_junk", platform=platform, external_id=external_id, reason="content_too_short")
             # Cố ý bỏ qua, không phải ghi lỗi - trả True để `if not ok` của handle_post không kích
             # hoạt bộ đếm cảnh báo bài bị loại (bộ đếm đó lấy dữ liệu từ luồng Kafka
@@ -584,13 +588,16 @@ async def _update_existing_post(
         label_value = case((keep_existing, posts.c.relevance_label), else_=label_value)
         keyword_match_value = case((keep_existing, posts.c.keyword_match), else_=keyword_match_value)
 
+    # Lần đọc không lấy được caption (chỉ bài tracked mới tới đây với caption trống) thì giữ caption đã lưu.
+    content_value = draft.get("content") or posts.c.content
+
     updated = await d1_exec(
         update(posts)
         .where(posts.c.id == post_id)
         .values(
             url=draft.get("url"),
             author=draft.get("author"),
-            content=draft.get("content"),
+            content=content_value,
             media_json=saved_fields["media_json"],
             **engagement,
             posted_at=draft.get("posted_at"),

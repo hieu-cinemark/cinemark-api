@@ -1,8 +1,9 @@
-"""Cào lại định kỳ (Facebook mỗi 8 giờ, TikTok mỗi ngày một lần) các bài booking đang theo dõi (bảng tracked_posts của D1 - trang "Theo dõi bài booking" của cinemark
+"""Cào lại định kỳ (Facebook và TikTok mỗi 8 giờ) các bài booking đang theo dõi (bảng tracked_posts của D1 - trang "Theo dõi bài booking" của cinemark
 nhập từ link Google Sheet, xem cinemark api/lib/trackedPosts.ts).
 
-- TikTok: Omar video/detail từng video (số liệu hiện tại), gửi thẳng lên raw_posts với source="tracked" - không qua tập
-  seen chống trùng của Omar (bài đã có vẫn phải cập nhật số).
+- TikTok: MỘT job post_detail cho mọi bài vào hàng đợi TikTok của spider-hub (Redis crawl_tiktok:queue): đọc từng bài KHÔNG
+  đăng nhập (danh tính khách), gửi trọn bài lên raw_posts với source="tracked" + tracked_url, ingest tạo / cập nhật bài rồi
+  ghi mã bài vào dòng theo dõi. Bài đã khớp chắc gửi kèm external_id.
 - Facebook, bài đã có trong D1 (khớp CHẮC: match_kind = 'exact'): MỘT job post_metrics vào hàng đợi rảnh của spider-hub (Redis
   crawl_idle:facebook - chạy khi spider-hub không có việc khác hoặc trong giờ yên lặng Meta, vì job này không dùng tài
   khoản): đọc từng trang bài KHÔNG đăng nhập, chỉ cập nhật like/comment/share.
@@ -33,15 +34,12 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from urllib.parse import urlparse
 
-import httpx
 from sqlalchemy import select, update
 
-from app.clients.connectors.omar import OmarStop, map_video, omar_get
 from app.clients.databases.redis import get_redis_client
 from app.clients.utils import crawl_queues as queues
-from app.clients.utils.kafka import publish_action_request, publish_raw_post
+from app.clients.utils.kafka import publish_action_request
 from app.core import locks
-from app.core.config import settings
 from app.core.jsonutil import loads_or_none
 from app.core.logging import get_logger
 from app.core.time import today_vn
@@ -52,10 +50,8 @@ from app.repositories.d1.tables import (
     tracked_posts as tracked,  # bài theo dõi nhập từ sheet booking (cinemark tạo bảng)
 )
 from app.repositories.redis.task_queue import list_pending
-from app.services.accounts.config_db.omar import omar_api_key
 from app.services.accounts.config_db.proxy_settings import crawl_setting
 from app.services.crawl.posts.comment_planner import queue_tracked_comments
-from app.services.omar.budget import Pacer
 
 logger = get_logger(__name__)
 
@@ -63,6 +59,7 @@ TRACK_DAYS_AFTER_RELEASE = 30
 # Số job bình luận tối đa mỗi lượt cào lại bài booking.
 TRACKED_COMMENTS_PER_RUN = 30
 IDLE_QUEUE_KEY = queues.IDLE_FACEBOOK
+TIKTOK_QUEUE_KEY = queues.TIKTOK_QUEUE
 _NOT_A_PAGE = {
     "photo",
     "photo.php",
@@ -121,12 +118,6 @@ async def _active_rows() -> list[dict[str, Any]]:
     return out
 
 
-def _tiktok_id(url: str) -> str | None:
-    match = re.search(r"/(?:video|photo)/(\d+)", url)
-
-    return match.group(1) if match else None
-
-
 def _fb_page_slug(url: str | None) -> str | None:
     if not url or "facebook.com" not in url:
         return None
@@ -154,40 +145,68 @@ async def _keyword_id(movie_id: str, platform: str, title: str) -> str | None:
     return keyword["id"] if keyword else None
 
 
-async def _refresh_tiktok(rows: list[dict[str, Any]], stats: dict[str, Any]) -> None:
-    """Làm mới `tiktok`."""
-    api_key = await omar_api_key()
+async def _queue_tiktok(rows: list[dict[str, Any]], stats: dict[str, Any]) -> set[str]:
+    """Một job post_detail (không đăng nhập) cho mọi bài TikTok đang theo dõi. Bài đã khớp chắc gửi kèm external_id; mọi dòng
+    đều mang keyword_id vì spider-hub gửi trọn bài. Trả về id các dòng KHÔNG xếp được (thiếu từ khoá, hoặc job lượt trước
+    còn chờ) để không ghi last_queued_at.
 
-    if not api_key:
-        stats["tiktok_skipped"] = "no_api_key"
-        return
-    pacer = Pacer(settings.omar_manual_requests_per_minute)
-    keywords: dict[str, str | None] = {}
-    async with httpx.AsyncClient(timeout=httpx.Timeout(60.0)) as client:
-        for row in rows:
-            video_id = _tiktok_id(row["url"])
-            if not video_id:
-                continue
-            movie_id = row["movie_id"]
-            if movie_id not in keywords:
-                keywords[movie_id] = await _keyword_id(movie_id, "tiktok", row["movie_title"])
-            try:
-                data = await omar_get(client, pacer.wait, api_key, "video_info", {"video": video_id})
-            except OmarStop as exc:
-                stats["tiktok_stopped"] = str(exc)[:120]
-                return
-            except Exception as exc:  # noqa: BLE001 - một video lỗi: hôm sau thử lại
-                logger.warning("tracked_tiktok_failed", video_id=video_id, error=exc)
-                continue
-            mapped = map_video(data) if isinstance(data, dict) else None
-            if not mapped:
-                stats["tiktok_missing"] = stats.get("tiktok_missing", 0) + 1
-                continue
-            ok = await publish_raw_post(
-                key=f"tiktok:{mapped['video_id']}",
-                value={"platform": "tiktok", "keyword_id": keywords[movie_id], "source": "tracked", **mapped},
-            )
-            stats["tiktok_sent"] = stats.get("tiktok_sent", 0) + int(ok)
+    Args:
+        rows: Các dòng theo dõi TikTok.
+        stats: Số liệu của lượt, được ghi thêm.
+    """
+    detail_posts: list[dict[str, Any]] = []
+    deferred: set[str] = set()
+    job_row_ids: set[str] = set()  # dòng nằm trong job post_detail lượt này
+    queued_urls: set[str] = set()
+    movie_keywords: dict[str, str | None] = {}
+
+    for row in rows:
+        movie_id = row.get("movie_id") or ""
+
+        if movie_id and movie_id not in movie_keywords:
+            # Dòng đọc theo link không được tự bật tìm kiếm TikTok cho phim.
+            movie_keywords[movie_id] = await any_or_disabled_keyword_id(movie_id, "tiktok")
+        keyword_id = movie_keywords.get(movie_id)
+
+        if not keyword_id:
+            deferred.add(row.get("id"))
+            continue
+        job_row_ids.add(row.get("id"))
+
+        if row["url"] in queued_urls:
+            continue
+        queued_urls.add(row["url"])
+        post = {
+            "url": row["url"],
+            "keyword_id": keyword_id,
+        }
+
+        if row.get("match_kind") == "exact" and row.get("external_id"):
+            post["external_id"] = row["external_id"]
+        detail_posts.append(post)
+
+    if not detail_posts:
+        return deferred
+
+    if await _has_pending_tracked_job(TIKTOK_QUEUE_KEY, "post_detail"):
+        # Job lượt trước chưa chạy (spider-hub tắt / bận): không xếp chồng thêm.
+        stats["tiktok_detail_skipped_pending"] = len(detail_posts)
+        deferred.update(job_row_ids)
+
+        return deferred
+    request = {
+        "platform": "tiktok",
+        "type": "post_detail",
+        "posts": detail_posts,
+        "run_id": str(uuid.uuid4()),
+        "bypass_drain": True,
+        "published_at": time.time(),
+        "priority": "tracked",
+    }
+    await get_redis_client().lpush(TIKTOK_QUEUE_KEY, json.dumps(request, ensure_ascii=False))
+    stats["tiktok_detail_posts"] = len(detail_posts)
+
+    return deferred
 
 
 def _page_id_from_slug(slug: str) -> str | None:
@@ -303,22 +322,27 @@ async def _queue_facebook_page_feeds(
             )
 
 
-async def _has_pending_metrics_job() -> bool:
-    """Hàng đợi rảnh đã có job post_metrics bài booking đang chờ chưa (lỗi đọc Redis -> coi như chưa có)."""
+async def _has_pending_tracked_job(queue_key: str, job_type: str) -> bool:
+    """Hàng đợi đã có job bài booking cùng loại đang chờ chưa (lỗi đọc Redis -> coi như chưa có).
+
+    Args:
+        queue_key: Khoá hàng đợi Redis.
+        job_type: Loại job cần tìm.
+    """
     try:
-        raw_items = await get_redis_client().lrange(IDLE_QUEUE_KEY, 0, -1)
+        raw_items = await get_redis_client().lrange(queue_key, 0, -1)
     except Exception as exc:  # noqa: BLE001 - không đọc được hàng đợi: vẫn xếp, tệ nhất là trùng một job
-        logger.warning("tracked_facebook_idle_check_failed", error=exc)
+        logger.warning("tracked_queue_check_failed", queue=queue_key, error=exc)
 
         return False
 
     for raw in raw_items or []:
-        item = loads_or_none(raw, source="tracked_idle_queue")
+        item = loads_or_none(raw, source="tracked_queue")
 
         if item is None:
             continue
 
-        if item.get("type") == "post_metrics" and item.get("priority") == "tracked":
+        if item.get("type") == job_type and item.get("priority") == "tracked":
             return True
 
     return False
@@ -409,7 +433,12 @@ async def _queue_facebook(rows: list[dict[str, Any]], stats: dict[str, Any], *, 
             if not known_url:
                 stats["facebook_no_page"] = stats.get("facebook_no_page", 0) + 1
             continue
-    if metrics_posts and await _has_pending_metrics_job():
+    has_pending = False
+
+    if metrics_posts:
+        has_pending = await _has_pending_tracked_job(IDLE_QUEUE_KEY, "post_metrics")
+
+    if has_pending:
         # Job lượt trước chưa chạy (spider-hub tắt / bận): không xếp chồng thêm.
         stats["facebook_metrics_skipped_pending"] = len(metrics_posts)
         deferred.update(job_row_ids)
@@ -453,8 +482,8 @@ async def _queue_facebook(rows: list[dict[str, Any]], stats: dict[str, Any], *, 
 
 
 async def run_refresh(*, daily: bool = True) -> dict[str, Any]:
-    """Một lượt cào lại bài đang theo dõi. Facebook (không đăng nhập) chạy ở mọi lượt; việc tốn tiền hoặc tài khoản (TikTok
-    qua Omar, page_feed Facebook) chỉ chạy khi daily=True - scheduler bật cờ này một lần mỗi ngày.
+    """Một lượt cào lại bài đang theo dõi. Facebook và TikTok (không đăng nhập) chạy ở mọi lượt; việc tốn tài khoản (page_feed
+    Facebook) chỉ chạy khi daily=True - scheduler bật cờ này một lần mỗi ngày.
 
     Args:
         daily: Lượt này có gồm phần chỉ chạy mỗi ngày một lần không.
@@ -468,7 +497,7 @@ async def run_refresh(*, daily: bool = True) -> dict[str, Any]:
         rows = [row for row in await _active_rows() if int(row.get("crawlable") or 0)]
 
         if not daily:
-            rows = [row for row in rows if row["platform"] == "facebook"]
+            rows = [row for row in rows if row["platform"] in ("facebook", "tiktok")]
         by_platform: dict[str, list[dict[str, Any]]] = defaultdict(list)
 
         for row in rows:
@@ -480,7 +509,7 @@ async def run_refresh(*, daily: bool = True) -> dict[str, Any]:
             deferred = await _queue_facebook(by_platform["facebook"], stats, page_feed=daily)
 
         if by_platform.get("tiktok"):
-            await _refresh_tiktok(by_platform["tiktok"], stats)
+            deferred |= await _queue_tiktok(by_platform["tiktok"], stats)
         queued_at = datetime.now(tz=UTC).isoformat(timespec="seconds")
 
         if rows and daily and not deferred:
@@ -488,7 +517,7 @@ async def run_refresh(*, daily: bool = True) -> dict[str, Any]:
                 update(tracked).where(tracked.c.status == "active").values(last_queued_at=queued_at), quiet=True
             )
         elif rows:
-            # Lượt chỉ Facebook ghi theo id: các dòng nền tảng khác không được xếp.
+            # Lượt trong ngày hoặc có dòng chưa xếp được thì ghi theo id: các dòng còn lại không được xếp.
             queued_ids = [row["id"] for row in rows if row["id"] not in deferred]
             await d1_exec(
                 update(tracked).where(tracked.c.id.in_(json_values(queued_ids))).values(last_queued_at=queued_at),
@@ -504,17 +533,18 @@ async def run_refresh(*, daily: bool = True) -> dict[str, Any]:
 # Ingest: ép gán bài theo dõi vào phim
 
 
-async def link_tracked_post(tracked_url: str, external_id: str) -> None:
-    """Ghi mã bài vừa đọc từ link sheet vào dòng theo dõi: link ảnh / share không chứa mã bài nên cinemark không tự khớp được.
-    Chỉ đụng các dòng có đúng link đó, nên mã khớp gần đúng được ghi đè, còn mã 'exact' của link khác giữ nguyên.
+async def link_tracked_post(platform: str, tracked_url: str, external_id: str) -> None:
+    """Ghi mã bài vừa đọc từ link sheet vào dòng theo dõi: link ảnh / share / rút gọn không chứa mã bài nên cinemark không tự khớp
+    được. Chỉ đụng các dòng có đúng link đó, nên mã khớp gần đúng được ghi đè, còn mã 'exact' của link khác giữ nguyên.
 
     Args:
+        platform: Nền tảng của bài.
         tracked_url: Link đúng như trong sheet.
         external_id: Mã bài trên nền tảng.
     """
     await d1_exec(
         update(tracked)
-        .where(tracked.c.platform == "facebook", tracked.c.url == tracked_url)
+        .where(tracked.c.platform == platform, tracked.c.url == tracked_url)
         .values(external_id=external_id, match_kind="exact"),
         quiet=True,
     )

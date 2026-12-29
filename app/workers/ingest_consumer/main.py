@@ -836,9 +836,9 @@ async def handle_post(payload: dict[str, Any]) -> None:
     if payload.get("source") in _KEPT_SOURCES:
         await _keep_source_post(platform, post_id, keyword_id, payload, keyword, draft)
 
-        # Bài đọc từ link trong sheet booking (job post_metrics của spider-hub): ghi mã bài vào dòng theo dõi.
+        # Bài đọc từ link trong sheet booking (job post_metrics / post_detail của spider-hub): ghi mã bài vào dòng theo dõi.
         if payload.get("tracked_url"):
-            await link_tracked_post(str(payload["tracked_url"]), str(draft["external_id"]))
+            await link_tracked_post(platform, str(payload["tracked_url"]), str(draft["external_id"]))
         return
 
     movie = await _movie_of_keyword(keyword)

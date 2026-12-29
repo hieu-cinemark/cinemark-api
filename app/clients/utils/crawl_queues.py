@@ -12,7 +12,7 @@ lý (việc đang chạy) - bên này không đụng tới.
 | PUBLIC_PAGES_THREADS | crawl_public_pages:threads | đọc kênh Threads không đăng nhập | `_run_threads_channel_worker` |
 | LOCAL_FACEBOOK | crawl_local:facebook | job page_feed chỉ chạy trên Mac (VPS tự chuyển sang; cinemark-api KHÔNG nạp) | `drain_local_queue` |
 | YOUTUBE_QUEUE_KEYS | crawl_youtube:search / :comments / :processing | YouTube tìm kiếm / bình luận | `_run_youtube_lane` |
-| TIKTOK_QUEUE | crawl_tiktok:queue (+ :processing:<instance> mỗi tiến trình một danh sách) | TikTok mọi loại job (vòng Kafka chuyển sang) | `run_tiktok_lane` |
+| TIKTOK_QUEUE | crawl_tiktok:queue (+ :processing:<instance> mỗi tiến trình một danh sách) | TikTok mọi loại job (vòng Kafka chuyển sang; cinemark-api nạp thẳng job post_detail bài booking) | `run_tiktok_lane` |
 | THREADS_PROFILES | threads:profile_queue | hồ sơ kênh Threads (cinemark-api tự đọc) | (không) |
 
 Hai topic Kafka (`crawl_requests`, `crawl_requests.facebook_public_comments`) khai ở `app/clients/kafka.py`.

@@ -16,8 +16,8 @@ from app.workers.scheduler.core import KEY_PREFIX, claim, cycle_ttl, spawn
 logger = get_logger(__name__)
 
 TREND_POSTS_INTERVAL_SECONDS = 3 * 3600
-# Bài booking (tracked_posts), giờ Việt Nam. Facebook (không đăng nhập) 3 lượt cách nhau 8 giờ; TikTok (Omar tốn quota) và
-# page_feed Facebook (dùng tài khoản) mỗi ngày một lần từ TRACKED_DAILY_HOUR.
+# Bài booking (tracked_posts), giờ Việt Nam. Facebook và TikTok (không đăng nhập) 3 lượt cách nhau 8 giờ; page_feed Facebook
+# (dùng tài khoản) mỗi ngày một lần từ TRACKED_DAILY_HOUR.
 TRACKED_FACEBOOK_HOURS = (6, 14, 22)
 TRACKED_DAILY_HOUR = 6
 _WATCH_PAGES_KEY = f"{KEY_PREFIX}facebook_watch_pages:last_run"
@@ -65,7 +65,7 @@ async def _run_tracked_posts(daily: bool) -> None:
 
 
 async def tracked_posts_tick() -> None:
-    """Lên lịch làm mới bài đang theo dõi: mỗi mốc giờ Facebook chạy đúng một lượt, phần chỉ chạy mỗi ngày đi kèm lượt đầu
+    """Lên lịch làm mới bài đang theo dõi: mỗi mốc giờ chạy đúng một lượt, phần chỉ chạy mỗi ngày đi kèm lượt đầu
     tiên từ TRACKED_DAILY_HOUR (restart muộn vẫn chạy bù trong ngày)."""
     now = now_vn()
     slot = None

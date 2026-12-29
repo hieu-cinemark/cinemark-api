@@ -177,7 +177,7 @@ def test_daily_part_catches_up_after_late_start(monkeypatch):
     assert jobs == [True]
 
 
-def test_non_daily_run_skips_tiktok_and_page_feed(monkeypatch):
+def test_non_daily_run_includes_tiktok_but_skips_page_feed(monkeypatch):
     rows = [
         _row("a", "https://www.facebook.com/pagea/posts/1"),
         {**_row("t", "https://www.tiktok.com/@x/video/1"), "platform": "tiktok"},
@@ -188,7 +188,7 @@ def test_non_daily_run_skips_tiktok_and_page_feed(monkeypatch):
         updates.append((sql, params))
         return []
 
-    tiktok = AsyncMock()
+    tiktok = AsyncMock(return_value=set())
     publish = AsyncMock()
     monkeypatch.setattr(tracked_posts, "_active_rows", AsyncMock(return_value=rows))
     monkeypatch.setattr(
@@ -198,21 +198,21 @@ def test_non_daily_run_skips_tiktok_and_page_feed(monkeypatch):
     monkeypatch.setattr(tracked_posts, "any_or_disabled_keyword_id", AsyncMock(return_value="kw1"))
     monkeypatch.setattr(tracked_posts, "crawl_setting", AsyncMock(return_value=True))
     monkeypatch.setattr(tracked_posts, "queue_tracked_comments", AsyncMock(return_value=0))
-    monkeypatch.setattr(tracked_posts, "_refresh_tiktok", tiktok)
+    monkeypatch.setattr(tracked_posts, "_queue_tiktok", tiktok)
     monkeypatch.setattr(tracked_posts, "_queue_facebook_page_feeds", publish)
     monkeypatch.setattr(d1_sql, "d1_query", d1)
 
     asyncio.run(tracked_posts.run_refresh(daily=False))
 
-    tiktok.assert_not_awaited()
+    tiktok.assert_awaited_once()
     publish.assert_not_awaited()
     sql, params = updates[-1]
     assert "tracked_posts.id IN" in sql
-    assert json.loads(params[-1]) == ["a"]
+    assert json.loads(params[-1]) == ["a", "t"]
 
     asyncio.run(tracked_posts.run_refresh(daily=True))
 
-    tiktok.assert_awaited_once()
+    assert tiktok.await_count == 2
     publish.assert_awaited_once()
 
 
@@ -250,7 +250,7 @@ def test_link_only_touches_rows_of_the_same_url(monkeypatch):
 
     monkeypatch.setattr(d1_sql, "d1_query", d1)
 
-    asyncio.run(tracked_posts.link_tracked_post(PHOTO_URL, "99"))
+    asyncio.run(tracked_posts.link_tracked_post("facebook", PHOTO_URL, "99"))
 
     ((sql, params),) = calls
     assert "WHERE tracked_posts.platform = ? AND tracked_posts.url = ?" in sql
@@ -283,7 +283,7 @@ def test_ingest_links_new_post_to_tracked_row(monkeypatch):
 
     asyncio.run(ingest.handle_post(payload))
 
-    link.assert_awaited_once_with(PHOTO_URL, "1187956744094575")
+    link.assert_awaited_once_with("facebook", PHOTO_URL, "1187956744094575")
 
 
 def test_pending_metrics_job_is_not_queued_twice(monkeypatch):
