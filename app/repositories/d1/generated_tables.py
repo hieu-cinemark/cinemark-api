@@ -471,6 +471,7 @@ movies = Table(
     Column("origin", Text),
     Column("preview_date", Text),
     Column("genre", Text),
+    Column("aliases", Text, nullable=False),
 )
 
 omar_comment_keywords = Table(
