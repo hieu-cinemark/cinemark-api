@@ -582,6 +582,8 @@ posts = Table(
     Column("trend_post", Integer, nullable=False),
     Column("sentiment_source", Text),
     Column("sentiment_confidence", Float),
+    Column("reactions_json", Text),
+    Column("collect_count", Integer),
 )
 
 priority_channels = Table(

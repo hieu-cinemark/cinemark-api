@@ -54,6 +54,41 @@ def trim_post_raw(raw: Any) -> dict[str, Any] | None:
     return kept or None
 
 
+def post_metric_columns(kept_raw: dict[str, Any] | None) -> dict[str, Any]:
+    """Giá trị hai cột posts.reactions_json / posts.collect_count lấy từ raw đã rút gọn (heat đọc cột thay vì raw_json).
+
+    Kết quả phải giống json_extract(raw_json, '$.reactions') / '$.collect_count': object thì là JSON gọn kiểu SQLite in ra.
+    Không có giá trị thì trả None.
+
+    Args:
+        kept_raw: Kết quả của trim_post_raw.
+    """
+    raw = kept_raw or {}
+    reactions = raw.get("reactions")
+    collect = raw.get("collect_count")
+    reactions_json = None
+    collect_count = None
+
+    if isinstance(reactions, str):
+        reactions_json = reactions
+    elif isinstance(reactions, bool):
+        reactions_json = str(int(reactions))
+    elif reactions is not None:
+        reactions_json = json.dumps(reactions, separators=(",", ":"), ensure_ascii=False)
+
+    is_integer = isinstance(collect, int)
+    is_whole_float = isinstance(collect, float) and collect.is_integer()
+    is_digits = isinstance(collect, str) and collect.isdecimal()
+
+    if is_integer or is_whole_float or is_digits:
+        collect_count = int(collect)
+
+    return {
+        "reactions_json": reactions_json,
+        "collect_count": collect_count,
+    }
+
+
 # Video phát được / permalink không đặt vào <img> được. Các dòng TikTok cũ lưu playAddr
 # làm media_url và chỉ để cover_url trong raw_json.
 _VIDEO_URL_HINTS = (

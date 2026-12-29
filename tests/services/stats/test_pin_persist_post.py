@@ -1,7 +1,7 @@
 """Ghim hành vi PostRepository.persist_post (app/repositories/d1/posts/posts.py) cho đợt refactor 5.
 
 D1, thời gian, uuid giả: mỗi kịch bản ghi lại các câu SQL (kèm tham số), log và lời gọi phụ (snapshot, transcript, thống kê)
-theo thứ tự, rồi so mã băm với bản chụp từ code gốc.
+theo thứ tự, rồi so mã băm với bản chụp từ code gốc. 29/12: chụp lại vì INSERT/UPDATE có thêm cột reactions_json, collect_count.
 """
 
 import asyncio
@@ -148,22 +148,22 @@ SCENARIOS = {
 
 PINS = {
     "empty_content": "5d535adb9508e914",
-    "insert_fails": "6980a27caf7c04a7",
-    "insert_ok_ai_relevant_true": "13e91988a72d1316",
-    "insert_ok_labeled": "79db5bda03553d9e",
-    "insert_ok_substring_match": "aeb7529d9ac2e6b2",
+    "insert_fails": "b49541b725ef731b",
+    "insert_ok_ai_relevant_true": "2b0f8359df3d9076",
+    "insert_ok_labeled": "6c7f6aed024096f8",
+    "insert_ok_substring_match": "016b4f611397bccc",
     "no_external_id": "12b95c19033f32e2",
     "not_configured": "12b95c19033f32e2",
-    "select_returns_none": "aeb7529d9ac2e6b2",
+    "select_returns_none": "016b4f611397bccc",
     "short_content": "5d535adb9508e914",
     "unregistered_platform": "12b95c19033f32e2",
-    "update_changed": "82c98576d07b0e7c",
-    "update_fails": "661bc0ee2c19a0a6",
-    "update_keeps_reply_count": "511daeef131d327f",
-    "update_keeps_view_count": "8dce32e3360b3a46",
-    "update_labeled": "fce084df464fb760",
-    "update_reply_count_missing_key": "2c96e8c59ccfeea1",
-    "update_unchanged": "d87fabe07ba69bca",
+    "update_changed": "db441189f1b1f327",
+    "update_fails": "6e5f54918d8edd23",
+    "update_keeps_reply_count": "c73572416f88258e",
+    "update_keeps_view_count": "ea104d45def68d4a",
+    "update_labeled": "9072ded55b2f6df9",
+    "update_reply_count_missing_key": "c91711d38f621d76",
+    "update_unchanged": "45d45bed330c5717",
 }
 
 

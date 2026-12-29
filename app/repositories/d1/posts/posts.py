@@ -39,7 +39,7 @@ from app.repositories.d1.posts.post_filters import (
     relevant_post,
 )
 from app.repositories.d1.posts.post_matching import contains_keyword, movie_hashtag_present
-from app.repositories.d1.posts.post_raw import hydrate_post_rows, trim_post_raw
+from app.repositories.d1.posts.post_raw import hydrate_post_rows, post_metric_columns, trim_post_raw
 
 _POST_REF = (posts.c.id, posts.c.platform, posts.c.external_id, posts.c.url)
 
@@ -471,6 +471,7 @@ class PostRepository:
         saved_fields = {
             "media_json": media_json,
             "raw_json": raw_json,
+            **post_metric_columns(kept_raw),
             "keyword_match": keyword_match,
             "relevance_label": relevance_label,
             "relevance_confidence": relevance_confidence,
@@ -516,6 +517,8 @@ async def _insert_new_post(
             posted_at=draft.get("posted_at"),
             scraped_at=scraped_at,
             raw_json=saved_fields["raw_json"],
+            reactions_json=saved_fields["reactions_json"],
+            collect_count=saved_fields["collect_count"],
             keyword_match=saved_fields["keyword_match"],
             relevance_label=relevance_label,
             relevance_confidence=saved_fields["relevance_confidence"],
@@ -603,6 +606,9 @@ async def _update_existing_post(
             posted_at=draft.get("posted_at"),
             scraped_at=scraped_at,
             raw_json=saved_fields["raw_json"],
+            # Lần crawl lại không có số (None) thì giữ giá trị đã lưu.
+            reactions_json=func.coalesce(saved_fields["reactions_json"], posts.c.reactions_json),
+            collect_count=func.coalesce(saved_fields["collect_count"], posts.c.collect_count),
             keyword_match=keyword_match_value,
             relevance_label=label_value,
             relevance_confidence=func.coalesce(relevance_confidence, posts.c.relevance_confidence),
