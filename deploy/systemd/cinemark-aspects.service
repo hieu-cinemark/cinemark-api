@@ -1,5 +1,5 @@
 [Unit]
-Description=cinemark-api comment labelling with local ViSoBERT models: aspects (Review Angles, khía cạnh kéo/dìm) and audience stage (hóng / đã xem), unlabelled comments of the last 3 days
+Description=cinemark-api aspect labelling with the local ViSoBERT aspects model (Review Angles, khía cạnh kéo/dìm) for comments and posts of the last 3 days
 After=network-online.target
 Wants=network-online.target
 
@@ -14,8 +14,10 @@ Environment=OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 TOKENIZERS_PARALLELISM=false
 # --days 3 (29/12/2026): timer chạy mỗi 30 phút và chỉ chọn dòng chưa qua model (aspects_source / stage_source), nên cửa sổ
 # rộng không tốn thêm; bình luận về dồn một lúc (vd. Omar lấy 3.600 bình luận) hay lượt bị lỡ vẫn được gán ở lượt sau thay vì bị bỏ sót.
 ExecStart=/opt/cinemark-api/.venv/bin/python -m scripts.jobs.aspect_label --days 3 --batch-size 32 --reprocess-ai
-# Giai đoạn khán giả (16/11/2026): trước đó chỉ chạy tay theo phim nên bình luận mới đều mang "khac".
-ExecStart=/opt/cinemark-api/.venv/bin/python -m scripts.jobs.stage_label --days 3 --batch-size 32
+# Khía cạnh của bài viết (30/12/2026): khi CINESENSE_ENABLED=true ingest dừng sau nhãn luật nên bài mới không còn được gán khía
+# cạnh (24-30/12 bị trống); chạy cùng timer, cửa sổ 3 ngày như bình luận.
+ExecStart=/opt/cinemark-api/.venv/bin/python -m scripts.jobs.aspect_label --table posts --days 3 --batch-size 32 --reprocess-ai
+# Giai đoạn khán giả do CineSense gán (cinemark-cinesense.timer); stage_label (ViSoBERT cũ) đã bỏ khỏi đây vì nó ghi đè nhãn CineSense.
 User=app
 Group=app
 Nice=10
