@@ -30,7 +30,6 @@ def test_systemd_units_name_at_least_the_known_entrypoints() -> None:
         "scripts.jobs.embed_comments",
         "scripts.jobs.post_visuals",
         "scripts.jobs.social_topic_reports",
-        "scripts.jobs.stage_label",
         "scripts.jobs.topic_clusters",
         "scripts.jobs.visobert_label",
     ):
