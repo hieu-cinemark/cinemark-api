@@ -282,3 +282,28 @@ def test_limit_caps_rows(monkeypatch):
 def test_relabel_requires_days_or_limit():
     with pytest.raises(SystemExit):
         job.parse_args(["--relabel", "--days", "0"])
+
+
+def test_post_negative_needs_high_confidence() -> None:
+    """Bài viết chỉ thành tiêu cực khi p(neg) >= ngưỡng; dưới ngưỡng lấy nhãn cao nhất còn lại. Bình luận không đổi."""
+    post = {"id": "p1", "posted_at": "2026-11-10T05:00:00+00:00", "movie_id": "m1"}
+    weak = _result("neg")
+    weak["sent"] = {
+        "pos": 0.05,
+        "neu": 0.25,
+        "neg": 0.6,
+        "irr": 0.1,
+    }
+    strong = _result("neg")
+    strong["sent"] = {
+        "pos": 0.02,
+        "neu": 0.05,
+        "neg": 0.92,
+        "irr": 0.01,
+    }
+
+    weak_update = job.build_update(post, weak, STARTS, is_comment=False)
+    assert weak_update["s"] == "neutral"
+    assert weak_update["c"] == 0.25
+    assert job.build_update(post, strong, STARTS, is_comment=False)["s"] == "negative"
+    assert job.build_update(_comment(), weak, STARTS, is_comment=True)["s"] == "negative"

@@ -67,6 +67,9 @@ SAVE_CHUNK = 200  # dòng mỗi câu UPDATE (một tham số JSON nên không v�
 SAVE_CONCURRENCY = 4
 SAVE_SLEEP_SECONDS = 0.3  # nghỉ nhỏ giữa các lô ghi: tránh 429 / quá tải D1 như negative_comment_label
 POST_TEXT_LIMIT = 600
+# Bài viết: chỉ nhận "neg" khi model chắc từ ngưỡng này (30/12/2026: 200 bài model gắn tiêu cực được duyệt tay - CineSense đúng
+# 27% ở mọi mức, 74% khi >= 0.9; ViSoBERT v4 cũ đúng 59%). Dưới ngưỡng lấy nhãn đứng thứ hai. Bình luận giữ như cũ.
+POST_NEGATIVE_MIN_CONFIDENCE = 0.9
 CONTEXT_LIMIT = 150
 
 
@@ -83,6 +86,21 @@ def best_label(probs: dict[str, float]) -> tuple[str, float]:
     return best, best_prob
 
 
+def post_sentiment(probs: dict[str, float]) -> tuple[str, float]:
+    """Nhãn cảm xúc của bài viết: như best_label, nhưng "neg" dưới POST_NEGATIVE_MIN_CONFIDENCE thì lấy nhãn cao nhất còn lại."""
+    label, prob = best_label(probs)
+
+    if label != "neg" or prob >= POST_NEGATIVE_MIN_CONFIDENCE:
+        return label, prob
+
+    others = {}
+    for other_label, other_prob in probs.items():
+        if other_label != "neg":
+            others[other_label] = other_prob
+
+    return best_label(others)
+
+
 def build_update(
     row: dict[str, Any],
     result: dict[str, dict[str, float]],
@@ -92,7 +110,10 @@ def build_update(
 ) -> dict[str, Any]:
     """Dòng cập nhật cho một bản ghi từ xác suất của model. Khoá: id, s (sentiment), c (confidence), src, st (stage), ss
     (stage_source, chỉ bình luận), nt (negative_target, chỉ bình luận). st = None: giữ giai đoạn hiện có (dòng luật)."""
-    sent_label, sent_conf = best_label(result["sent"])
+    if is_comment:
+        sent_label, sent_conf = best_label(result["sent"])
+    else:
+        sent_label, sent_conf = post_sentiment(result["sent"])
     sentiment = SENTIMENT_TO_DB[sent_label]
     stage, _ = best_label(result["stage"])
     movie_id = str(row.get("movie_id") or "")
