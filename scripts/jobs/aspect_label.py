@@ -237,6 +237,11 @@ async def run(args: argparse.Namespace) -> None:
     since = since_iso(args.days)
     totals: Counter[str] = Counter()
     cursor: tuple[str, str] | None = None
+
+    # Chạy tiếp lượt bị dừng: chỉ lấy dòng thu thập trước mốc này (trang đi từ mới tới cũ).
+    if args.before:
+        cursor = (args.before, "\uffff")
+
     sem = asyncio.Semaphore(SAVE_CONCURRENCY)
     started = time.monotonic()
 
@@ -337,5 +342,6 @@ if __name__ == "__main__":
         help="như --reprocess-ai và gán lại cả dòng model đã gán (sau khi thay model), nên kèm --days hoặc --movie-id",
     )
     parser.add_argument("--movie-id", help="chỉ bình luận / bài của một phim")
+    parser.add_argument("--before", help="chỉ dòng có scraped_at trước mốc ISO này, để chạy tiếp lượt bị dừng")
     add_dry_run_argument(parser, "gán một trang và log ra, không ghi")
     asyncio.run(run(parser.parse_args()))
